@@ -64,3 +64,59 @@ Una entrada por fase: qué quedó hecho, qué se decidió y qué queda pendiente
 
 - Nada de esta fase. La rodaja, su halo y la animación de apertura son la
   fase 2, que es la que ocupa el círculo reservado.
+
+---
+
+## Fase 2 — La rodaja y la animación de apertura
+
+**Hecho**
+
+- La rodaja como recurso vectorial (`app/resources/rodaja.svg`), copiada trazo a
+  trazo de la maqueta: corteza en degradado, anillo, albedo, pulpa radial, ocho
+  gajos, venas, dos semillas y el brillo diagonal. Se rasteriza con
+  `QSvgRenderer` a un pixmap **cacheado por tamaño y densidad de pantalla**.
+- Halo aparte, por debajo: degradado cónico desenfocado, girando 15 s en bucle.
+  Se genera una sola vez y el giro se aplica al dibujarlo.
+- Respiración en reposo: escala 1 → 1,03 → 1 en 5,5 s, que se apaga a medida
+  que la rodaja abre y toma su giro de −14°.
+- La apertura completa de la sección 1.4, cada pieza con su curva, su duración
+  y su retardo: rodaja 500 ms `cubic-bezier(.2,1.05,.3,1)`, barra 450 ms
+  `cubic-bezier(.16,1,.3,1)`, panel 420 ms con 60 ms de retardo, contenido
+  250 ms con 160 ms de retardo.
+- La rodaja conserva su capa propia, por encima de la barra y solapada 24 px
+  sobre su borde izquierdo.
+- Movimiento reducido: sin transiciones, todo salta a su sitio.
+- 41 pruebas, todas pasan en depuración y en distribución.
+
+**Decisiones propias**
+
+- *Las sombras se dibujan en nueve trozos.* La primera versión guardaba en
+  caché una sombra por cada tamaño, y como al abrir la barra y el panel cambian
+  de medida en cada fotograma, desenfocaba de nuevo sesenta veces por segundo:
+  la apertura iba a 5 fotogramas por segundo. Ahora se desenfoca una pieza
+  pequeña una sola vez y se estira por bandas. Un fotograma pasó de 45 ms a
+  2,1 ms en la compilación que se distribuye.
+- *Los recursos hay que arrancarlos a mano.* El `.qrc` vive en una biblioteca
+  estática y el enlazador descartaba su inicializador, así que ni la rodaja ni
+  las tipografías llegaban al ejecutable — las fuentes venían cayendo al
+  respaldo del sistema desde la fase 1 sin que se notara. Lo resuelve
+  `lemon::inicializarRecursos()`.
+- *Cerrar no se anima.* La maqueta deshace la transición al cerrar; Lemon se
+  esconde de golpe. Un buscador que se invoca con un atajo tiene que soltar el
+  foco en el acto, y medio segundo de repliegue se nota como pereza. La
+  apertura, que es "el momento que define el producto", sí va entera.
+- *Los límites de fluidez se miden sobre lo que se distribuye.* El motor de
+  dibujo de Qt compilado para depurar va veinte veces más lento; la prueba de
+  coste por fotograma exige menos de 12 ms en distribución y solo comprueba que
+  nada se atasque en depuración.
+- *Hay una configuración `RelDev`*: optimizada y sin elevación. Es la que hay
+  que usar para mirar las animaciones en pantalla; `Dev` sirve para depurar
+  pero no para juzgar la fluidez.
+- *El halo se recorta un par de píxeles por arriba* cuando la rodaja está en su
+  sitio abierto, porque la ventana está pegada al borde de la pantalla. Le pasa
+  igual a la maqueta y no se ve: a esa altura el desenfoque ya está casi
+  apagado.
+
+**Pendiente**
+
+- Nada de esta fase.

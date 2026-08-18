@@ -2,6 +2,7 @@
 
 #include <QFontDatabase>
 
+#include "Recursos.h"
 #include "lemon/Theme.h"
 
 namespace lemon {
@@ -32,6 +33,8 @@ QFont armar(const char* familia, const char* respaldo, double px, QFont::Weight 
 }  // namespace
 
 void Fuentes::registrar() {
+    inicializarRecursos();
+
     g_display  = cargar(QStringLiteral(":/fuentes/BricolageGrotesque.ttf"),
                         tipo::display);
     g_interfaz = cargar(QStringLiteral(":/fuentes/InterTight.ttf"), tipo::interfaz);

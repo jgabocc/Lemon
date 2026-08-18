@@ -36,10 +36,11 @@ if (-not $env:LEMON_MSVC_READY) {
 $build = Join-Path $root "build\$Config"
 if ($Clean -and (Test-Path $build)) { Remove-Item -Recurse -Force $build }
 
-# La configuracion "Dev" es un Debug sin elevacion, para poder ejecutar Lemon
-# sin que Windows pida permisos en cada arranque durante el desarrollo.
-$tipo = if ($Config -eq 'Dev') { 'Debug' } else { $Config }
-$elevacion = if ($Config -eq 'Dev') { 'OFF' } else { 'ON' }
+# "Dev" y "RelDev" compilan sin elevacion para poder ejecutar Lemon durante el
+# desarrollo sin que Windows pida permisos en cada arranque. "RelDev" es ademas
+# optimizado, que es como hay que mirar la fluidez de las animaciones.
+$tipo = switch ($Config) { 'Dev' { 'Debug' } 'RelDev' { 'Release' } default { $Config } }
+$elevacion = if ($Config -in @('Dev', 'RelDev')) { 'OFF' } else { 'ON' }
 
 & $cmake -S $root -B $build -G Ninja `
   "-DCMAKE_MAKE_PROGRAM=$ninja" `

@@ -1,5 +1,8 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
+  <qresource prefix="/">
+    <file>rodaja.svg</file>
+  </qresource>
   <qresource prefix="/fuentes">
     <file alias="BricolageGrotesque.ttf">fuentes/BricolageGrotesque-Variable.ttf</file>
     <file alias="InterTight.ttf">fuentes/InterTight-Variable.ttf</file>

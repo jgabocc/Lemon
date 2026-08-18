@@ -6,6 +6,9 @@ add_library(lemon-app STATIC
   src/IconoBandeja.h    src/IconoBandeja.cpp
   src/Fuentes.h         src/Fuentes.cpp
   src/PintorSombra.h    src/PintorSombra.cpp
+  src/Desenfoque.h      src/Desenfoque.cpp
+  src/Rodaja.h          src/Rodaja.cpp
+  src/Recursos.h        src/Recursos.cpp
   resources/lemon.qrc
 )
 target_include_directories(lemon-app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

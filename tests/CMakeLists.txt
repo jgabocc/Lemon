@@ -4,6 +4,8 @@ add_executable(lemon-tests
   tst_tema.cpp
   tst_ajustes.cpp
   tst_atajo.cpp
+  tst_rodaja.cpp
+  tst_apertura.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app Qt6::Test lemon-avisos)
 add_test(NAME lemon-tests COMMAND lemon-tests)
