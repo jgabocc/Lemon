@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lemon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --corteza:#23481A;--cascara:#6FAE2F;--brote:#A9DC4B;--pulpa:#F5D64E;--miel:#D9A62B;
+  --ink:#ECF3DF;--ink-soft:#9CAB8C;--ink-faint:#6B7A5F;
+  --panel:rgba(13,19,12,.88);--solid:#0D130C;
+  --membrane:rgba(236,243,223,.085);--hairline:rgba(169,220,75,.18);
+  --hover:rgba(236,243,223,.055);--shadow:0 34px 84px rgba(0,0,0,.72),0 5px 18px rgba(0,0,0,.5);
+  --danger:#E2603F;--ps:#4E9BE8;
+}
+[data-theme="light"]{
+  --ink:#16210F;--ink-soft:#5C6A50;--ink-faint:#8B9880;
+  --panel:rgba(252,253,244,.92);--solid:#FBFDF2;
+  --membrane:rgba(22,33,15,.10);--hairline:rgba(111,174,47,.35);
+  --hover:rgba(22,33,15,.05);--shadow:0 30px 70px rgba(20,40,12,.28),0 4px 14px rgba(20,40,12,.16);
+  --miel:#A97C12;--pulpa:#C79A16;--brote:#4E8C24;--ps:#1F6FBF;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:"Inter Tight",Segoe UI,system-ui,sans-serif;overflow:hidden;background:#0A0D09}
+
+.desktop{position:fixed;inset:0;background:
+  radial-gradient(900px 620px at 76% 10%,#1E3320 0,transparent 62%),
+  radial-gradient(760px 700px at 14% 92%,#22301A 0,transparent 60%),
+  linear-gradient(155deg,#0C120C 0,#141B12 52%,#0A0F0A 100%)}
+[data-theme="light"] .desktop{background:
+  radial-gradient(900px 620px at 76% 10%,#CFE3B4 0,transparent 62%),
+  radial-gradient(760px 700px at 14% 92%,#E7EFCF 0,transparent 60%),
+  linear-gradient(155deg,#B9CFA2 0,#D6E4BE 52%,#A9C293 100%)}
+.desk{position:absolute;top:24px;left:24px;display:grid;gap:18px;width:74px;color:rgba(236,243,223,.6);
+  font-size:11px;text-align:center;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+[data-theme="light"] .desk{color:rgba(20,35,12,.72);text-shadow:0 1px 3px rgba(255,255,255,.6)}
+.desk span{display:block;width:40px;height:34px;margin:0 auto 5px;border-radius:6px;
+  background:linear-gradient(160deg,rgba(236,243,223,.16),rgba(236,243,223,.04));border:1px solid rgba(236,243,223,.1)}
+
+/* barra de tareas + bandeja */
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:44px;background:rgba(9,13,8,.8);
+  backdrop-filter:blur(26px);border-top:1px solid rgba(236,243,223,.07);display:flex;align-items:center;justify-content:center;gap:10px}
+[data-theme="light"] .taskbar{background:rgba(250,252,240,.82);border-top-color:rgba(20,35,12,.1)}
+.tb{width:32px;height:32px;border-radius:8px;background:var(--hover);border:1px solid var(--membrane)}
+.tray{position:absolute;right:10px;display:flex;align-items:center;gap:9px}
+.trayico{width:20px;height:20px;border-radius:4px;background:var(--hover);border:1px solid var(--membrane)}
+.traylemon{width:24px;height:24px;cursor:pointer;position:relative;border-radius:5px;transition:.15s;
+  display:grid;place-items:center}
+.traylemon:hover{background:rgba(111,174,47,.18)}
+.traylemon::after{content:"Lemon";position:absolute;bottom:30px;right:0;white-space:nowrap;font-size:10.5px;
+  color:var(--ink);background:var(--solid);border:1px solid var(--membrane);border-radius:5px;padding:3px 7px;
+  opacity:0;pointer-events:none;transition:.15s}
+.traylemon:hover::after{opacity:1}
+.clock{color:var(--ink-soft);font-size:11px;line-height:1.25;text-align:right}
+.traymenu{position:absolute;right:10px;bottom:50px;width:184px;background:var(--solid);
+  border:1px solid var(--hairline);border-radius:10px;padding:5px;box-shadow:var(--shadow);display:none;z-index:70}
+.traymenu.on{display:block;animation:pop .16s cubic-bezier(.16,1,.3,1)}
+.traymenu button{width:100%;text-align:left;border:0;background:transparent;color:var(--ink);font-family:inherit;
+  font-size:12px;padding:7px 9px;border-radius:7px;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.traymenu button:hover{background:var(--hover)}
+.traymenu button span{font-family:"JetBrains Mono",monospace;font-size:9.5px;color:var(--ink-faint)}
+.traymenu hr{border:0;border-top:1px solid var(--membrane);margin:4px 2px}
+
+/* ventana */
+.qt{position:absolute;top:0;left:50%;transform:translateX(-50%);width:820px;height:650px;
+  pointer-events:none;padding-top:40px;display:flex;justify-content:center}
+.bounds{position:absolute;inset:0;border:1px dashed transparent;transition:border-color .2s}
+.lbl{position:absolute;font-family:"JetBrains Mono",monospace;font-size:10px;color:transparent;
+  background:rgba(0,0,0,.6);padding:2px 6px;border-radius:3px;white-space:nowrap;transition:color .2s}
+.lbl.a{top:6px;left:8px}.lbl.b{top:24px;left:50%;transform:translateX(-50%)}
+.lbl.c{top:300px;left:8px}.lbl.d{top:300px;right:8px}
+body.bnd .bounds{border-color:rgba(255,110,110,.8)}body.bnd .lbl{color:#fff}
+
+.stage{position:relative;width:640px;height:520px;pointer-events:auto}
+.stage[data-s="seed"]{pointer-events:none}
+.stage[data-s="seed"] .lemon{pointer-events:auto}
+
+/* rodaja */
+.lemon{position:absolute;left:264px;top:4px;width:112px;height:112px;cursor:pointer;z-index:6;
+  transition:left .5s cubic-bezier(.2,1.05,.3,1),top .5s cubic-bezier(.2,1.05,.3,1),
+             width .5s cubic-bezier(.2,1.05,.3,1),height .5s cubic-bezier(.2,1.05,.3,1),opacity .3s}
+.stage[data-s="open"] .lemon,.stage[data-s="set"] .lemon{left:0;top:8px;width:96px;height:96px}
+.stage[data-s="hidden"] .lemon{opacity:0;pointer-events:none}
+.halo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:196px;height:196px;border-radius:50%;
+  pointer-events:none;filter:blur(32px);opacity:.75;animation:spin 15s linear infinite;
+  background:conic-gradient(from 0deg,rgba(111,174,47,.5),rgba(245,214,78,.42),rgba(111,174,47,.5),rgba(35,72,26,0),rgba(111,174,47,.5))}
+.stage.psmode .halo{background:conic-gradient(from 0deg,rgba(78,155,232,.55),rgba(169,220,75,.3),rgba(78,155,232,.55),rgba(20,40,70,0),rgba(78,155,232,.55))}
+@keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.lemon svg{position:relative;width:100%;height:100%;display:block;
+  filter:drop-shadow(0 10px 24px rgba(0,0,0,.55)) drop-shadow(0 0 18px rgba(111,174,47,.3));
+  animation:breathe 5.5s ease-in-out infinite;transition:transform .55s cubic-bezier(.2,1.05,.3,1)}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+.stage[data-s="open"] .lemon svg,.stage[data-s="set"] .lemon svg{animation:none;transform:rotate(-14deg)}
+
+.col{position:absolute;left:72px;top:24px;width:568px;z-index:3}
+.bar{width:0;overflow:hidden;background:var(--panel);backdrop-filter:blur(38px) saturate(160%);
+  -webkit-backdrop-filter:blur(38px) saturate(160%);border:1px solid var(--hairline);border-left:0;
+  border-radius:0 18px 18px 0;box-shadow:var(--shadow);position:relative;z-index:4;
+  transition:width .45s cubic-bezier(.16,1,.3,1),border-color .25s}
+.stage[data-s="open"] .bar,.stage[data-s="set"] .bar{width:568px}
+.stage.psmode .bar{border-color:rgba(78,155,232,.42)}
+.barin{width:568px;min-height:64px;display:flex;align-items:flex-start;gap:10px;padding:19px 12px 19px 36px;
+  opacity:0;transition:opacity .25s ease .16s}
+.stage[data-s="open"] .barin,.stage[data-s="set"] .barin{opacity:1}
+.mag{color:var(--cascara);flex:none;display:grid;place-items:center;height:26px}
+.stage.psmode .mag{display:none}
+.psbadge{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ps);flex:none;margin-top:4px;display:none}
+.stage.psmode .psbadge{display:block}
+#q{flex:1;border:0;background:transparent;outline:none;caret-color:var(--pulpa);resize:none;overflow:hidden;
+  font-family:"Bricolage Grotesque",Segoe UI,sans-serif;font-size:19px;line-height:26px;color:var(--ink);
+  letter-spacing:-.015em;min-width:0;padding:0}
+#q::placeholder{color:var(--ink-faint)}
+.stage.psmode #q{font-family:"JetBrains Mono",monospace;font-size:13.5px;line-height:22px;letter-spacing:0;
+  caret-color:var(--ps);white-space:pre}
+.kbd{font-family:"JetBrains Mono",monospace;font-size:9.5px;color:var(--ink-soft);border:1px solid var(--membrane);
+  border-radius:5px;padding:2px 6px;background:var(--hover);white-space:nowrap;flex:none;margin-top:4px}
+.ib{width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:var(--ink-soft);
+  display:grid;place-items:center;cursor:pointer;transition:.15s;flex:none}
+.ib:hover{background:var(--hover);color:var(--ink)}
+.ib:focus-visible{outline:2px solid var(--brote);outline-offset:2px}
+.stage[data-s="set"] .ib.gear{background:rgba(111,174,47,.18);color:var(--brote)}
+
+.res{margin-top:10px;width:568px;height:0;overflow:hidden;opacity:0;background:var(--panel);
+  backdrop-filter:blur(38px) saturate(160%);-webkit-backdrop-filter:blur(38px) saturate(160%);
+  border:1px solid var(--hairline);border-radius:18px;box-shadow:var(--shadow);position:relative;
+  transition:height .42s cubic-bezier(.16,1,.3,1) .06s,opacity .3s ease .08s}
+.stage[data-s="open"] .res,.stage[data-s="set"] .res{height:352px;opacity:1}
+.resin{width:568px;height:352px;display:flex;flex-direction:column}
+
+.tabs{display:flex;align-items:center;gap:2px;padding:6px 10px;border-bottom:1px solid var(--membrane)}
+.stage.psmode .tabs{display:none}
+.tab{border:0;background:transparent;cursor:pointer;font-size:11.5px;font-weight:500;color:var(--ink-soft);
+  padding:5px 9px;border-radius:7px;display:flex;align-items:center;gap:6px;transition:.15s}
+.tab:hover{background:var(--hover);color:var(--ink)}
+.tab[aria-selected="true"]{color:#0D130C;background:linear-gradient(135deg,var(--brote),var(--cascara));
+  font-weight:600;box-shadow:0 2px 12px rgba(111,174,47,.32)}
+.tab .c{font-family:"JetBrains Mono",monospace;font-size:10px;opacity:.6}
+.idx{margin-left:auto;display:flex;align-items:center;gap:7px;font-family:"JetBrains Mono",monospace;
+  font-size:9.5px;color:var(--ink-faint)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--cascara);box-shadow:0 0 8px var(--cascara);animation:pl 2.2s infinite}
+@keyframes pl{0%,100%{opacity:.3;transform:scale(.75)}50%{opacity:1;transform:scale(1)}}
+
+.split{flex:1;display:flex;min-height:0}
+.list{flex:1;overflow-y:auto;padding:4px 0 10px;min-width:0}
+.list::-webkit-scrollbar{width:9px}
+.list::-webkit-scrollbar-thumb{background:var(--membrane);border-radius:9px;border:3px solid transparent;background-clip:padding-box}
+.grp{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.15em;text-transform:uppercase;
+  color:var(--ink-faint);padding:10px 14px 5px;display:flex;align-items:center;gap:9px}
+.grp::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--membrane),transparent)}
+.grp em{font-style:normal;color:var(--pulpa)}
+.row{display:flex;align-items:center;gap:10px;padding:5px 9px 5px 14px;margin:0 6px;border-radius:9px;
+  position:relative;cursor:pointer;transition:background-color .12s;animation:rin .28s cubic-bezier(.16,1,.3,1) backwards;
+  user-select:none}
+@keyframes rin{from{opacity:0;transform:translateY(6px)}}
+.row:hover{background:var(--hover)}
+.row.sel{background:linear-gradient(90deg,rgba(111,174,47,.22),rgba(111,174,47,.05))}
+.row.sel::before{content:"";position:absolute;left:6px;top:50%;transform:translateY(-50%);width:3px;height:20px;
+  border-radius:2px;background:linear-gradient(180deg,var(--brote),var(--pulpa))}
+.th{width:27px;height:27px;border-radius:7px;flex:none;display:grid;place-items:center;
+  font-family:"Bricolage Grotesque",sans-serif;font-weight:600;font-size:10.5px;color:#fff;overflow:hidden}
+.meta{min-width:0;flex:1}
+.nm{font-size:12.5px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  display:flex;align-items:center;gap:6px}
+.nm mark{background:transparent;color:var(--pulpa);box-shadow:inset 0 -2px 0 rgba(245,214,78,.45)}
+.pt{font-family:"JetBrains Mono",monospace;font-size:9.5px;color:var(--ink-faint);margin-top:1px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.opener{font-family:"Inter Tight";font-size:9.5px;color:var(--ink-faint);border:1px solid var(--membrane);
+  border-radius:4px;padding:1px 5px;flex:none}
+.rt{display:flex;align-items:center;gap:8px;flex:none}
+.sz{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--ink-soft);text-align:right}
+.sz small{display:block;font-size:9px;color:var(--ink-faint);margin-top:1px}
+.pbar{width:44px;height:4px;border-radius:2px;background:var(--membrane);overflow:hidden}
+.pbar i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,var(--cascara),var(--pulpa))}
+.fav{border:0;background:transparent;cursor:pointer;color:var(--ink-faint);width:22px;height:22px;border-radius:6px;
+  display:grid;place-items:center;opacity:0;transition:.15s}
+.row:hover .fav,.fav.on{opacity:1}
+.fav.on{color:var(--pulpa)}
+.fav:hover{background:var(--hover)}
+.new{font-family:"JetBrains Mono",monospace;font-size:8.5px;letter-spacing:.08em;color:#0D130C;
+  background:linear-gradient(135deg,var(--brote),var(--pulpa));border-radius:4px;padding:2px 5px}
+.row.fresh{animation:drop .5s cubic-bezier(.16,1,.3,1)}
+@keyframes drop{0%{opacity:0;transform:translateY(-10px);background:rgba(169,220,75,.28)}100%{opacity:1;transform:none}}
+.row.action .th{background:linear-gradient(140deg,#2A3B24,#1A2417);border:1px solid var(--hairline);color:var(--brote)}
+.empty{padding:20px 16px;font-size:12px;color:var(--ink-faint);line-height:1.55}
+.empty code{font-family:"JetBrains Mono",monospace;color:var(--pulpa);font-size:11px}
+
+/* terminal */
+.term{flex:1;overflow-y:auto;padding:12px 14px;font-family:"JetBrains Mono",monospace;font-size:11.5px;line-height:1.55}
+.term::-webkit-scrollbar{width:9px}
+.term::-webkit-scrollbar-thumb{background:var(--membrane);border-radius:9px;border:3px solid transparent;background-clip:padding-box}
+.tblk+.tblk{margin-top:11px}
+.tcmd{display:flex;gap:8px;color:var(--ink)}
+.tcmd .pr{color:var(--ps);flex:none}
+.tcmd .tx{white-space:pre-wrap;word-break:break-word}
+.tcmd .tx b{color:var(--ps);font-weight:500}.tcmd .tx i{color:var(--pulpa);font-style:normal}
+.tout{margin-top:4px;padding-left:20px;color:var(--ink-soft);white-space:pre-wrap;word-break:break-word}
+.tout .ok{color:var(--brote)}.tout .err{color:var(--danger)}
+.tinfo{color:var(--ink-faint);padding-left:20px;margin-top:4px;font-size:10.5px}
+.thint{padding:14px;font-size:11.5px;color:var(--ink-faint);line-height:1.6;font-family:"Inter Tight"}
+.thint code{font-family:"JetBrains Mono",monospace;color:var(--pulpa)}
+.preview-cmd{padding:12px 14px}
+.pc-head{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.pc-head .tagps{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.1em;color:var(--ps);
+  border:1px solid rgba(78,155,232,.35);background:rgba(78,155,232,.1);border-radius:5px;padding:3px 7px}
+.pc-head .go{margin-left:auto;border:0;border-radius:8px;padding:6px 12px;font-family:inherit;font-size:11.5px;
+  font-weight:600;color:#06131F;background:linear-gradient(135deg,#7FC0FF,var(--ps));cursor:pointer}
+.code{border:1px solid var(--membrane);border-radius:10px;background:rgba(6,14,22,.45);overflow:hidden}
+[data-theme="light"] .code{background:rgba(20,40,70,.05)}
+.cline{display:flex;gap:10px;padding:4px 10px;font-family:"JetBrains Mono",monospace;font-size:11.5px;line-height:1.5}
+.cline+.cline{border-top:1px solid rgba(236,243,223,.04)}
+.cline .ln{color:var(--ink-faint);font-size:10.5px;width:14px;text-align:right;flex:none;user-select:none}
+.cline .tx{color:var(--ink);white-space:pre-wrap;word-break:break-word}
+.cline .tx b{color:var(--ps);font-weight:500}.cline .tx i{color:var(--pulpa);font-style:normal}
+
+/* detalle */
+.det{width:0;border-left:1px solid transparent;overflow:hidden;transition:width .32s cubic-bezier(.16,1,.3,1)}
+.split.on .det{width:214px;border-left-color:var(--membrane)}
+.detin{width:214px;height:100%;display:flex;flex-direction:column;padding:13px 13px 10px;overflow-y:auto}
+.detin::-webkit-scrollbar{width:8px}
+.detin::-webkit-scrollbar-thumb{background:var(--membrane);border-radius:8px;border:3px solid transparent;background-clip:padding-box}
+.preview{width:100%;height:98px;border-radius:11px;border:1px solid var(--membrane);margin-bottom:11px;
+  display:grid;place-items:center;position:relative;overflow:hidden;background:var(--hover)}
+.preview .ph{font-family:"Bricolage Grotesque";font-size:21px;font-weight:600;color:#fff;width:48px;height:48px;
+  border-radius:12px;display:grid;place-items:center}
+.dname{font-size:13px;font-weight:600;color:var(--ink);line-height:1.3;word-break:break-all}
+.dpath{font-family:"JetBrains Mono",monospace;font-size:9.5px;color:var(--ink-faint);margin-top:4px;word-break:break-all}
+.kv{margin-top:11px;border-top:1px solid var(--membrane);padding-top:9px;display:grid;gap:6px}
+.kv div{display:flex;justify-content:space-between;gap:10px;font-size:11px}
+.kv span{color:var(--ink-faint)}
+.kv b{color:var(--ink-soft);font-weight:500;font-family:"JetBrains Mono",monospace;font-size:10px}
+.openwith{margin-top:11px}
+.openwith label{display:block;font-family:"JetBrains Mono",monospace;font-size:8.5px;letter-spacing:.13em;
+  text-transform:uppercase;color:var(--ink-faint);margin-bottom:5px}
+.ow{width:100%;display:flex;align-items:center;gap:8px;background:var(--hover);border:1px solid var(--membrane);
+  border-radius:8px;padding:6px 8px;font-size:11.5px;color:var(--ink);cursor:pointer;transition:.15s}
+.ow:hover{border-color:var(--hairline)}
+.ow .mini{width:17px;height:17px;border-radius:5px;flex:none}
+.ow .arr{margin-left:auto;color:var(--ink-faint);font-size:10px}
+.setdef{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:10.5px;color:var(--ink-faint);cursor:pointer}
+.acts{margin-top:12px;display:grid;gap:5px}
+.act{display:flex;align-items:center;gap:8px;width:100%;border:1px solid var(--membrane);background:transparent;
+  border-radius:8px;padding:7px 9px;font-size:11.5px;color:var(--ink-soft);cursor:pointer;transition:.15s;font-family:inherit}
+.act:hover{background:var(--hover);color:var(--ink);border-color:var(--hairline)}
+.act.pri{background:linear-gradient(135deg,var(--brote),var(--cascara));color:#0D130C;border:0;font-weight:600}
+.act.dgr{color:var(--danger);border-color:rgba(226,96,63,.25)}
+.act.dgr:hover{background:rgba(226,96,63,.12)}
+.player{display:flex;align-items:center;gap:9px;margin-top:9px;background:var(--hover);border:1px solid var(--membrane);
+  border-radius:10px;padding:7px 9px}
+.play{width:26px;height:26px;border-radius:50%;border:0;flex:none;cursor:pointer;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--brote),var(--cascara));color:#0D130C}
+.wave{flex:1;display:flex;align-items:center;gap:2px;height:20px}
+.wave i{flex:1;background:var(--cascara);opacity:.45;border-radius:1px}
+.player.on .wave i{animation:wv 1.1s ease-in-out infinite;opacity:.9}
+@keyframes wv{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.dur{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--ink-faint)}
+
+.foot{height:31px;border-top:1px solid var(--membrane);display:flex;align-items:center;gap:11px;padding:0 12px;
+  font-size:10px;color:var(--ink-faint)}
+.foot b{font-weight:500;color:var(--ink-soft)}
+.foot .sp{margin-left:auto;font-family:"JetBrains Mono",monospace;font-size:9.5px;color:var(--cascara)}
+
+/* configuración */
+.set{position:absolute;inset:0;background:var(--solid);transform:translateX(101%);
+  transition:transform .38s cubic-bezier(.16,1,.3,1);display:flex;flex-direction:column;border-radius:18px;overflow:hidden}
+.stage[data-s="set"] .set{transform:none}
+.sh{padding:12px 16px 10px;border-bottom:1px solid var(--membrane);display:flex;align-items:center;gap:12px}
+.sh h2{font-family:"Bricolage Grotesque";font-size:15px;font-weight:600;color:var(--ink)}
+.sh p{font-size:10.5px;color:var(--ink-faint);margin-top:2px}
+.sb{flex:1;overflow-y:auto;padding:0 0 16px}
+.sb::-webkit-scrollbar{width:9px}
+.sb::-webkit-scrollbar-thumb{background:var(--membrane);border-radius:9px;border:3px solid transparent;background-clip:padding-box}
+.sg{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.15em;text-transform:uppercase;
+  color:var(--cascara);padding:14px 16px 4px}
+.sr{display:flex;align-items:center;gap:12px;padding:8px 16px}
+.sr+.sr{border-top:1px solid var(--membrane)}
+.sr .t{flex:1;min-width:0}
+.sr .t b{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:500;color:var(--ink)}
+.sr .t span{display:block;font-size:10.5px;color:var(--ink-faint);margin-top:2px;line-height:1.45}
+.sr .t code{font-family:"JetBrains Mono",monospace;color:var(--pulpa);font-size:10px}
+.sw{width:36px;height:20px;border-radius:10px;border:1px solid var(--membrane);background:var(--hover);
+  position:relative;cursor:pointer;flex:none;transition:.2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+  background:var(--ink-faint);transition:.2s}
+.sw[aria-checked="true"]{background:linear-gradient(135deg,rgba(111,174,47,.55),rgba(245,214,78,.35));border-color:transparent}
+.sw[aria-checked="true"]::after{left:18px;background:var(--pulpa);box-shadow:0 0 10px rgba(245,214,78,.5)}
+.sw:focus-visible{outline:2px solid var(--brote);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--membrane);border-radius:8px;overflow:hidden;flex:none}
+.seg button{border:0;background:transparent;color:var(--ink-soft);font-family:"Inter Tight";font-size:11px;
+  padding:5px 9px;cursor:pointer;transition:.15s}
+.seg button+button{border-left:1px solid var(--membrane)}
+.seg button:hover{background:var(--hover);color:var(--ink)}
+.seg button.on{background:linear-gradient(135deg,var(--brote),var(--cascara));color:#0D130C;font-weight:600}
+.pill{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--ink-soft);border:1px solid var(--membrane);
+  border-radius:6px;padding:5px 8px;background:transparent;cursor:pointer;transition:.15s;flex:none}
+.pill:hover{background:var(--hover);color:var(--brote);border-color:var(--hairline)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;padding:5px 16px}
+.chip{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--brote);background:rgba(111,174,47,.1);
+  border:1px solid rgba(111,174,47,.22);border-radius:6px;padding:4px 7px;display:flex;align-items:center;gap:6px}
+.chip.x{color:var(--ink-faint);background:var(--hover);border-color:var(--membrane);text-decoration:line-through}
+.chip button{border:0;background:transparent;color:inherit;cursor:pointer;font-size:12px;opacity:.6}
+.favlist{margin:5px 16px 0;border:1px solid var(--membrane);border-radius:10px;overflow:hidden}
+.favrow{display:flex;align-items:center;gap:9px;padding:7px 9px;font-size:12px;color:var(--ink);cursor:grab}
+.favrow+.favrow{border-top:1px solid var(--membrane)}
+.favrow:hover{background:var(--hover)}
+.grip{color:var(--ink-faint);font-size:13px;letter-spacing:-2px}
+.favrow .mini{width:20px;height:20px;border-radius:6px;flex:none;display:grid;place-items:center;color:#fff;font-size:9px}
+.favrow .rm{margin-left:auto;border:0;background:transparent;color:var(--ink-faint);cursor:pointer;font-size:14px}
+.favrow .rm:hover{color:var(--danger)}
+.stat{display:flex;margin:5px 16px 0;border:1px solid var(--membrane);border-radius:11px;overflow:hidden;
+  background:linear-gradient(135deg,rgba(111,174,47,.07),rgba(245,214,78,.03))}
+.stat div{flex:1;padding:9px 11px}
+.stat div+div{border-left:1px solid var(--membrane)}
+.stat b{display:block;font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--pulpa);font-weight:500}
+.stat span{display:block;font-size:9.5px;color:var(--ink-faint);margin-top:3px}
+
+.modal{position:absolute;inset:0;z-index:12;display:none;place-items:center;background:rgba(5,8,4,.62);
+  backdrop-filter:blur(4px);border-radius:18px}
+.modal.on{display:grid;animation:fade .18s}
+@keyframes fade{from{opacity:0}}
+.card{width:296px;background:var(--solid);border:1px solid var(--hairline);border-radius:14px;padding:16px;
+  box-shadow:0 24px 60px rgba(0,0,0,.6);animation:pop .22s cubic-bezier(.16,1,.3,1)}
+@keyframes pop{from{transform:scale(.94);opacity:0}}
+.card h3{font-family:"Bricolage Grotesque";font-size:14px;color:var(--ink);margin-bottom:6px}
+.card p{font-size:11.5px;color:var(--ink-faint);line-height:1.5}
+.card code{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:var(--pulpa);word-break:break-all}
+.cbtns{display:flex;gap:8px;margin-top:14px}
+.cbtns button{flex:1;border-radius:8px;padding:8px;font-family:inherit;font-size:11.5px;cursor:pointer;
+  border:1px solid var(--membrane);background:transparent;color:var(--ink-soft)}
+.cbtns button:hover{background:var(--hover);color:var(--ink)}
+.cbtns button.go{background:var(--danger);border-color:transparent;color:#fff;font-weight:600}
+
+.toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%) translateY(14px);z-index:80;
+  background:var(--solid);border:1px solid var(--hairline);border-radius:10px;padding:9px 14px;font-size:12px;
+  color:var(--ink);box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.25s;display:flex;align-items:center;gap:9px}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.toast .mini{width:20px;height:20px;border-radius:6px;flex:none}
+
+.dev{position:fixed;left:16px;bottom:56px;z-index:60;width:210px;padding:11px;background:rgba(10,14,9,.9);
+  backdrop-filter:blur(20px);border:1px solid rgba(169,220,75,.18);border-radius:12px;display:grid;gap:6px}
+.dev h3{font-family:"JetBrains Mono",monospace;font-size:9px;letter-spacing:.15em;text-transform:uppercase;
+  color:#6FAE2F;font-weight:400}
+.dev button{width:100%;text-align:left;font-family:"Inter Tight";font-size:11.5px;color:#ECF3DF;
+  background:rgba(236,243,223,.05);border:1px solid rgba(236,243,223,.09);border-radius:7px;padding:6px 9px;
+  cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+.dev button:hover{background:rgba(111,174,47,.16)}
+.dev i{font-family:"JetBrains Mono",monospace;font-style:normal;font-size:9px;color:rgba(236,243,223,.4)}
+.dev p{font-size:9.5px;color:rgba(236,243,223,.42);line-height:1.45}
+.dev p code{color:#F5D64E;font-family:"JetBrains Mono",monospace}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="desktop" id="desktop">
+  <div class="desk"><div><span></span>Este equipo</div><div><span></span>Kapisoft</div><div><span></span>Papelera</div></div>
+
+  <div class="qt">
+    <div class="bounds"></div>
+    <div class="lbl a">Ventana sin marco · 820 × 650 · fondo transparente</div>
+    <div class="lbl b">rodaja 112 → 96 px · barra 568 × 64 · resultados 568 × 352</div>
+    <div class="lbl c">85 px</div><div class="lbl d">85 px</div>
+
+    <div class="stage" id="stage" data-s="hidden">
+      <div class="lemon" id="lemon" role="button" tabindex="0" aria-label="Lemon">
+        <div class="halo"></div>
+        <svg viewBox="0 0 100 100">
+          <defs>
+            <radialGradient id="p" cx="50%" cy="42%" r="60%"><stop offset="0%" stop-color="#FDEB9B"/>
+              <stop offset="60%" stop-color="#F5D64E"/><stop offset="100%" stop-color="#E0B62F"/></radialGradient>
+            <linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8FD13F"/>
+              <stop offset="55%" stop-color="#6FAE2F"/><stop offset="100%" stop-color="#23481A"/></linearGradient>
+            <linearGradient id="g" x1="0" y1="0" x2=".4" y2="1"><stop offset="0%" stop-color="#fff" stop-opacity=".38"/>
+              <stop offset="55%" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          </defs>
+          <circle cx="50" cy="50" r="48" fill="url(#r)"/><circle cx="50" cy="50" r="44" fill="#4E8C24"/>
+          <circle cx="50" cy="50" r="41" fill="#E9F3D0"/><circle cx="50" cy="50" r="37" fill="url(#p)"/>
+          <g stroke="#F4FAE4" stroke-width="1.9" fill="none" opacity=".92">
+            <path d="M50 50 L50 13"/><path d="M50 50 L76.2 23.8"/><path d="M50 50 L87 50"/><path d="M50 50 L76.2 76.2"/>
+            <path d="M50 50 L50 87"/><path d="M50 50 L23.8 76.2"/><path d="M50 50 L13 50"/><path d="M50 50 L23.8 23.8"/></g>
+          <g stroke="#FBE79E" stroke-width=".8" opacity=".7" fill="none">
+            <path d="M50 50 L62 20"/><path d="M50 50 L38 20"/><path d="M50 50 L80 62"/><path d="M50 50 L20 38"/>
+            <path d="M50 50 L62 80"/><path d="M50 50 L20 62"/></g>
+          <ellipse cx="61" cy="31" rx="2.6" ry="4" fill="#F4FAE4" transform="rotate(28 61 31)"/>
+          <ellipse cx="34" cy="59" rx="2.6" ry="4" fill="#F4FAE4" transform="rotate(-32 34 59)"/>
+          <circle cx="50" cy="50" r="4.2" fill="#F4FAE4"/><circle cx="50" cy="50" r="48" fill="url(#g)"/>
+        </svg>
+      </div>
+
+      <div class="col">
+        <div class="bar">
+          <div class="barin">
+            <span class="mag"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg></span>
+            <span class="psbadge">❯</span>
+            <textarea id="q" rows="1" spellcheck="false" autocomplete="off" placeholder="Buscar en el equipo"></textarea>
+            <span class="kbd" id="hint">Enter busca en la web</span>
+            <button class="ib gear" id="gear" aria-label="Configuración">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v2M12 19.5v2M21.5 12h-2M4.5 12h-2M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4M18.7 18.7l-1.4-1.4M6.7 6.7L5.3 5.3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="res">
+          <div class="resin">
+            <div class="tabs" role="tablist">
+              <button class="tab" role="tab" aria-selected="true" data-tab="all">Todo <span class="c"></span></button>
+              <button class="tab" role="tab" aria-selected="false" data-tab="apps">Apps <span class="c"></span></button>
+              <button class="tab" role="tab" aria-selected="false" data-tab="files">Archivos <span class="c"></span></button>
+              <button class="tab" role="tab" aria-selected="false" data-tab="favs">Favoritos <span class="c"></span></button>
+              <div class="idx"><span class="dot"></span><span id="idxs">al día · 1 284 617 elementos</span></div>
+            </div>
+            <div class="split" id="split">
+              <div class="list" id="list"></div>
+              <aside class="det"><div class="detin" id="detin"></div></aside>
+            </div>
+            <div class="foot" id="foot"></div>
+          </div>
+
+          <div class="set">
+            <div class="sh"><div style="flex:1"><h2>Configuración</h2><p>Todo se aplica al instante.</p></div>
+              <button class="ib" id="closeset" aria-label="Volver">✕</button></div>
+            <div class="sb">
+              <div class="sg">Inicio</div>
+              <div class="sr"><div class="t"><b>Aparecer al encender el equipo</b><span>Lemon queda esperando en la bandeja del sistema, junto al reloj.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true"></div></div>
+              <div class="sr"><div class="t"><b>Icono en la bandeja</b><span>Siempre visible. Un clic abre Lemon, clic derecho muestra el menú.</span></div><button class="pill">Siempre visible</button></div>
+              <div class="sr"><div class="t"><b>Abrir Lemon</b><span>Si otra aplicación ya usa la combinación, Lemon te avisa.</span></div>
+                <div class="seg"><button class="on">Alt + Espacio</button><button>Ctrl + Shift + Espacio</button><button>Personalizar…</button></div></div>
+
+              <div class="sg">Apariencia</div>
+              <div class="sr"><div class="t"><b>Tema</b><span>Automático sigue el tema de Windows.</span></div>
+                <div class="seg"><button data-th="dark" class="on">Oscuro</button><button data-th="light">Claro</button><button data-th="auto">Automático</button></div></div>
+              <div class="sr"><div class="t"><b>Transparencia</b><span>Desactívala si notas tirones al abrir sobre un juego.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true"></div></div>
+              <div class="sr"><div class="t"><b>Monitor</b><span>Dónde aparece Lemon con varias pantallas.</span></div><button class="pill">Donde está el cursor</button></div>
+
+              <div class="sg">Búsqueda</div>
+              <div class="sr"><div class="t"><b>Mostrar primero las aplicaciones</b><span>Las apps encabezan la lista aunque un archivo coincida mejor.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true" data-k="apps"></div></div>
+              <div class="sr"><div class="t"><b>Aceptar comodines</b><span><code>*.jpg</code> trae todas las imágenes · <code>toll*.sql</code> filtra por el principio · <code>?</code> sustituye un carácter · <code>D:\assets\*.png</code> limita la carpeta.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true" data-k="glob"></div></div>
+              <div class="sr"><div class="t"><b>Buscar dentro de los archivos</b><span>Encuentra documentos por lo que dicen, no solo por su nombre.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true" data-k="content"></div></div>
+              <div class="sr"><div class="t"><b>Buscar en la web</b><span>Con Enter y nada seleccionado, lo que escribiste va directo al navegador.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true" data-k="web"></div></div>
+              <div class="sr"><div class="t"><b>Navegador</b><span>El predeterminado del sistema o cualquiera de los instalados.</span></div><button class="pill">Predeterminado (Edge)</button></div>
+
+              <div class="sg">Comandos</div>
+              <div class="sr"><div class="t"><b>Ejecutar comandos de PowerShell</b><span>Escribe <code>PWSLL:</code> y el comando. Enter sin comando abre una sesión que se queda abierta.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true" data-k="ps"></div></div>
+              <div class="sr"><div class="t"><b>Prefijo</b><span>Lo que venga después se manda a PowerShell.</span></div><button class="pill">PWSLL:</button></div>
+              <div class="sr"><div class="t"><b>Confirmar antes de ejecutar</b><span>Muestra el comando completo y pide confirmación.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="false" data-k="psconfirm"></div></div>
+              <div class="sr"><div class="t"><b>Guardar el historial</b><span>Los últimos 50 comandos, disponibles con ↑ dentro de la sesión.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true"></div></div>
+
+              <div class="sg">Integración con Windows</div>
+              <div class="sr"><div class="t"><b>Añadir “Nueva carpeta con Lemon” al menú del clic derecho</b><span>Aparece en el escritorio y en cualquier carpeta.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true"></div></div>
+              <div class="sr"><div class="t"><b>Respetar la app asociada de Windows</b><span>Si lo apagas, mandan las asociaciones que definas dentro de Lemon.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="false"></div></div>
+
+              <div class="sg">Favoritos</div>
+              <div class="sr"><div class="t"><b>Orden</b><span>Guarda aplicaciones, archivos y carpetas por igual.</span></div>
+                <div class="seg"><button class="on">Manual</button><button>Más usados</button><button>Alfabético</button></div></div>
+              <div class="sr"><div class="t"><b>Mostrarlos al abrir sin escribir nada</b></div><div class="sw" role="switch" tabindex="0" aria-checked="true"></div></div>
+              <div class="favlist" id="favlist"></div>
+
+              <div class="sg">Contenido indexado</div>
+              <div class="stat"><div><b>1 284 617</b><span>archivos</span></div><div><b>41 902</b><span>carpetas</span></div><div><b>318 MB</b><span>ocupa el índice</span></div></div>
+              <div class="sr"><div class="t"><b>Detectar cambios al instante</b><span>Lo que descargas, mueves o borras aparece de inmediato.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true"></div></div>
+              <div class="sr"><div class="t"><b>Incluir los archivos del sistema de Windows</b><span>Se indexa todo tipo de archivo, sin excepciones por extensión.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true"></div></div>
+              <div class="sr"><div class="t"><b>Calcular el tamaño de las carpetas</b><span>Se hace en segundo plano, sin trabar la búsqueda.</span></div><div class="sw" role="switch" tabindex="0" aria-checked="true"></div></div>
+              <div class="sr"><div class="t"><b>Unidades y carpetas</b></div><button class="pill">Elegir</button></div>
+              <div class="chips"><span class="chip">C:\ <button>×</button></span><span class="chip">D:\ <button>×</button></span>
+                <span class="chip x">node_modules <button>×</button></span><span class="chip x">*.tmp <button>×</button></span></div>
+            </div>
+          </div>
+
+          <div class="modal" id="modal"><div class="card" id="mcard"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="taskbar">
+    <div class="tb"></div><div class="tb"></div><div class="tb"></div>
+    <div class="tray">
+      <div class="trayico"></div><div class="trayico"></div>
+      <div class="traylemon" id="tray" title="Lemon">
+        <svg width="20" height="20" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#4E8C24"/>
+          <circle cx="50" cy="50" r="41" fill="#E9F3D0"/><circle cx="50" cy="50" r="37" fill="#F5D64E"/>
+          <g stroke="#F4FAE4" stroke-width="3.4" fill="none"><path d="M50 50 L50 13"/><path d="M50 50 L87 50"/>
+          <path d="M50 50 L50 87"/><path d="M50 50 L13 50"/></g></svg>
+      </div>
+      <div class="clock">10:42<br>18/08/2026</div>
+    </div>
+  </div>
+  <div class="traymenu" id="traymenu">
+    <button data-m="open">Abrir Lemon <span>Alt+Espacio</span></button>
+    <button data-m="set">Configuración</button>
+    <button data-m="reindex">Revisar el índice</button>
+    <hr><button data-m="quit">Salir</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="dev"><h3>Maqueta · pruebas</h3>
+  <button id="b2">Ver ventana <i>B</i></button>
+  <button id="b3">Simular descarga <i>D</i></button>
+  <button id="b4">Tema claro/oscuro <i>T</i></button>
+  <p>Clic en el limón de la bandeja (abajo a la derecha) o <code>Alt+Espacio</code>. Prueba <code>*.jpg</code> y <code>PWSLL:</code></p>
+</div>
+
+<script>
+const APPS={vs:{n:'Visual Studio',c:'#8B5BD6',i:'VS'},qt:{n:'Qt Creator',c:'#41CD52',i:'Qt'},
+ tms:{n:'Toll Manager',c:'#2F6FB5',i:'TM'},db:{n:'DBeaver',c:'#7B4B22',i:'DB'},xl:{n:'Excel',c:'#1D6F42',i:'X'},
+ ac:{n:'Acrobat',c:'#C4291C',i:'A'},ph:{n:'Fotos',c:'#3A7BD5',i:'▣'},gv:{n:'Groove',c:'#1F8FA8',i:'♪'},
+ np:{n:'Bloc de notas',c:'#4A6572',i:'≡'},ex:{n:'Explorador',c:'#D9A62B',i:'▤'}};
+const KB=1024,MB=KB*1024;
+const DATA=[
+ {t:'app',n:'Visual Studio 2022',p:'C:\\Program Files\\Microsoft Visual Studio\\2022',app:'vs',k:'Aplicación',fav:true,ver:'17.11.4'},
+ {t:'app',n:'Qt Creator 13',p:'C:\\Qt\\Tools\\QtCreator\\bin',app:'qt',k:'Aplicación',fav:false,ver:'13.0.2'},
+ {t:'app',n:'Toll Manager (TMS)',p:'Acceso directo · Escritorio',app:'tms',k:'Aplicación',fav:true,ver:'8.4.1'},
+ {t:'app',n:'DBeaver',p:'C:\\Program Files\\DBeaver',app:'db',k:'Aplicación',fav:false,ver:'24.1'},
+ {t:'folder',n:'TollSuite.IntegrationTests',p:'D:\\Proyectos\\atsol\\tests',b:2.4*1024*MB,sub:'1 284 archivos',bar:62,k:'Carpeta',fav:true,app:'ex'},
+ {t:'folder',n:'kapisoft-pos',p:'D:\\Proyectos',b:812*MB,sub:'6 031 archivos',bar:21,k:'Carpeta',fav:true,app:'ex'},
+ {t:'folder',n:'capturas',p:'D:\\Proyectos\\atsol\\assets',b:14.6*MB,sub:'38 archivos',bar:2,k:'Carpeta',fav:false,app:'ex'},
+ {t:'file',n:'TollTransactionTests.cs',p:'D:\\Proyectos\\atsol\\tests\\Toll',b:48*KB,sub:'hace 2 h',k:'C#',app:'vs',fav:false,mod:'18/08/2026 08:31'},
+ {t:'file',n:'US759588-archivado-tolls.sql',p:'D:\\Proyectos\\atsol\\scripts',b:31*KB,sub:'ayer',k:'SQL',app:'db',fav:true,mod:'17/08/2026 19:02'},
+ {t:'file',n:'toll-purga-mensual.sql',p:'D:\\Proyectos\\atsol\\scripts',b:9*KB,sub:'hace 6 días',k:'SQL',app:'db',fav:false,mod:'12/08/2026 10:15'},
+ {t:'file',n:'Toll_Report_2026-08.xlsx',p:'C:\\Users\\gabriel\\Downloads',b:2.1*MB,sub:'hace 5 días',k:'Excel',app:'xl',fav:false,mod:'13/08/2026 11:44'},
+ {t:'file',n:'tolling-arquitectura.pdf',p:'C:\\Users\\gabriel\\Documents',b:6.8*MB,sub:'12/08/2026',k:'PDF',app:'ac',fav:false,mod:'12/08/2026 09:10'},
+ {t:'file',n:'toll-plate-sample.png',p:'D:\\Proyectos\\atsol\\assets',b:880*KB,sub:'1 920 × 1 080',k:'Imagen',app:'ph',fav:false,img:1,mod:'01/08/2026 16:20'},
+ {t:'file',n:'lane-overview.png',p:'D:\\Proyectos\\atsol\\assets',b:1.4*MB,sub:'2 400 × 1 350',k:'Imagen',app:'ph',fav:false,img:1,mod:'01/08/2026 16:24'},
+ {t:'file',n:'placa-nocturna.jpg',p:'D:\\Proyectos\\atsol\\assets\\capturas',b:3.2*MB,sub:'4 032 × 3 024',k:'Imagen',app:'ph',fav:false,img:1,mod:'09/08/2026 21:03'},
+ {t:'file',n:'peaje-entrada.jpg',p:'D:\\Proyectos\\atsol\\assets\\capturas',b:2.7*MB,sub:'4 032 × 3 024',k:'Imagen',app:'ph',fav:false,img:1,mod:'09/08/2026 21:06'},
+ {t:'file',n:'garita-03.jpg',p:'D:\\Proyectos\\atsol\\assets\\capturas',b:2.1*MB,sub:'3 024 × 4 032',k:'Imagen',app:'ph',fav:false,img:1,mod:'09/08/2026 21:11'},
+ {t:'file',n:'mostrador-kapisoft.jpg',p:'C:\\Users\\gabriel\\Pictures',b:4.6*MB,sub:'6 000 × 4 000',k:'Imagen',app:'ph',fav:false,img:1,mod:'22/07/2026 13:40'},
+ {t:'file',n:'toll-alerta-sonido.mp3',p:'D:\\Proyectos\\atsol\\assets',b:1.2*MB,sub:'0:14',k:'Audio',app:'gv',fav:false,audio:'0:14',mod:'01/08/2026 16:22'},
+ {t:'file',n:'notas-tolls.txt',p:'C:\\Users\\gabriel\\Desktop',b:4*KB,sub:'contiene “toll gate”',k:'Texto',app:'np',fav:false,body:1,mod:'16/08/2026 22:05'},
+ {t:'file',n:'kernel32.dll',p:'C:\\Windows\\System32',b:772*KB,sub:'archivo del sistema',k:'Sistema',app:'np',fav:false,mod:'11/06/2026 03:12'},
+ {t:'file',n:'hosts',p:'C:\\Windows\\System32\\drivers\\etc',b:2*KB,sub:'archivo del sistema',k:'Sistema',app:'np',fav:false,mod:'02/03/2026 17:40'}
+];
+const CFG={apps:true,content:true,web:true,ps:true,glob:true,psconfirm:false};
+const PFX='PWSLL:';
+const $=s=>document.querySelector(s),stage=$('#stage'),list=$('#list'),input=$('#q'),split=$('#split'),
+      detin=$('#detin'),foot=$('#foot');
+let tab='all',q='',sel=-1,rows=[],psOn=false,hist=[],histI=-1;
+const IC={folder:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+ star:'<svg width="13" height="13" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9z"/></svg>',
+ starOn:'<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9z"/></svg>',
+ web:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18"/></svg>'};
+const app=d=>APPS[d.app]||APPS.np;
+const fmt=b=>b>=1024*MB?(b/(1024*MB)).toFixed(1).replace('.',',')+' GB':b>=MB?(b/MB).toFixed(1).replace('.',',')+' MB':Math.round(b/KB)+' KB';
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const isPSq=()=>q.trimStart().toUpperCase().startsWith(PFX);
+const isGlob=s=>CFG.glob&&/[*?]/.test(s);
+function hl(n){const raw=q.trim();if(!raw||isGlob(raw)||isPSq())return esc(n);
+ const i=n.toLowerCase().indexOf(raw.toLowerCase());
+ return i<0?esc(n):esc(n.slice(0,i))+'<mark>'+esc(n.slice(i,i+raw.length))+'</mark>'+esc(n.slice(i+raw.length))}
+const thumb=d=>d.t==='folder'
+ ?`<div class="th" style="background:linear-gradient(150deg,#F5D64E,#D9A62B);color:#2A2107">${IC.folder}</div>`
+ :`<div class="th" style="background:linear-gradient(150deg,${app(d).c},${app(d).c}bb)">${app(d).i}</div>`;
+function globRe(p){const e=p.replace(/[.+^${}()|[\]\\]/g,'\\$&');return new RegExp('^'+e.replace(/\*/g,'.*').replace(/\?/g,'.')+'$','i')}
+function globMatch(d,raw){let dir=null,pat=raw;const i=raw.lastIndexOf('\\');
+ if(i>=0){dir=raw.slice(0,i);pat=raw.slice(i+1)}
+ if(dir&&!d.p.toLowerCase().startsWith(dir.toLowerCase()))return false;
+ return globRe(pat).test(d.n)}
+
+/* ── búsqueda ── */
+function render(){
+ stage.classList.toggle('psmode',psOn||isPSq());
+ if(psOn)return renderTerm();
+ if(isPSq()&&CFG.ps)return renderPreview();
+ const raw=q.trim(),glob=isGlob(raw);
+ const m=d=>{if(!raw)return true;
+  if(glob)return globMatch(d,raw);
+  return d.n.toLowerCase().includes(raw.toLowerCase())||d.p.toLowerCase().includes(raw.toLowerCase())
+   ||(CFG.content&&d.body&&'toll gate'.includes(raw.toLowerCase()))};
+ const apps=DATA.filter(d=>d.t==='app'&&m(d)),fol=DATA.filter(d=>d.t==='folder'&&m(d)),fil=DATA.filter(d=>d.t==='file'&&m(d));
+ rows=[];let h='';
+ const push=(t,a)=>{if(!a.length)return;h+=`<div class="grp">${t} · ${a.length}</div>`;
+  a.forEach(d=>{h+=rowHTML(d,rows.length);rows.push(d)})};
+ if(glob){const all=[...fol,...fil];
+  if(all.length){const tot=all.reduce((s,d)=>s+(d.b||0),0);
+   h+=`<div class="grp">Patrón <em>${esc(raw)}</em> · ${all.length} coincidencias · ${fmt(tot)}</div>`;
+   all.forEach(d=>{h+=rowHTML(d,rows.length);rows.push(d)})}
+  else h=`<div class="empty">Ningún archivo coincide con <code>${esc(raw)}</code>. Los comodines son <code>*</code> para varios caracteres y <code>?</code> para uno solo.</div>`;
+ }else if(tab==='favs'){const f=DATA.filter(d=>d.fav&&m(d));
+  f.length?push('Favoritos',f):h='<div class="empty">Marca con la estrella las apps, archivos o carpetas que uses a diario y aparecerán aquí al abrir Lemon.</div>';
+ }else if(tab==='apps')push('Aplicaciones',apps);
+ else if(tab==='files'){push('Carpetas',fol);push('Archivos',fil)}
+ else if(!raw){const f=DATA.filter(d=>d.fav);push('Favoritos',f);push('Recientes',DATA.filter(d=>d.t!=='app'&&!d.fav).slice(0,4))}
+ else{if(CFG.apps){push('Aplicaciones',apps);push('Carpetas',fol);push('Archivos',fil)}
+      else{push('Carpetas',fol);push('Archivos',fil);push('Aplicaciones',apps)}}
+ const total=apps.length+fol.length+fil.length;
+ if(raw&&!total&&!glob)h=`<div class="empty">Nada con ese nombre. Prueba con parte del nombre, un comodín como <code>*.pdf</code> o algo del contenido.</div>`;
+ if(CFG.web&&raw&&!glob)h+=`<div class="grp">Web</div><div class="row action" data-i="web">
+  <div class="th">${IC.web}</div><div class="meta"><div class="nm">Buscar “${esc(raw)}” en la web</div>
+  <div class="pt">Edge · navegador predeterminado</div></div>
+  <div class="rt"><span class="opener">Enter</span></div></div>`;
+ list.innerHTML=h;
+ const c=document.querySelectorAll('.tab .c');
+ c[0].textContent=total;c[1].textContent=apps.length;c[2].textContent=fol.length+fil.length;
+ c[3].textContent=DATA.filter(d=>d.fav).length;
+ paintSel();renderFavList();updateFoot();
+}
+function rowHTML(d,i){
+ return `<div class="row" data-i="${i}">${thumb(d)}
+  <div class="meta"><div class="nm">${hl(d.n)}${d.fresh?'<span class="new">NUEVO</span>':''}
+   ${d.body?'<span class="opener">coincide el contenido</span>':''}</div><div class="pt">${d.p}</div></div>
+  <div class="rt">${d.bar!==undefined?`<div class="pbar"><i style="width:${d.bar}%"></i></div>`:''}
+   ${d.t==='file'?`<span class="opener">${app(d).n}</span>`:''}
+   <div class="sz">${d.b?fmt(d.b):d.ver||''}<small>${d.sub||d.k}</small></div>
+   <button class="fav ${d.fav?'on':''}" aria-label="Favorito">${d.fav?IC.starOn:IC.star}</button></div></div>`}
+function paintSel(){
+ document.querySelectorAll('.row').forEach(r=>r.classList.remove('sel'));
+ if(sel<0)return;
+ const el=list.querySelector(`.row[data-i="${sel}"]`);
+ if(el){el.classList.add('sel');el.scrollIntoView({block:'nearest'})}
+}
+function updateFoot(){
+ if(psOn){foot.innerHTML=`<span><b>Enter</b> ejecuta</span><span><b>Shift+Enter</b> nueva línea</span>
+   <span><b>↑</b> comando anterior</span><span><b>Esc</b> salir de la sesión</span>
+   <span class="sp">sesión activa</span>`;$('#hint').textContent='Enter ejecuta';return}
+ if(isPSq()){foot.innerHTML=`<span><b>Enter</b> abre la sesión y ejecuta</span><span><b>Shift+Enter</b> nueva línea</span>
+   <span><b>Esc</b> vuelve a buscar</span><span class="sp">PWSLL</span>`;$('#hint').textContent='Enter ejecuta';return}
+ const d=sel>=0?rows[sel]:null;
+ foot.innerHTML=`<span><b>↑↓</b> elegir</span>
+  <span><b>Enter</b> ${d?(d.t==='folder'?'abre la carpeta':'abre '+d.n.slice(0,22)):'busca en la web'}</span>
+  <span><b>Clic</b> detalles</span><span><b>Doble clic</b> abrir</span>
+  <span class="sp">${rows.length} resultado${rows.length===1?'':'s'}</span>`;
+ $('#hint').textContent=d?'Enter abre':'Enter busca en la web';
+}
+
+/* ── PowerShell ── */
+function paint(l){return esc(l).replace(/\b(Get|Set|New|Remove|Start|Stop|Restart|Where|Select|ForEach|Copy|Move|Test|Invoke|Clear)-[A-Za-z]+/g,'<b>$&</b>')
+ .replace(/(\s-\w+)/g,'<i>$1</i>').replace(/(\$[A-Za-z_]\w*)/g,'<i>$1</i>')}
+function renderPreview(){
+ const cmd=q.trimStart().slice(PFX.length).replace(/^[ \t]/,''),lines=cmd.split('\n');
+ list.innerHTML=`<div class="preview-cmd"><div class="pc-head"><span class="tagps">PWSLL</span>
+   <button class="go" id="psgo">Ejecutar</button></div>
+   <div class="code">${lines.map((l,i)=>`<div class="cline"><span class="ln">${i+1}</span><span class="tx">${paint(l)||'&nbsp;'}</span></div>`).join('')}</div>
+   <div class="thint">Con <code>Enter</code> se abre la sesión de comandos y se queda abierta hasta que pulses <code>Esc</code>.</div></div>`;
+ $('#psgo').onclick=execPS;split.classList.remove('on');updateFoot();
+}
+function renderTerm(){
+ split.classList.remove('on');
+ const h=hist.map(e=>`<div class="tblk"><div class="tcmd"><span class="pr">❯</span><span class="tx">${paint(e.cmd)}</span></div>
+   ${e.out?`<div class="tout">${e.out}</div>`:''}${e.info?`<div class="tinfo">${e.info}</div>`:''}</div>`).join('');
+ list.innerHTML=`<div class="term" id="term">${h||'<div class="thint">Sesión de comandos abierta. Escribe abajo y pulsa <code>Enter</code>.<br><code>Shift+Enter</code> para varias líneas · <code>Esc</code> cierra la sesión y vuelve a la búsqueda.</div>'}</div>`;
+ const t=$('#term');if(t)t.scrollTop=t.scrollHeight;updateFoot();
+}
+const FAKE={
+ 'get-service':`Status   Name         DisplayName
+Running  MSSQLSERVER  SQL Server (MSSQLSERVER)
+Stopped  W32Time      Hora de Windows
+Running  Spooler      Cola de impresión`,
+ 'get-date':'martes, 18 de agosto de 2026 10:42:07',
+ 'get-location':'Path\n----\nC:\\Users\\gabriel',
+ 'get-childitem':`    Directorio: C:\\Users\\gabriel
+
+Mode   LastWriteTime      Length Name
+----   -------------      ------ ----
+d----  18/08/2026 08:11          Documents
+d----  17/08/2026 22:30          Downloads
+-a---  16/08/2026 22:05     4096 notas-tolls.txt`,
+ 'whoami':'sahara\\gabriel'};
+function execPS(){
+ const cmd=(psOn?q:q.trimStart().slice(PFX.length)).trim();
+ if(!cmd){psOn=true;q='';input.value='';autosize();render();return}
+ const run=()=>{
+  const key=cmd.split(/[\s|]/)[0].toLowerCase().replace(/^(ls|dir)$/,'get-childitem').replace(/^pwd$/,'get-location');
+  if(key==='clear'||key==='cls'){hist=[];psOn=true;q='';input.value='';autosize();render();return}
+  const out=FAKE[key]||`<span class="ok">✓ Terminado</span> · código de salida 0`;
+  hist.push({cmd,out,info:`${(60+Math.random()*180|0)} ms`});
+  if(hist.length>50)hist.shift();
+  histI=-1;psOn=true;q='';input.value='';autosize();render();
+ };
+ if(CFG.psconfirm){
+  $('#mcard').innerHTML=`<h3>¿Ejecutar este comando?</h3><p><code>${esc(cmd).replace(/\n/g,'<br>')}</code></p>
+   <div class="cbtns"><button id="mno">Cancelar</button>
+   <button class="go" id="mok" style="background:linear-gradient(135deg,#7FC0FF,#4E9BE8);color:#06131F">Ejecutar</button></div>`;
+  $('#modal').classList.add('on');
+  $('#mno').onclick=()=>$('#modal').classList.remove('on');
+  $('#mok').onclick=()=>{$('#modal').classList.remove('on');run()};
+ }else run();
+}
+
+/* ── detalle ── */
+function detail(d){
+ const a=app(d),isF=d.t==='folder';
+ let prev=`<div class="ph" style="background:linear-gradient(150deg,${a.c},${a.c}aa)">${isF?IC.folder:a.i}</div>`;
+ if(d.img)prev=`<div style="position:absolute;inset:0;background:linear-gradient(160deg,#2B3A2A,#4A5B3D 45%,#8C9A6B);
+  display:grid;place-items:center"><div style="width:76%;height:38%;border:2px solid #E9F3D0;border-radius:6px;
+  display:grid;place-items:center;font-family:'JetBrains Mono';font-size:13px;letter-spacing:.14em;color:#E9F3D0;
+  background:rgba(0,0,0,.35)">AB 421 KJ</div></div>`;
+ detin.innerHTML=`<div class="preview">${prev}</div>
+  <div class="dname">${esc(d.n)}</div><div class="dpath">${d.p}</div>
+  ${d.audio?`<div class="player" id="pl"><button class="play" id="plb">▶</button><div class="wave">${'<i></i>'.repeat(20)}</div><span class="dur">${d.audio}</span></div>`:''}
+  <div class="kv"><div><span>Tipo</span><b>${d.k}</b></div><div><span>${isF?'Contenido':'Tamaño'}</span><b>${d.b?fmt(d.b):'—'}</b></div>
+   <div><span>Modificado</span><b>${d.mod||d.sub||'—'}</b></div></div>
+  ${d.t==='file'?`<div class="openwith"><label>Abrir con</label>
+    <button class="ow"><span class="mini" style="background:linear-gradient(150deg,${a.c},${a.c}aa)"></span>${a.n}<span class="arr">▾</span></button>
+    <label class="setdef"><input type="checkbox"> Usar siempre esta app</label></div>`:''}
+  <div class="acts"><button class="act pri" id="dopen">${isF?'Abrir en el Explorador':'Abrir'}<span style="margin-left:auto;font-family:'JetBrains Mono';font-size:9px;opacity:.65">Enter</span></button>
+   ${isF?'':'<button class="act">Ver la carpeta que lo contiene</button>'}
+   <button class="act">Copiar la ruta</button>
+   <button class="act" id="dfav">${d.fav?'Quitar de favoritos':'Añadir a favoritos'}</button>
+   <button class="act dgr" data-del="bin">Enviar a la papelera</button>
+   <button class="act dgr" data-del="hard">Eliminar del disco</button></div>`;
+ const plb=$('#plb');
+ if(plb){detin.querySelectorAll('.wave i').forEach((b,i)=>b.style.height=(28+Math.abs(Math.sin(i*1.7))*62)+'%');
+  plb.onclick=()=>{const p=$('#pl');p.classList.toggle('on');plb.textContent=p.classList.contains('on')?'❚❚':'▶';
+   p.querySelectorAll('.wave i').forEach((b,i)=>b.style.animationDelay=(i*.05)+'s')}}
+ $('#dopen').onclick=()=>open_(d);
+ $('#dfav').onclick=()=>{d.fav=!d.fav;render();detail(d)};
+ detin.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>confirmDelete(d,b.dataset.del));
+}
+function open_(d){
+ if(!d){toast('Buscando en la web…','#4E9BE8','w');return}
+ const a=app(d);
+ toast(d.t==='folder'?`Abriendo ${d.n} en el Explorador`:`Abriendo ${d.n} con ${a.n}`,a.c,a.i);
+ close_();
+}
+function toast(txt,color,ic){
+ const t=$('#toast');
+ t.innerHTML=`<span class="mini" style="background:linear-gradient(150deg,${color},${color}aa);display:grid;place-items:center;color:#fff;font-size:9px">${ic==='w'?'':ic}</span>${esc(txt)}`;
+ t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1900);
+}
+function confirmDelete(d,mode){
+ const bin=mode==='bin';
+ $('#mcard').innerHTML=`<h3>${bin?'¿Enviar a la papelera?':'¿Eliminar para siempre?'}</h3>
+  <p>${bin?'Podrás restaurarlo desde la papelera.':'Se borra del disco directamente. Esto no se puede deshacer.'}<br><code>${d.p}\\${d.n}</code></p>
+  <div class="cbtns"><button id="mno">Cancelar</button><button class="go" id="mok">${bin?'Enviar a la papelera':'Eliminar'}</button></div>`;
+ $('#modal').classList.add('on');
+ $('#mno').onclick=()=>$('#modal').classList.remove('on');
+ $('#mok').onclick=()=>{const i=DATA.indexOf(d);if(i>=0)DATA.splice(i,1);
+  $('#modal').classList.remove('on');split.classList.remove('on');sel=-1;render()};
+}
+
+/* ── interacción con la lista ── */
+list.addEventListener('click',e=>{
+ const f=e.target.closest('.fav');
+ if(f){const i=+f.closest('.row').dataset.i;rows[i].fav=!rows[i].fav;render();return}
+ const r=e.target.closest('.row');if(!r)return;
+ if(r.dataset.i==='web'){sel=-1;paintSel();updateFoot();return}
+ sel=+r.dataset.i;paintSel();updateFoot();
+ split.classList.add('on');detail(rows[sel]);
+});
+list.addEventListener('dblclick',e=>{
+ const r=e.target.closest('.row');if(!r)return;
+ if(r.dataset.i==='web')return open_(null);
+ open_(rows[+r.dataset.i]);
+});
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+ document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected','false'));
+ t.setAttribute('aria-selected','true');tab=t.dataset.tab;sel=-1;split.classList.remove('on');render();input.focus()});
+function autosize(){input.style.height='auto';input.style.height=input.scrollHeight+'px'}
+input.addEventListener('input',e=>{q=e.target.value;sel=-1;split.classList.remove('on');autosize();render()});
+input.addEventListener('keydown',e=>{
+ if(psOn||isPSq()){
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();execPS();return}
+  if(e.key==='ArrowUp'&&psOn&&!q){e.preventDefault();
+   if(hist.length){histI=histI<0?hist.length-1:Math.max(0,histI-1);q=hist[histI].cmd;input.value=q;autosize()}return}
+  return;
+ }
+ if(e.key==='ArrowDown'){e.preventDefault();if(rows.length){sel=sel>=rows.length-1?-1:sel+1;paintSel();updateFoot()}return}
+ if(e.key==='ArrowUp'){e.preventDefault();if(rows.length){sel=sel<=-1?rows.length-1:sel-1;paintSel();updateFoot()}return}
+ if(e.key==='Enter'){e.preventDefault();
+  if(sel>=0)open_(rows[sel]);
+  else if(q.trim())open_(null);
+  return}
+ if(e.key==='Escape'){e.preventDefault();close_()}
+});
+
+/* ── switches y segmentos ── */
+document.querySelectorAll('.sw').forEach(s=>{const f=()=>{const v=s.getAttribute('aria-checked')!=='true';
+ s.setAttribute('aria-checked',v);if(s.dataset.k){CFG[s.dataset.k]=v;render()}};
+ s.onclick=f;s.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();f()}}});
+document.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+ g.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+ if(b.dataset.th)setTheme(b.dataset.th==='auto'?'dark':b.dataset.th)}));
+function renderFavList(){const el=$('#favlist');if(!el)return;
+ el.innerHTML=DATA.filter(d=>d.fav).map(d=>{const a=app(d);
+  return `<div class="favrow" draggable="true"><span class="grip">⠿</span>
+   <span class="mini" style="background:linear-gradient(150deg,${a.c},${a.c}aa)">${d.t==='folder'?'▤':''}</span>
+   ${esc(d.n)}<button class="rm" data-n="${esc(d.n)}">×</button></div>`}).join('')
+  ||'<div class="favrow" style="color:var(--ink-faint)">Todavía no hay favoritos</div>';
+ el.querySelectorAll('.rm').forEach(b=>b.onclick=()=>{const d=DATA.find(x=>x.n===b.dataset.n);if(d){d.fav=false;render()}})}
+function setTheme(t){document.documentElement.dataset.theme=t==='light'?'light':'dark'}
+
+/* ── ciclo de vida ── */
+function open_lemon(){stage.dataset.s='open';setTimeout(()=>input.focus(),260)}
+function close_(){
+ if(psOn){psOn=false;hist=[];q='';input.value='';autosize();sel=-1;split.classList.remove('on');render();input.focus();return}
+ stage.dataset.s='hidden';
+ setTimeout(()=>{q='';input.value='';autosize();sel=-1;tab='all';split.classList.remove('on');
+  document.querySelectorAll('.tab').forEach((x,i)=>x.setAttribute('aria-selected',i===0));render()},280);
+}
+function toggle(){stage.dataset.s==='hidden'?open_lemon():close_()}
+$('#lemon').onclick=()=>{if(stage.dataset.s!=='hidden')close_()};
+$('#gear').onclick=()=>stage.dataset.s='set';
+$('#closeset').onclick=()=>{stage.dataset.s='open';input.focus()};
+$('#tray').onclick=e=>{e.stopPropagation();$('#traymenu').classList.remove('on');toggle()};
+$('#tray').oncontextmenu=e=>{e.preventDefault();e.stopPropagation();$('#traymenu').classList.toggle('on')};
+$('#traymenu').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ $('#traymenu').classList.remove('on');
+ if(b.dataset.m==='open')open_lemon();
+ if(b.dataset.m==='set'){open_lemon();stage.dataset.s='set'}
+ if(b.dataset.m==='reindex')toast('Revisando el índice…','#6FAE2F','✓');
+ if(b.dataset.m==='quit'){close_();toast('Lemon cerrado. Vuelve a abrirlo desde el menú Inicio.','#6B7A5F','·')}};
+document.addEventListener('mousedown',e=>{
+ if(!$('#traymenu').contains(e.target)&&e.target!==$('#tray'))$('#traymenu').classList.remove('on');
+ if(stage.dataset.s==='hidden')return;
+ if($('#stage').contains(e.target)||$('.dev').contains(e.target))return;
+ close_();
+});
+$('#b2').onclick=()=>document.body.classList.toggle('bnd');
+$('#b4').onclick=()=>setTheme(document.documentElement.dataset.theme==='light'?'dark':'light');
+let dl=1;
+$('#b3').onclick=()=>{DATA.forEach(d=>d.fresh=false);
+ DATA.splice(7,0,{t:'file',n:`toll-export-${String(dl).padStart(3,'0')}.csv`,p:'C:\\Users\\gabriel\\Downloads',
+  b:1.4*MB,sub:'hace un instante',k:'CSV',app:'xl',fav:false,fresh:true,mod:'ahora'});dl++;
+ const st=$('#idxs');st.textContent='detectando cambios…';
+ if(stage.dataset.s==='hidden')open_lemon();
+ q='';input.value='';autosize();sel=-1;split.classList.remove('on');
+ setTimeout(()=>{render();st.textContent=`al día · ${(1284616+dl).toLocaleString('es-VE')} elementos`},320)};
+document.addEventListener('keydown',e=>{
+ if(e.altKey&&e.code==='Space'){e.preventDefault();toggle();return}
+ if(document.activeElement===input)return;
+ if(e.key==='Escape'){if($('#modal').classList.contains('on'))return $('#modal').classList.remove('on');close_();return}
+ if(e.key.toLowerCase()==='b')document.body.classList.toggle('bnd');
+ if(e.key.toLowerCase()==='d')$('#b3').click();
+ if(e.key.toLowerCase()==='t')$('#b4').click()});
+autosize();render();setTimeout(open_lemon,700);
+</script>
+</body>
+</html>

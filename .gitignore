@@ -1,0 +1,7 @@
+build/
+out/
+.vs/
+*.user
+CMakeUserPresets.json
+psbridge/bin/
+psbridge/obj/
