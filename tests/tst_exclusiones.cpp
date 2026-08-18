@@ -1,0 +1,169 @@
+// Las exclusiones: por ruta y por patron, y que no se lleven por delante lo
+// que solo se parece.
+#include <QtTest>
+
+#include "lemon/Exclusiones.h"
+#include "lemon/Indice.h"
+#include "prueba.h"
+
+using namespace lemon;
+
+class PruebaExclusiones : public QObject {
+    Q_OBJECT
+
+private slots:
+    void sinReglasNoExcluyeNada();
+    void porRuta();
+    void unaRutaParecidaNoCuenta();
+    void porPatron();
+    void patronesConInterrogante();
+    void noAdmiteReglasVaciasNiRepetidas();
+    void seQuitanReglas();
+    void seGuardanYSeRecuperan();
+    void coincidePatronSuelto();
+};
+
+void PruebaExclusiones::sinReglasNoExcluyeNada() {
+    const Exclusiones e = Exclusiones::porDefecto();
+    QVERIFY(e.vacio());
+    // Lemon indexa todo tipo de archivo, incluidos los del sistema: de fabrica
+    // no hay ninguna exclusion.
+    QVERIFY(!e.excluye(QStringLiteral("C:\\Windows\\System32\\kernel32.dll"),
+                       QStringLiteral("kernel32.dll")));
+    QVERIFY(!e.excluye(QStringLiteral("D:\\algo\\node_modules"),
+                       QStringLiteral("node_modules")));
+}
+
+void PruebaExclusiones::porRuta() {
+    Exclusiones e;
+    QVERIFY(e.anadirRuta(QStringLiteral("D:\\Proyectos\\atsol\\assets")));
+
+    QVERIFY(e.excluye(QStringLiteral("D:\\Proyectos\\atsol\\assets"),
+                      QStringLiteral("assets")));
+    QVERIFY(e.excluye(QStringLiteral("D:\\Proyectos\\atsol\\assets\\capturas\\uno.jpg"),
+                      QStringLiteral("uno.jpg")));
+    // Sin distinguir mayusculas: Windows tampoco las distingue.
+    QVERIFY(e.excluye(QStringLiteral("d:\\proyectos\\ATSOL\\Assets\\dos.png"),
+                      QStringLiteral("dos.png")));
+
+    QVERIFY(!e.excluye(QStringLiteral("D:\\Proyectos\\atsol\\scripts\\uno.sql"),
+                       QStringLiteral("uno.sql")));
+
+    // La barra final da igual.
+    Exclusiones f;
+    QVERIFY(f.anadirRuta(QStringLiteral("D:\\Temporales\\")));
+    QVERIFY(f.excluye(QStringLiteral("D:\\Temporales\\algo.txt"), QStringLiteral("algo.txt")));
+}
+
+void PruebaExclusiones::unaRutaParecidaNoCuenta() {
+    Exclusiones e;
+    QVERIFY(e.anadirRuta(QStringLiteral("D:\\datos")));
+
+    QVERIFY(e.excluye(QStringLiteral("D:\\datos\\uno.txt"), QStringLiteral("uno.txt")));
+    // "D:\datos2" empieza igual pero no esta dentro de "D:\datos".
+    QVERIFY(!e.excluye(QStringLiteral("D:\\datos2\\uno.txt"), QStringLiteral("uno.txt")));
+    QVERIFY(!e.excluye(QStringLiteral("D:\\datosviejos"), QStringLiteral("datosviejos")));
+}
+
+void PruebaExclusiones::porPatron() {
+    Exclusiones e;
+    QVERIFY(e.anadirPatron(QStringLiteral("node_modules")));
+    QVERIFY(e.anadirPatron(QStringLiteral("*.tmp")));
+
+    QVERIFY(e.excluye(QStringLiteral("D:\\app\\node_modules"),
+                      QStringLiteral("node_modules")));
+    QVERIFY(e.excluye(QStringLiteral("C:\\otro\\node_modules"),
+                      QStringLiteral("node_modules")));
+    QVERIFY(e.excluye(QStringLiteral("D:\\app\\borrame.tmp"), QStringLiteral("borrame.tmp")));
+    QVERIFY(e.excluye(QStringLiteral("D:\\app\\BORRAME.TMP"), QStringLiteral("BORRAME.TMP")));
+
+    QVERIFY(!e.excluye(QStringLiteral("D:\\app\\node_modules_viejo"),
+                       QStringLiteral("node_modules_viejo")));
+    QVERIFY(!e.excluye(QStringLiteral("D:\\app\\bueno.txt"), QStringLiteral("bueno.txt")));
+    // El patron mira el nombre, no la ruta entera.
+    QVERIFY(!e.excluye(QStringLiteral("D:\\tmp\\bueno.txt"), QStringLiteral("bueno.txt")));
+}
+
+void PruebaExclusiones::patronesConInterrogante() {
+    Exclusiones e;
+    QVERIFY(e.anadirPatron(QStringLiteral("garita-0?.jpg")));
+
+    QVERIFY(e.excluye(QStringLiteral("D:\\x\\garita-03.jpg"), QStringLiteral("garita-03.jpg")));
+    QVERIFY(e.excluye(QStringLiteral("D:\\x\\garita-07.jpg"), QStringLiteral("garita-07.jpg")));
+    QVERIFY(!e.excluye(QStringLiteral("D:\\x\\garita-003.jpg"),
+                       QStringLiteral("garita-003.jpg")));
+    QVERIFY(!e.excluye(QStringLiteral("D:\\x\\garita-.jpg"), QStringLiteral("garita-.jpg")));
+}
+
+void PruebaExclusiones::noAdmiteReglasVaciasNiRepetidas() {
+    Exclusiones e;
+    QVERIFY(!e.anadirPatron(QString()));
+    QVERIFY(!e.anadirPatron(QStringLiteral("   ")));
+    QVERIFY(!e.anadirRuta(QStringLiteral("")));
+    QVERIFY(e.vacio());
+
+    QVERIFY(e.anadirPatron(QStringLiteral("*.tmp")));
+    QVERIFY(!e.anadirPatron(QStringLiteral("*.tmp")));
+    QVERIFY(!e.anadirPatron(QStringLiteral("*.TMP")));  // no distingue mayusculas
+    QCOMPARE(e.reglas().size(), 1);
+
+    // La misma cadena como ruta si es otra regla distinta.
+    QVERIFY(e.anadirRuta(QStringLiteral("*.tmp")));
+    QCOMPARE(e.reglas().size(), 2);
+}
+
+void PruebaExclusiones::seQuitanReglas() {
+    Exclusiones e;
+    e.anadirPatron(QStringLiteral("*.tmp"));
+    e.anadirRuta(QStringLiteral("D:\\Temporales"));
+    QCOMPARE(e.reglas().size(), 2);
+
+    QVERIFY(e.quitar({ClaseExclusion::Patron, QStringLiteral("*.tmp"), true}));
+    QCOMPARE(e.reglas().size(), 1);
+    QVERIFY(!e.excluye(QStringLiteral("D:\\x\\a.tmp"), QStringLiteral("a.tmp")));
+    QVERIFY(e.excluye(QStringLiteral("D:\\Temporales\\a.txt"), QStringLiteral("a.txt")));
+
+    QVERIFY(!e.quitar({ClaseExclusion::Patron, QStringLiteral("no-esta"), true}));
+
+    e.limpiar();
+    QVERIFY(e.vacio());
+}
+
+void PruebaExclusiones::seGuardanYSeRecuperan() {
+    Indice i;
+    QVERIFY(i.abrir(QStringLiteral(":memory:")));
+
+    Exclusiones e;
+    e.anadirRuta(QStringLiteral("D:\\Temporales"));
+    e.anadirPatron(QStringLiteral("node_modules"));
+    QVERIFY(e.guardar(i));
+
+    Exclusiones leidas;
+    QVERIFY(leidas.cargar(i));
+    QCOMPARE(leidas.reglas().size(), 2);
+    QVERIFY(leidas.excluye(QStringLiteral("D:\\Temporales\\a.txt"), QStringLiteral("a.txt")));
+    QVERIFY(leidas.excluye(QStringLiteral("C:\\p\\node_modules"),
+                           QStringLiteral("node_modules")));
+}
+
+void PruebaExclusiones::coincidePatronSuelto() {
+    QVERIFY(coincidePatron(QStringLiteral("*.jpg"), QStringLiteral("garita-03.jpg")));
+    QVERIFY(coincidePatron(QStringLiteral("*.JPG"), QStringLiteral("garita-03.jpg")));
+    QVERIFY(coincidePatron(QStringLiteral("toll*.sql"),
+                           QStringLiteral("toll-purga-mensual.sql")));
+    QVERIFY(coincidePatron(QStringLiteral("gari?a-03.jpg"), QStringLiteral("garita-03.jpg")));
+    QVERIFY(coincidePatron(QStringLiteral("*"), QStringLiteral("cualquier cosa")));
+    QVERIFY(coincidePatron(QStringLiteral("a*b*c"), QStringLiteral("axxbyyc")));
+
+    QVERIFY(!coincidePatron(QStringLiteral("*.jpg"), QStringLiteral("garita-03.jpeg")));
+    QVERIFY(!coincidePatron(QStringLiteral("toll*.sql"), QStringLiteral("otro-toll.sql")));
+    QVERIFY(!coincidePatron(QStringLiteral("a*b*c"), QStringLiteral("axxbyy")));
+    QVERIFY(!coincidePatron(QStringLiteral("exacto"), QStringLiteral("exacto2")));
+
+    // Sin acentos: escribir deprisa tambien encuentra.
+    QVERIFY(coincidePatron(QStringLiteral("garita*"), QString::fromUtf8("garíta-03.jpg")));
+}
+
+LEMON_PRUEBA(PruebaExclusiones);
+
+#include "tst_exclusiones.moc"

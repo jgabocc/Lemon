@@ -1,0 +1,76 @@
+// Lo que Lemon sabe de cada cosa que hay en el disco.
+#pragma once
+
+#include <QDateTime>
+#include <QString>
+
+namespace lemon {
+
+enum class TipoEntrada {
+    Archivo = 0,
+    Carpeta = 1,
+};
+
+// Una entrada del índice. `tamano` vale `tamanoDesconocido` mientras el
+// segundo pase todavía no ha llegado a ella: el nombre y la ruta ya se pueden
+// buscar desde el primer momento, y el peso aparece un poco después.
+struct Entrada {
+    static constexpr qint64 tamanoDesconocido = -1;
+
+    qint64 id = 0;
+    QString volumen;   // "C:"
+    QString ruta;      // ruta completa, con la letra de la unidad
+    QString nombre;
+    QString extension;  // sin el punto, en minúsculas; vacía en las carpetas
+    qint64 tamano = tamanoDesconocido;
+    qint64 elementos = -1;  // cuántas cosas hay dentro; solo en carpetas
+    QDateTime creado;
+    QDateTime modificado;
+    TipoEntrada tipo = TipoEntrada::Archivo;
+    quint64 ref = 0;       // número de referencia del archivo en el volumen
+    quint64 refPadre = 0;  // el de la carpeta que lo contiene
+    bool sistema = false;  // marcado por Windows como del sistema u oculto
+
+    bool esCarpeta() const { return tipo == TipoEntrada::Carpeta; }
+    QString carpetaContenedora() const;
+};
+
+// De dónde salió una aplicación.
+enum class OrigenApp {
+    MenuInicio = 0,
+    AccesoDirecto = 1,
+    Paquete = 2,
+};
+
+// Una aplicación instalada, tal como la enseña el sistema.
+struct Aplicacion {
+    qint64 id = 0;
+    QString nombre;      // el nombre visible, no el del ejecutable
+    QString lanzador;    // lo que hay que abrir: una ruta o un identificador
+    QString ejecutable;  // el .exe de verdad, cuando se puede saber
+    QString icono;       // de dónde sacar el icono: "ruta,indice" o una ruta
+    QString version;
+    OrigenApp origen = OrigenApp::MenuInicio;
+};
+
+// Cómo se deja algo fuera del índice: por ruta o por patrón de nombre.
+enum class ClaseExclusion {
+    Ruta = 0,
+    Patron = 1,
+};
+
+struct Exclusion {
+    ClaseExclusion clase = ClaseExclusion::Patron;
+    QString valor;
+    bool activa = true;
+
+    bool operator==(const Exclusion& otra) const {
+        return clase == otra.clase && valor.compare(otra.valor, Qt::CaseInsensitive) == 0;
+    }
+};
+
+// Pliega un texto para poder compararlo sin distinguir mayúsculas ni acentos.
+// Es lo que se guarda aparte para buscar: "Garita-03" y "garíta-03" coinciden.
+QString plegar(const QString& texto);
+
+}  // namespace lemon

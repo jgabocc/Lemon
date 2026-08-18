@@ -4,18 +4,32 @@
 add_library(lemon-core STATIC
   include/lemon/Theme.h
   include/lemon/Ajustes.h
+  include/lemon/Entrada.h
+  include/lemon/Indice.h
+  include/lemon/Exclusiones.h
+  include/lemon/Escaner.h
+  include/lemon/Aplicaciones.h
   include/lemon/plataforma/AtajoGlobal.h
   include/lemon/plataforma/TemaSistema.h
+  include/lemon/plataforma/Volumenes.h
   src/Theme.cpp
   src/Ajustes.cpp
+  src/Entrada.cpp
+  src/Indice.cpp
+  src/Exclusiones.cpp
+  src/Escaner.cpp
+  src/Aplicaciones.cpp
   src/plataforma/AtajoGlobal.cpp
   src/plataforma/AtajoGlobalWin.cpp
   src/plataforma/TemaSistema.cpp
+  src/plataforma/Volumenes.cpp
+  src/plataforma/VolumenesWin.cpp
+  src/plataforma/VolumenesFalsos.cpp
 )
 
 target_include_directories(lemon-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(lemon-core PUBLIC Qt6::Core Qt6::Gui PRIVATE sqlite3 lemon-avisos)
 
 if(WIN32)
-  target_link_libraries(lemon-core PRIVATE user32 shell32 advapi32 ole32 shlwapi)
+  target_link_libraries(lemon-core PRIVATE user32 shell32 advapi32 ole32 oleaut32 shlwapi version propsys)
 endif()

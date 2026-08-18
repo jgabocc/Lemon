@@ -1,4 +1,4 @@
-# Un solo ejecutable de pruebas. Cada fase le suma sus casos.
+﻿# Un solo ejecutable de pruebas. Cada fase le suma sus casos.
 add_executable(lemon-tests
   main.cpp
   tst_tema.cpp
@@ -6,6 +6,12 @@ add_executable(lemon-tests
   tst_atajo.cpp
   tst_rodaja.cpp
   tst_apertura.cpp
+  tst_indice.cpp
+  tst_escaner.cpp
+  tst_exclusiones.cpp
+  tst_indice_grande.cpp
+  tst_aplicaciones.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app Qt6::Test lemon-avisos)
 add_test(NAME lemon-tests COMMAND lemon-tests)
+

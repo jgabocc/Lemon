@@ -120,3 +120,78 @@ Una entrada por fase: qué quedó hecho, qué se decidió y qué queda pendiente
 **Pendiente**
 
 - Nada de esta fase.
+
+---
+
+## Fase 3 — Índice
+
+**Hecho**
+
+- Esquema SQLite en `%ProgramData%\Lemon\index.db`, modo WAL, con las tablas de
+  entradas, aplicaciones, exclusiones y notas sueltas. La columna
+  `nombre_plegado` guarda el nombre sin mayúsculas ni acentos, que es sobre la
+  que buscará `GLOB`.
+- Capa de acceso (`Indice`) con escritura en lote dentro de una sola
+  transacción, transacciones explícitas, consultas por ruta y por carpeta
+  padre, y estado del índice (archivos, carpetas, aplicaciones, lo que ocupa).
+- Escaneo inicial leyendo la **tabla maestra** de cada volumen NTFS con
+  `FSCTL_ENUM_USN_DATA`, armando las rutas al vuelo y memorizando cada carpeta
+  una sola vez. Con progreso por fases y cancelable en cualquier momento.
+- Se indexa todo tipo de archivo, incluidos los del sistema de Windows.
+- Segundo pase en segundo plano: peso y fechas por enumeración de carpeta —una
+  llamada por carpeta, no una por archivo— y suma del tamaño de cada carpeta
+  hacia arriba, con el recuento de lo que contiene.
+- Aplicaciones detectadas aparte, desde la carpeta de aplicaciones del shell:
+  programas de escritorio, accesos directos del menú Inicio y paquetes
+  instalados, con nombre visible, icono, ejecutable y versión.
+- Exclusiones por ruta y por patrón, guardadas en el índice. Un patrón que casa
+  con una carpeta se lleva también lo que hay dentro.
+- Volúmenes detrás de una interfaz, con una implementación de mentira que monta
+  un árbol a mano: toda la lógica de indexado se prueba sin tocar el disco real
+  ni necesitar permisos.
+- 77 pruebas, todas pasan.
+
+**Medido**
+
+- Densidad del índice: **272 MB por millón** de elementos con rutas realistas
+  (el criterio pedía menos de 350). 100 000 filas se escriben en 0,62 s, o sea
+  unos 7 s por millón.
+- Detección de aplicaciones en el equipo de desarrollo: 121 aplicaciones, 84
+  con ejecutable resuelto y 28 paquetes.
+
+**Decisiones propias**
+
+- *La tabla maestra da el árbol; el peso llega después.* Los registros de la
+  tabla traen nombre, referencia y padre, pero no el tamaño ni las fechas. En
+  vez de preguntar archivo por archivo —un millón de llamadas al sistema— se
+  hace un segundo pase que enumera **cada carpeta una vez**, lo que devuelve el
+  peso y las fechas de todo su contenido de golpe. Así se puede buscar en
+  cuanto termina el primer pase, y el peso aparece poco después.
+- *La referencia de la carpeta raíz se pregunta, no se supone.* En NTFS una
+  referencia no es el número de registro pelado: lleva un número de secuencia
+  en los 16 bits altos. Suponer que la raíz vale 5 dejaba huérfano todo el
+  disco. Se obtiene con `GetFileInformationByHandle` sobre `C:\`.
+- *Sin volumen abierto, el segundo pase sigue funcionando.* Leer la tabla
+  maestra exige administrador; enumerar carpetas no. Cuando no se puede abrir
+  el volumen, el lector se devuelve igualmente: la tabla dirá que no, pero los
+  pesos y las fechas se pueden seguir poniendo. Además así esa mitad es
+  comprobable sin elevar.
+- *El ejecutable de una aplicación se pide como propiedad.* El nombre de
+  análisis de la carpeta de aplicaciones casi nunca es una ruta —Windows
+  fabrica identificadores propios—, así que se consulta
+  `System.Link.TargetParsingPath`. Con eso se pasó de 3 a 84 ejecutables
+  resueltos de 121 aplicaciones.
+- *Si el esquema cambia de versión, el índice se tira y se rehace.*
+  Reconstruirlo cuesta segundos; migrarlo cuesta errores.
+- *Plegar quita también la tilde de la ñ.* Es un diacrítico para Unicode, y
+  significa que escribir "manana" encuentra "mañana", que es lo que se espera
+  de un buscador. Queda anotado en el código.
+- *La tabla de contenido para buscar dentro de los archivos no se crea todavía.*
+  Es de la fase 4, que es la que la usa.
+
+**Pendiente de comprobar con permisos de administrador**
+
+- Escanear `C:` entero en menos de 60 s y contrastar el número de elementos con
+  el Explorador. La prueba ya está escrita
+  (`PruebaIndiceGrande::escanearElDiscoDeVerdad`): sin elevar se salta y lo
+  dice; elevada se ejecuta. Los pasos exactos están en `VERIFY-WINDOWS.md`.

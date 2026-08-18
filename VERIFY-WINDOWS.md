@@ -1,0 +1,109 @@
+# Comprobaciones que hay que hacer con permisos de administrador
+
+Lemon se instala siempre elevado, y hay partes que solo funcionan así: leer la
+tabla maestra de un volumen, seguir el diario de cambios, tocar el menú
+contextual del Explorador y escribir en `%ProgramData%`.
+
+Este documento recoge lo que **no** se pudo comprobar en la sesión de
+desarrollo, que corrió sin elevar, y los pasos exactos para comprobarlo en una
+consola de administrador.
+
+El resto del proyecto —esquema, rutas, comodines, ranking, exclusiones,
+tamaños, parseo de progreso, configuración— se prueba con dobles y corre sin
+permisos: `./run-tests.sh Release` los ejecuta todos.
+
+---
+
+## Preparación
+
+Abre **PowerShell como administrador** y sitúate en la raíz del repositorio:
+
+```powershell
+cd D:\Lemon
+.\build.ps1 -Config Release
+```
+
+---
+
+## 1. Escaneo del disco (fase 3)
+
+Las pruebas traen los criterios de aceptación de la fase ya escritos. Sin
+elevar se saltan y lo dicen; elevado se ejecutan de verdad.
+
+```powershell
+$env:Path = "C:\Qt\6.8.3\msvc2022_64\bin;$env:Path"
+$env:QT_PLUGIN_PATH = "C:\Qt\6.8.3\msvc2022_64\plugins"
+.\build\Release\bin\lemon-tests.exe
+Get-Content .\build\Release\bin\pruebas.txt
+```
+
+Qué tiene que salir:
+
+- `PruebaIndiceGrande::escanearElDiscoDeVerdad` en **PASS**, no en `SKIP`.
+- En la línea `QINFO` de esa prueba: menos de **60 000 ms** para el volumen
+  entero y menos de **350 MB por millón** de elementos.
+
+**Contraste con el Explorador.** El número de elementos que informa la prueba
+tiene que parecerse al que da el Explorador. Para compararlo:
+
+```powershell
+# Lo que cuenta Windows en C:\ (tarda varios minutos)
+(Get-ChildItem C:\ -Recurse -Force -ErrorAction SilentlyContinue |
+  Measure-Object).Count
+```
+
+No van a coincidir exactamente, y es normal: la tabla maestra incluye los
+archivos internos de NTFS (`$MFT`, `$LogFile`, `$Extend\…`) que el Explorador
+no enseña, y en cambio `Get-ChildItem` se pierde lo que no puede abrir. Una
+diferencia por debajo del 2 % es la esperada. Si Lemon cuenta *muchos menos*,
+algo se está quedando huérfano al armar las rutas.
+
+**Comprobación a ojo del árbol.** Con el índice recién hecho:
+
+```powershell
+# que las rutas estén bien armadas y no falte ninguna carpeta intermedia
+# (usa el CLI de la fase 10)
+lemon search "kernel32.dll" --json
+lemon index status
+```
+
+La ruta tiene que salir completa (`C:\Windows\System32\kernel32.dll`), no
+truncada ni con la letra de unidad repetida.
+
+---
+
+## 2. Cambios en vivo (fase 7)
+
+*Pendiente de escribir cuando la fase esté hecha.*
+
+---
+
+## 3. Integración con Windows (fase 8)
+
+*Pendiente de escribir cuando la fase esté hecha.*
+
+---
+
+## 4. Instalación (fase 10)
+
+*Pendiente de escribir cuando la fase esté hecha.*
+
+---
+
+## Si algo falla
+
+- **`escanearElDiscoDeVerdad` sigue saliendo `SKIP` estando elevado.** La
+  consola no está realmente elevada. Compruébalo con:
+  ```powershell
+  ([Security.Principal.WindowsPrincipal] `
+    [Security.Principal.WindowsIdentity]::GetCurrent()
+  ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  ```
+- **Cuenta muchísimo menos de lo esperado.** Casi siempre es el número de
+  referencia de la carpeta raíz: en NTFS una referencia lleva un número de
+  secuencia en los bits altos, así que la raíz no vale 5 a secas. Lemon lo
+  averigua con `GetFileInformationByHandle` sobre `C:\`
+  (`core/src/plataforma/VolumenesWin.cpp`, `referenciaDeLaRaiz`).
+- **Tarda más de 60 s.** Mira en qué fase se va el tiempo con la señal de
+  progreso: si es `LeyendoDisco`, el disco no es rápido; si es `Guardando`,
+  revisa que la transacción siga siendo una sola.

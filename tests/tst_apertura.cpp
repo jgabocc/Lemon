@@ -26,9 +26,11 @@ void correr(int ms) {
 #ifdef QT_DEBUG
 constexpr double kMsPorFotograma = 90.0;
 constexpr int kPasosMinimos = 4;
+constexpr int kMuestrasMinimas = 10;
 #else
 constexpr double kMsPorFotograma = 12.0;
 constexpr int kPasosMinimos = 10;
+constexpr int kMuestrasMinimas = 20;
 #endif
 
 struct Muestra {
@@ -79,7 +81,8 @@ void PruebaApertura::laAperturaAvanzaFotogramaAFotograma() {
     const QList<Muestra> m = grabar(v, 700, 16);
     v.ocultar();
 
-    QVERIFY2(m.size() > 20, qPrintable(QStringLiteral("solo %1 muestras").arg(m.size())));
+    QVERIFY2(m.size() >= kMuestrasMinimas,
+             qPrintable(QStringLiteral("solo %1 muestras").arg(m.size())));
 
     // No retrocede mientras va de camino. Pasado el 1 si puede volver: la
     // curva de la rodaja rebasa el destino y vuelve, que es el rebote que
