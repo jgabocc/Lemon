@@ -1,0 +1,63 @@
+# lemon.exe — la ventana, la bandeja y el atajo global.
+# Casi todo vive en lemon-app para que las pruebas puedan enlazarlo.
+add_library(lemon-app STATIC
+  src/Aplicacion.h      src/Aplicacion.cpp
+  src/VentanaLemon.h    src/VentanaLemon.cpp
+  src/IconoBandeja.h    src/IconoBandeja.cpp
+  src/Fuentes.h         src/Fuentes.cpp
+  src/PintorSombra.h    src/PintorSombra.cpp
+  resources/lemon.qrc
+)
+target_include_directories(lemon-app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(lemon-app PUBLIC lemon-core Qt6::Widgets Qt6::Svg PRIVATE lemon-avisos)
+target_compile_definitions(lemon-app PUBLIC LEMON_VERSION="${PROJECT_VERSION}")
+
+set(LEMON_FUENTES_APP src/main.cpp)
+
+if(WIN32)
+  enable_language(RC)
+
+  # Lemon se instala siempre con permisos de administrador. Solo para poder
+  # ejecutarlo durante el desarrollo sin que salte la elevación se ofrece
+  # -DLEMON_ELEVACION=OFF, que nunca se usa en lo que se distribuye.
+  option(LEMON_ELEVACION "El ejecutable pide permisos de administrador" ON)
+  if(LEMON_ELEVACION)
+    set(LEMON_NIVEL_EJECUCION "requireAdministrator")
+  else()
+    set(LEMON_NIVEL_EJECUCION "asInvoker")
+    message(STATUS "Lemon se compila SIN elevación: solo para desarrollo")
+  endif()
+
+  set(LEMON_MANIFIESTO "${CMAKE_CURRENT_BINARY_DIR}/lemon.manifest")
+  configure_file(lemon.manifest.in "${LEMON_MANIFIESTO}" @ONLY)
+  # El compilador de recursos quiere las barras escapadas.
+  string(REPLACE "/" "\\\\" LEMON_MANIFIESTO "${LEMON_MANIFIESTO}")
+  configure_file(lemon.rc.in "${CMAKE_CURRENT_BINARY_DIR}/lemon.rc" @ONLY)
+
+  list(APPEND LEMON_FUENTES_APP "${CMAKE_CURRENT_BINARY_DIR}/lemon.rc")
+endif()
+
+add_executable(lemon WIN32 ${LEMON_FUENTES_APP})
+target_link_libraries(lemon PRIVATE lemon-app)
+
+if(MSVC)
+  # El manifiesto ya viaja en el recurso: que el enlazador no genere otro.
+  target_link_options(lemon PRIVATE "/MANIFEST:NO")
+endif()
+
+# Deja al lado del ejecutable las bibliotecas de Qt que necesita, para que
+# lemon.exe arranque sin depender de dónde esté instalado Qt.
+if(WIN32)
+  get_target_property(_qt_moc Qt6::moc IMPORTED_LOCATION)
+  get_filename_component(_qt_bin "${_qt_moc}" DIRECTORY)
+  find_program(LEMON_WINDEPLOYQT windeployqt HINTS "${_qt_bin}")
+  if(LEMON_WINDEPLOYQT)
+    add_custom_command(TARGET lemon POST_BUILD
+      COMMAND "${LEMON_WINDEPLOYQT}" --no-translations --no-system-d3d-compiler
+              --no-opengl-sw --no-compiler-runtime --dir "$<TARGET_FILE_DIR:lemon>"
+              "$<TARGET_FILE:lemon>"
+      COMMENT "Copiando las bibliotecas necesarias junto a lemon.exe")
+  else()
+    message(WARNING "No se encontró windeployqt: lemon.exe necesitará Qt en el PATH")
+  endif()
+endif()

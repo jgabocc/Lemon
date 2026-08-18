@@ -1,0 +1,32 @@
+#include <windows.h>
+
+// El manifiesto va incrustado como recurso: pide administrador y declara
+// compatibilidad con Windows 10/11 y alta densidad por monitor.
+1 RT_MANIFEST "@LEMON_MANIFIESTO@"
+
+VS_VERSION_INFO VERSIONINFO
+  FILEVERSION    @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+  PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+  FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
+  FILEFLAGS      0
+  FILEOS         VOS_NT_WINDOWS32
+  FILETYPE       VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "0c0a04b0"
+    BEGIN
+      VALUE "CompanyName",      "Lemon"
+      VALUE "FileDescription",  "Lemon \x2014 buscador de escritorio"
+      VALUE "FileVersion",      "@PROJECT_VERSION@"
+      VALUE "InternalName",     "lemon"
+      VALUE "OriginalFilename", "lemon.exe"
+      VALUE "ProductName",      "Lemon"
+      VALUE "ProductVersion",   "@PROJECT_VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0c0a, 1200
+  END
+END

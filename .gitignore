@@ -5,3 +5,5 @@ out/
 CMakeUserPresets.json
 psbridge/bin/
 psbridge/obj/
+aqtinstall.log
+*.log

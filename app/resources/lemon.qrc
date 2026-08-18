@@ -1,0 +1,8 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+  <qresource prefix="/fuentes">
+    <file alias="BricolageGrotesque.ttf">fuentes/BricolageGrotesque-Variable.ttf</file>
+    <file alias="InterTight.ttf">fuentes/InterTight-Variable.ttf</file>
+    <file alias="JetBrainsMono.ttf">fuentes/JetBrainsMono-Variable.ttf</file>
+  </qresource>
+</RCC>
