@@ -12,6 +12,7 @@ class PruebaExclusiones : public QObject {
     Q_OBJECT
 
 private slots:
+    void deFabricaSoloSobraWindows();
     void sinReglasNoExcluyeNada();
     void porRuta();
     void unaRutaParecidaNoCuenta();
@@ -23,11 +24,49 @@ private slots:
     void coincidePatronSuelto();
 };
 
-void PruebaExclusiones::sinReglasNoExcluyeNada() {
+// De fabrica sobra una sola cosa: la carpeta de Windows. Todo lo demas —y
+// sobre todo, todo lo del usuario— se indexa igual.
+void PruebaExclusiones::deFabricaSoloSobraWindows() {
     const Exclusiones e = Exclusiones::porDefecto();
+    QVERIFY(!e.vacio());
+    QCOMPARE(e.reglas().size(), 1);
+    QVERIFY(e.reglas().at(0).clase == ClaseExclusion::Ruta);
+
+    // Donde esta Windows se le pregunta al sistema, no se supone.
+    const QString windows = Exclusiones::carpetaDeWindows();
+    QVERIFY(!windows.isEmpty());
+    QVERIFY2(windows.endsWith(QStringLiteral("Windows"), Qt::CaseInsensitive),
+             qPrintable(windows));
+
+    QVERIFY(e.excluye(windows, QStringLiteral("Windows")));
+    QVERIFY(e.excluye(windows + QStringLiteral("\\System32\\kernel32.dll"),
+                      QStringLiteral("kernel32.dll")));
+    QVERIFY(e.excluye(windows + QStringLiteral("\\WinSxS\\lo que sea\\a.dll"),
+                      QStringLiteral("a.dll")));
+
+    // Y nada mas. Los archivos del usuario entran todos.
+    for (const char* ruta : {"D:\\Proyectos\\atsol\\notas.txt",
+                             "C:\\Users\\gabriel\\Desktop\\garita-03.jpg",
+                             "C:\\Program Files\\DBeaver\\dbeaver.exe",
+                             "D:\\algo\\node_modules"}) {
+        const QString r = QString::fromLatin1(ruta);
+        QVERIFY2(!e.excluye(r, r.mid(r.lastIndexOf(QLatin1Char('\\')) + 1)),
+                 qPrintable(r));
+    }
+    // Una carpeta que solo empieza parecido tampoco cuenta.
+    QVERIFY(!e.excluye(windows + QStringLiteral("Viejo\\a.dll"), QStringLiteral("a.dll")));
+
+    // Es una regla como cualquier otra: se puede quitar.
+    Exclusiones sinEllas = Exclusiones::porDefecto();
+    QVERIFY(sinEllas.quitar(sinEllas.reglas().at(0)));
+    QVERIFY(sinEllas.vacio());
+    QVERIFY(!sinEllas.excluye(windows + QStringLiteral("\\System32\\kernel32.dll"),
+                              QStringLiteral("kernel32.dll")));
+}
+
+void PruebaExclusiones::sinReglasNoExcluyeNada() {
+    const Exclusiones e;
     QVERIFY(e.vacio());
-    // Lemon indexa todo tipo de archivo, incluidos los del sistema: de fabrica
-    // no hay ninguna exclusion.
     QVERIFY(!e.excluye(QStringLiteral("C:\\Windows\\System32\\kernel32.dll"),
                        QStringLiteral("kernel32.dll")));
     QVERIFY(!e.excluye(QStringLiteral("D:\\algo\\node_modules"),

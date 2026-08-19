@@ -40,9 +40,21 @@ public:
     bool cargar(const Indice& indice);
     bool guardar(Indice& indice) const;
 
-    // Cuáles son las que trae Lemon de fábrica: ninguna. Se deja el método
-    // para que quede claro que es una decisión, no un olvido.
-    static Exclusiones porDefecto() { return {}; }
+    // Las que Lemon trae de fábrica.
+    //
+    // La especificación decía que no hubiera ninguna, que todo se indexara y
+    // que excluir fuera cosa del usuario. Se cambió por indicación expresa: la
+    // carpeta de Windows queda fuera desde el principio. Ahí dentro no hay
+    // nada que el usuario busque —son archivos del sistema, y muchos de ellos
+    // enlaces duros a copias del almacén de componentes— y dejarlos fuera
+    // quita cientos de miles de resultados que solo estorban.
+    //
+    // Sigue siendo una regla como cualquier otra: se puede quitar.
+    static Exclusiones porDefecto();
+
+    // Dónde está instalado Windows, preguntándoselo al sistema en vez de dar
+    // por hecho que es C:\Windows.
+    static QString carpetaDeWindows();
 
 private:
     QList<Exclusion> m_reglas;

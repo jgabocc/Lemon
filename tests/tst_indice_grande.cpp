@@ -17,6 +17,7 @@
 
 #include "lemon/Buscador.h"
 #include "lemon/Escaner.h"
+#include "lemon/Exclusiones.h"
 #include "lemon/Indice.h"
 #include "lemon/plataforma/Volumenes.h"
 #include "prueba.h"
@@ -176,6 +177,8 @@ void PruebaIndiceGrande::escanearElDiscoDeVerdad() {
     Indice i;
     QVERIFY(i.abrir(ruta));
     Escaner e(i, *volumenes);
+    // Como lo hara Lemon de verdad: la carpeta de Windows queda fuera.
+    e.establecerExclusiones(Exclusiones::porDefecto());
 
     qint64 msTotal = 0;
     for (const QString& letra : unidades) {
@@ -194,6 +197,24 @@ void PruebaIndiceGrande::escanearElDiscoDeVerdad() {
         QVERIFY2(cuantos > 1000,
                  qPrintable(QStringLiteral("%1 salio casi vacio").arg(letra)));
     }
+
+    // Nada de la carpeta de Windows puede haberse colado.
+    const QString windows = Exclusiones::carpetaDeWindows();
+    qint64 colados = 0;
+    QString ejemplo;
+    i.recorrerTodo([&](const Entrada& x) {
+        if (!x.ruta.startsWith(windows, Qt::CaseInsensitive)) return;
+        // "C:\WindowsApps" empieza igual pero no esta dentro.
+        if (x.ruta.size() > windows.size()
+            && x.ruta.at(windows.size()) != QLatin1Char('\\'))
+            return;
+        if (colados == 0) ejemplo = x.ruta;
+        ++colados;
+    });
+    QVERIFY2(colados == 0,
+             qPrintable(QStringLiteral("%1 entradas de %2, por ejemplo %3")
+                            .arg(colados).arg(windows, ejemplo)));
+    qInfo("nada de %s se indexo, como debe ser", qPrintable(windows));
 
     const EstadoIndice st = i.estado();
     i.cerrar();
@@ -227,9 +248,10 @@ void PruebaIndiceGrande::escanearElDiscoDeVerdad() {
           reloj.elapsed());
     QCOMPARE(b.enMemoria(), int(st.elementos()));
 
-    // Cosas que de verdad hay en cualquier Windows, y un comodin.
-    for (const char* texto : {"w", "sys", "windows", "kernel32.dll", "*.dll",
-                              "system32", "notepad"}) {
+    // Palabras que salen en cualquier disco de trabajo, y un par de comodines.
+    // Nada de la carpeta de Windows: eso ya no esta indexado.
+    for (const char* texto : {"e", "log", "json", "config", "exe", "*.dll", "*.exe",
+                              "program"}) {
         Consulta c;
         c.texto = QString::fromLatin1(texto);
         c.limite = 20;
@@ -248,36 +270,29 @@ void PruebaIndiceGrande::escanearElDiscoDeVerdad() {
                                 .arg(QLatin1String(texto))));
     }
 
-    // Un archivo que existe seguro tiene que salir, con su ruta entera bien
-    // armada: si el remonte de padres fallara, saldria truncada o vacia.
-    //
-    // Ojo con cual: en Windows, casi todo lo de System32 es un enlace duro a
-    // una copia en el almacen de componentes. La tabla maestra guarda un solo
-    // registro por archivo con un solo nombre, asi que de los dos nombres solo
-    // se indexa uno —normalmente el del almacen—. El archivo esta, y la ruta
-    // que se da es valida y abre el mismo contenido, pero no tiene por que ser
-    // la de System32.
+    // Y las rutas tienen que estar bien armadas: si el remonte de padres
+    // fallara, saldrian truncadas, con barras de mas o apuntando a nada. En vez
+    // de fiarse de un archivo concreto, se comprueban veinte cualesquiera
+    // contra el disco.
     Consulta c;
-    c.texto = QStringLiteral("kernel32.dll");
+    c.texto = QStringLiteral("*.exe");
     c.limite = 20;
     const QList<Resultado> filas = b.buscar(c).enOrden();
-    QVERIFY2(!filas.isEmpty(), "no aparecio kernel32.dll");
+    QVERIFY2(!filas.isEmpty(), "no aparecio ni un solo ejecutable");
 
     for (const Resultado& x : filas) {
         const QString encontrada = x.ruta();
-        // Ruta absoluta, con su unidad, y sin barras repetidas ni a medias.
+        // Absoluta, con su unidad, y sin barras dobles por el camino.
         QVERIFY2(encontrada.size() > 3 && encontrada.at(1) == QLatin1Char(':')
                      && encontrada.at(2) == QLatin1Char('\\'),
                  qPrintable(encontrada));
         QVERIFY2(!encontrada.contains(QLatin1String("\\\\")), qPrintable(encontrada));
-        // Se busca por partes del nombre, asi que tambien salen cosas como
-        // "kernel32.dll.mui": lo que tiene que cumplirse es que el nombre
-        // contenga lo buscado y que la ruta acabe justo en ese nombre.
-        QVERIFY2(x.nombre().contains(QStringLiteral("kernel32.dll"), Qt::CaseInsensitive),
-                 qPrintable(x.nombre()));
         QVERIFY2(encontrada.endsWith(x.nombre(), Qt::CaseInsensitive),
                  qPrintable(encontrada));
-        // Y sobre todo: que ese archivo exista de verdad en el disco.
+        // Nada de la carpeta de Windows.
+        QVERIFY2(!encontrada.startsWith(windows, Qt::CaseInsensitive),
+                 qPrintable(encontrada));
+        // Y sobre todo: que ese archivo exista de verdad.
         QVERIFY2(QFileInfo::exists(encontrada), qPrintable(encontrada));
     }
 }

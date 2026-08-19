@@ -287,3 +287,34 @@ leer los nombres adicionales de cada registro, y eso choca con que ahora mismo
 el índice supone un único `(volumen, referencia)` por entrada, que es
 justamente de lo que se agarra el diario de cambios. Queda anotado para
 decidirlo en la fase 7, que es la que toca ese mismo terreno.
+
+---
+
+## Cambio pedido: la carpeta de Windows queda fuera
+
+Por indicación expresa del usuario, y **en contra de lo que decía la
+especificación** (§5: "Se indexa todo tipo de archivo, incluidos los del
+sistema de Windows. Las exclusiones son elección del usuario, no del
+programa"), Lemon trae de fábrica una única exclusión: la carpeta donde está
+instalado Windows.
+
+- Se le pregunta al sistema dónde está (`%SystemRoot%`), no se supone `C:\Windows`.
+- Es una regla como cualquier otra: se puede quitar.
+- Todo lo demás se indexa igual. Los archivos del usuario, enteros.
+
+Además, **Lemon ya no toca nada del sistema**: el escaneo abría el volumen en
+solo lectura pero *creaba* el diario de cambios del disco cuando no existía, y
+eso es modificar la configuración del equipo. Se quitó; la tabla maestra se
+recorre igual sin él, y quien necesite el diario tendrá que pedirlo antes.
+
+**Medido en los dos discos, con la exclusión puesta**
+
+| | sin excluir | con Windows fuera |
+|---|---|---|
+| C: | 414 957 | **284 956** |
+| D: | 340 820 | 340 820 |
+| índice | 224 MB | **171 MB** |
+
+Se quedan fuera 130 001 entradas, todas de `C:\WINDOWS`. Una prueba lo
+comprueba sobre el disco de verdad: recorre el índice entero y verifica que no
+se coló ni una. Las búsquedas siguen entre 11,6 y 26,2 ms.

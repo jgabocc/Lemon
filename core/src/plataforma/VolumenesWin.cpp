@@ -7,6 +7,11 @@
 // carpeta.
 //
 // Hace falta permiso de administrador, que es como Lemon se instala siempre.
+//
+// Lemon no toca nada del sistema: el volumen se abre en solo lectura y no se le
+// cambia nada. En concreto, no se crea el diario de cambios cuando falta —eso
+// seria modificar la configuracion del disco del usuario—; la tabla maestra se
+// recorre igual sin el.
 #include "lemon/plataforma/Volumenes.h"
 
 #ifdef Q_OS_WIN
@@ -69,11 +74,6 @@ public:
     bool recorrerTablaMaestra(
         const std::function<bool(const RegistroArchivo&)>& porCada) override {
         if (m_volumen == INVALID_HANDLE_VALUE) return false;
-
-        // Si el volumen todavía no tiene diario de cambios, se crea uno: es lo
-        // que hace posible leer la tabla de un tirón, y además deja el terreno
-        // listo para enterarse luego de lo que cambie.
-        asegurarDiario();
 
         MFT_ENUM_DATA_V0 consulta{};
         consulta.StartFileReferenceNumber = 0;
@@ -158,20 +158,6 @@ public:
     }
 
 private:
-    void asegurarDiario() {
-        USN_JOURNAL_DATA_V0 datos{};
-        DWORD devueltos = 0;
-        if (::DeviceIoControl(m_volumen, FSCTL_QUERY_USN_JOURNAL, nullptr, 0, &datos,
-                              sizeof(datos), &devueltos, nullptr))
-            return;
-
-        CREATE_USN_JOURNAL_DATA crear{};
-        crear.MaximumSize = 32ull * 1024 * 1024;
-        crear.AllocationDelta = 4ull * 1024 * 1024;
-        ::DeviceIoControl(m_volumen, FSCTL_CREATE_USN_JOURNAL, &crear, sizeof(crear),
-                          nullptr, 0, &devueltos, nullptr);
-    }
-
     InfoVolumen m_info;
     HANDLE m_volumen = INVALID_HANDLE_VALUE;
 };

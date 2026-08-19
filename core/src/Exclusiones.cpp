@@ -1,5 +1,7 @@
 #include "lemon/Exclusiones.h"
 
+#include <QByteArray>
+
 #include "lemon/Entrada.h"
 #include "lemon/Indice.h"
 
@@ -105,6 +107,21 @@ bool Exclusiones::excluye(const QString& ruta, const QString& nombre) const {
         }
     }
     return false;
+}
+
+QString Exclusiones::carpetaDeWindows() {
+    const QByteArray raiz = qgetenv("SystemRoot");
+    if (!raiz.isEmpty()) return QString::fromLocal8Bit(raiz);
+    const QByteArray unidad = qgetenv("SystemDrive");
+    if (!unidad.isEmpty())
+        return QString::fromLocal8Bit(unidad) + QStringLiteral("\\Windows");
+    return QStringLiteral("C:\\Windows");
+}
+
+Exclusiones Exclusiones::porDefecto() {
+    Exclusiones e;
+    e.anadirRuta(carpetaDeWindows());
+    return e;
 }
 
 bool Exclusiones::cargar(const Indice& indice) {
