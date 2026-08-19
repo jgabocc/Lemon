@@ -142,6 +142,38 @@ inline constexpr int filaIconoRadio = 7;
 inline constexpr int detallesAncho = 214;
 inline constexpr int pieAlto = 31;
 
+// La pantalla de configuración, que ocupa el panel entero y entra desde la
+// derecha. Las medidas salen de la maqueta.
+inline constexpr int configLateral = 16;
+inline constexpr int configCabeceraArriba = 12;
+inline constexpr int configCabeceraAbajo = 10;
+inline constexpr int configCabeceraHueco = 12;
+inline constexpr int configGrupoArriba = 14;
+inline constexpr int configGrupoAbajo = 4;
+inline constexpr int configFilaVertical = 8;
+inline constexpr int configFilaHueco = 12;
+inline constexpr int configBarraAncho = 9;
+inline constexpr int configRadio = 18;
+
+inline constexpr int interruptorAncho = 36;
+inline constexpr int interruptorAlto = 20;
+inline constexpr int interruptorBola = 14;
+inline constexpr int interruptorMargen = 2;
+inline constexpr int interruptorRadio = 10;
+
+inline constexpr int segmentadoRadio = 8;
+inline constexpr int segmentadoRellenoH = 9;
+inline constexpr int segmentadoRellenoV = 5;
+inline constexpr int pastillaRadio = 6;
+inline constexpr int pastillaRellenoH = 8;
+inline constexpr int pastillaRellenoV = 5;
+
+inline constexpr int chapaRadio = 6;   // los "chips" de unidades y exclusiones
+inline constexpr int favListaRadio = 10;
+inline constexpr int favFilaAlto = 34;
+inline constexpr int favMiniLado = 20;
+inline constexpr int cifrasRadio = 11;  // el recuadro con las tres cifras
+
 }  // namespace medida
 
 // ── § 1.2 Tipografía ────────────────────────────────────────────────────────
@@ -166,6 +198,14 @@ inline constexpr double etiquetaGrupoEspaciado = 0.15;  // em
 inline constexpr double pie = 10.0;
 inline constexpr double ajusteTitulo = 12.0;
 inline constexpr double ajusteDescripcion = 10.5;
+inline constexpr double configTitulo = 15.0;      // "Configuración"
+inline constexpr double configSubtitulo = 10.5;
+inline constexpr double segmentado = 11.0;
+inline constexpr double pastilla = 10.0;
+inline constexpr double chapa = 10.0;
+inline constexpr double favNombre = 12.0;
+inline constexpr double cifra = 13.0;
+inline constexpr double cifraEtiqueta = 9.5;
 
 }  // namespace tipo
 
@@ -184,6 +224,8 @@ inline constexpr int filasMs       = 280;    // las filas entran escalonadas
 inline constexpr int filasDesplazamiento = 6;  // px hacia arriba
 inline constexpr int detallesMs    = 320;    // el panel lateral se despliega
 inline constexpr int haloAzulMs    = 250;    // el halo pasa de verde a azul
+inline constexpr int configMs      = 380;    // la configuración entra desde la derecha
+inline constexpr int interruptorMs = 200;    // el interruptor cambia de lado
 
 // Curvas de la maqueta, en la forma de CSS cubic-bezier(x1,y1,x2,y2).
 QEasingCurve curvaRodaja();    // cubic-bezier(.2,1.05,.3,1)

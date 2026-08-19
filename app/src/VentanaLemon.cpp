@@ -20,7 +20,9 @@
 #include "ListaResultados.h"
 #include "ModeloResultados.h"
 #include "PanelDetalles.h"
+#include "BotonBarra.h"
 #include "PieVentana.h"
+#include "VistaConfiguracion.h"
 #include "PintorSombra.h"
 #include "Rodaja.h"
 
@@ -70,6 +72,9 @@ VentanaLemon::~VentanaLemon() = default;
 
 void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
                                   Miniaturas* miniaturas) {
+    m_indice = indice;
+    m_iconos = iconos;
+
     // Dos cajas que recortan lo que hay dentro: al crecer la barra y el panel,
     // el contenido asoma en vez de salirse, igual que en la maqueta.
     m_cajaBarra = new QWidget(this);
@@ -85,6 +90,9 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     m_cajaPanel->setGraphicsEffect(m_opacidadPanel);
 
     m_campo = new CampoBusqueda(m_cajaBarra);
+    m_engranaje = new BotonBarra(BotonBarra::Dibujo::Engranaje, m_cajaBarra);
+    m_engranaje->hide();  // sin preferencias que tocar no pinta nada
+    connect(m_engranaje, &BotonBarra::pulsado, this, &VentanaLemon::abrirConfiguracion);
     m_pestanas = new BarraPestanas(m_cajaPanel);
     m_lista = new ListaResultados(iconos, m_cajaPanel);
     m_pie = new PieVentana(m_cajaPanel);
@@ -132,6 +140,11 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     connect(m_lista, &ListaResultados::favoritoAlternado, this,
             &VentanaLemon::favoritoAlternado);
     connect(m_pestanas, &BarraPestanas::elegida, this, &VentanaLemon::pestanaCambio);
+
+    // Del campo de texto al engranaje: la configuración también se alcanza con
+    // el teclado, sin tener que ir a buscarla con el ratón.
+    setTabOrder(m_campo, m_engranaje);
+    setTabOrder(m_engranaje, m_lista);
 }
 
 void VentanaLemon::recolocarContenido() {
@@ -145,8 +158,15 @@ void VentanaLemon::recolocarContenido() {
     // relleno: los primeros 24 px de la barra los tapa la rodaja.
     const int textoX =
         medida::barraRellenoIzquierda + medida::lupaLado + medida::lupaHueco;
+    int textoDerecha = medida::barraRellenoDerecha;
+    if (m_engranaje && !m_engranaje->isHidden()) {
+        const QSize s = m_engranaje->sizeHint();
+        m_engranaje->setGeometry(barra.width() - medida::barraRellenoDerecha - s.width(),
+                                 (barra.height() - s.height()) / 2, s.width(), s.height());
+        textoDerecha += s.width() + medida::lupaHueco;
+    }
     m_campo->setGeometry(textoX, medida::barraRellenoArriba,
-                         qMax(10, barra.width() - textoX - medida::barraRellenoDerecha),
+                         qMax(10, barra.width() - textoX - textoDerecha),
                          qRound(tipo::campoBusquedaInterlinea));
 
     // Y la del panel, al alto que tenga.
@@ -169,6 +189,43 @@ void VentanaLemon::recolocarContenido() {
                                 altoDentro);
         m_detalles->setVisible(anchoDetalles > 0);
     }
+
+    // La configuración tapa el panel entero, pestañas y pie incluidos.
+    if (m_config) {
+        m_config->resize(panel.width() - 2, panel.height() - 2);
+        m_config->move(m_config->x(), 1);
+    }
+}
+
+void VentanaLemon::prepararConfiguracion(Ajustes* ajustes) {
+    m_ajustes = ajustes;
+    if (!ajustes) return;
+
+    m_engranaje->show();
+    if (!m_config) {
+        m_config = new VistaConfiguracion(*ajustes, m_indice, m_iconos, m_cajaPanel);
+        m_config->aplicarTema(m_tema);
+        connect(m_config, &VistaConfiguracion::cerrada, this, [this] {
+            m_campo->setFocus(Qt::OtherFocusReason);
+        });
+        connect(m_config, &VistaConfiguracion::ajusteCambiado, this,
+                &VentanaLemon::ajusteCambiado);
+        connect(m_config, &VistaConfiguracion::revisionIndicePedida, this,
+                &VentanaLemon::revisionIndicePedida);
+        connect(m_config, &VistaConfiguracion::avisoPedido, this,
+                &VentanaLemon::avisoPedido);
+    }
+    recolocarContenido();
+}
+
+void VentanaLemon::abrirConfiguracion() {
+    if (!m_config) return;
+    if (m_config->estaDentro()) {
+        m_config->salir();
+        return;
+    }
+    recolocarContenido();
+    m_config->entrar();
 }
 
 void VentanaLemon::actualizarPie() {
@@ -385,7 +442,31 @@ void VentanaLemon::abrirODerrarLosDetalles() {
 
 // ── ciclo de vida ───────────────────────────────────────────────────────────
 
+void VentanaLemon::establecerTransparencia(bool con) {
+    if (m_transparencia == con) return;
+    m_transparencia = con;
+    update();
+}
+
+void VentanaLemon::establecerMonitor(const QString& donde) {
+    m_monitor = donde.isEmpty() ? QStringLiteral("cursor") : donde;
+    if (isVisible()) colocarEnPantalla();
+}
+
 QScreen* VentanaLemon::pantallaDelCursor() const {
+    // "cursor" es lo de fábrica: Lemon aparece donde el usuario está mirando.
+    if (m_monitor == QLatin1String("principal"))
+        return QGuiApplication::primaryScreen();
+
+    bool esNumero = false;
+    const int cual = m_monitor.toInt(&esNumero);
+    if (esNumero) {
+        const QList<QScreen*> pantallas = QGuiApplication::screens();
+        // La pantalla elegida puede haberse desconectado: entonces manda el
+        // cursor otra vez, en vez de abrir en un sitio que no existe.
+        if (cual >= 0 && cual < pantallas.size()) return pantallas.at(cual);
+    }
+
     if (QScreen* s = QGuiApplication::screenAt(QCursor::pos())) return s;
     return QGuiApplication::primaryScreen();
 }
@@ -402,6 +483,7 @@ void VentanaLemon::mostrar() {
     if (isVisible()) return;
     colocarEnPantalla();
     m_apertura = m_anchoBarra = m_altoPanel = m_opacidadContenido = 0.0;
+    m_llegoATenerElFoco = false;
     show();
     raise();
     activateWindow();
@@ -432,6 +514,7 @@ void VentanaLemon::descartarSesion() {
     m_lista->quitarSeleccion();
     if (m_detalles) m_detalles->vaciar();
     m_pestanas->establecerActiva(Pestana::Todo);
+    if (m_config && m_config->estaDentro()) m_config->salir();
     emit consultaCambio(QString());
 }
 
@@ -442,12 +525,20 @@ void VentanaLemon::aplicarTema(const Tema& tema) {
     m_lista->aplicarTema(tema);
     m_pie->aplicarTema(tema);
     if (m_detalles) m_detalles->aplicarTema(tema);
+    if (m_engranaje) m_engranaje->aplicarTema(tema);
+    if (m_config) m_config->aplicarTema(tema);
     update();
 }
 
 // ── eventos ─────────────────────────────────────────────────────────────────
 
 void VentanaLemon::keyPressEvent(QKeyEvent* e) {
+    // Con la configuración abierta, Escape vuelve a la búsqueda; no cierra
+    // Lemon de golpe, que sería perder lo que se estaba mirando.
+    if (e->key() == Qt::Key_Escape && m_config && m_config->estaDentro()) {
+        m_config->salir();
+        return;
+    }
     if (e->key() == Qt::Key_Escape) {
         e->accept();
         ocultar();
@@ -457,9 +548,18 @@ void VentanaLemon::keyPressEvent(QKeyEvent* e) {
 }
 
 void VentanaLemon::changeEvent(QEvent* e) {
-    // Un clic fuera de la ventana le quita la activación: es la señal de cerrar.
-    if (e->type() == QEvent::ActivationChange && isVisible() && !isActiveWindow())
-        ocultar();
+    if (e->type() == QEvent::ActivationChange && isVisible()) {
+        if (isActiveWindow()) {
+            // Ya la tuvo alguna vez: a partir de ahora, perderla sí cierra.
+            m_llegoATenerElFoco = true;
+        } else if (m_llegoATenerElFoco) {
+            // Un clic fuera le quita la activación: es la señal de cerrar.
+            ocultar();
+        }
+        // Si nunca llegó a tenerla, no se cierra: al arrancar, Windows puede
+        // negarle el primer plano a un programa que acaba de empezar, y sería
+        // absurdo que la ventana se esfumara sin que nadie la haya visto.
+    }
     QWidget::changeEvent(e);
 }
 
@@ -468,7 +568,7 @@ void VentanaLemon::changeEvent(QEvent* e) {
 namespace {
 
 void pintarVidrio(QPainter& p, const QRectF& area, const Tema& t, qreal si, qreal sd,
-                  qreal id, qreal ii) {
+                  qreal id, qreal ii, bool transparente) {
     if (area.width() < 1.0 || area.height() < 1.0) return;
 
     for (const Sombra& s : {t.sombraLejana, t.sombraCercana})
@@ -476,7 +576,11 @@ void pintarVidrio(QPainter& p, const QRectF& area, const Tema& t, qreal si, qrea
 
     const QPainterPath camino =
         rectanguloRedondeado(area.adjusted(0.5, 0.5, -0.5, -0.5), si, sd, id, ii);
-    p.fillPath(camino, t.panel);
+    // Sin transparencia el vidrio se rellena opaco: nada de lo que hay debajo
+    // asoma, y no hay que componer nada por fotograma.
+    QColor fondo = t.panel;
+    if (!transparente) fondo = t.solido;
+    p.fillPath(camino, fondo);
     p.setPen(QPen(t.filo, 1.0));
     p.setBrush(Qt::NoBrush);
     p.drawPath(camino);
@@ -539,9 +643,10 @@ void VentanaLemon::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
     // La barra no enseña su borde izquierdo: ahí se solapa la rodaja.
-    pintarVidrio(p, areaBarra(), m_tema, 0, medida::barraRadio, medida::barraRadio, 0);
+    pintarVidrio(p, areaBarra(), m_tema, 0, medida::barraRadio, medida::barraRadio, 0,
+                 m_transparencia);
     pintarVidrio(p, areaPanel(), m_tema, medida::panelRadio, medida::panelRadio,
-                 medida::panelRadio, medida::panelRadio);
+                 medida::panelRadio, medida::panelRadio, m_transparencia);
 
     // La lupa, a la izquierda del campo de texto.
     if (m_opacidadContenido > 0.01 && m_anchoBarra > 0.5) {

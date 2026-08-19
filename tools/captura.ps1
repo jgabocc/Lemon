@@ -26,7 +26,7 @@ if ($Tema) {
     -Value ('{{"theme":"{0}","hotkey.open":"Alt+Space"}}' -f $Tema)
 }
 
-$proc = Start-Process -FilePath $exe -PassThru
+$proc = Start-Process -FilePath $exe -ArgumentList "--bandeja" -PassThru
 try {
   Start-Sleep -Milliseconds $EsperaArranqueMs
   if (-not $SinAtajo) {

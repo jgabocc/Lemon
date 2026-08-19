@@ -20,6 +20,10 @@ add_library(lemon-app STATIC
   src/Miniaturas.h      src/Miniaturas.cpp
   src/ReproductorAudio.h src/ReproductorAudio.cpp
   src/PanelDetalles.h   src/PanelDetalles.cpp
+  src/BotonBarra.h      src/BotonBarra.cpp
+  src/ControlesConfig.h src/ControlesConfig.cpp
+  src/PiezasConfig.h    src/PiezasConfig.cpp
+  src/VistaConfiguracion.h src/VistaConfiguracion.cpp
   resources/lemon.qrc
 )
 target_include_directories(lemon-app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

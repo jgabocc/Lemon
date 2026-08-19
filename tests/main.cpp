@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "Fuentes.h"
 #include "prueba.h"
 
 namespace pruebas {
@@ -24,6 +25,10 @@ int main(int argc, char** argv) {
 
     // Widgets porque parte de lo que se prueba pinta.
     QApplication app(argc, argv);
+
+    // Y las fuentes de Lemon, que van dentro del ejecutable: sin ellas lo que
+    // se dibuje sale con cuadraditos en vez de letras.
+    lemon::Fuentes::registrar();
 
     // Cada clase escribe su informe a un archivo y al final se juntan todos.
     // Asi el resultado queda legible aunque la consola no recoja la salida.

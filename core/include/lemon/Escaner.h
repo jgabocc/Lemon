@@ -56,6 +56,18 @@ public:
     void establecerExclusiones(const Exclusiones& reglas);
     const Exclusiones& exclusiones() const { return m_exclusiones; }
 
+    // Los archivos que Windows marca como suyos —ocultos o de sistema— fuera
+    // de la carpeta de Windows: desktop.ini, pagefile.sys y compañía. De
+    // fábrica entran, como dice la configuración.
+    void establecerArchivosDelSistema(bool con) { m_archivosDelSistema = con; }
+    bool archivosDelSistema() const { return m_archivosDelSistema; }
+
+    // Sumar el peso de todo lo que cuelga de cada carpeta. Es la parte más
+    // cara del segundo pase; apagarlo deja las carpetas sin tamaño, pero el
+    // peso y las fechas de los archivos se siguen guardando.
+    void establecerTamanoDeCarpetas(bool con) { m_tamanoDeCarpetas = con; }
+    bool tamanoDeCarpetas() const { return m_tamanoDeCarpetas; }
+
     // Las unidades que Lemon puede indexar.
     QStringList volumenesQueSirven() const;
 
@@ -81,6 +93,8 @@ private:
     Indice& m_indice;
     Volumenes& m_volumenes;
     Exclusiones m_exclusiones;
+    bool m_archivosDelSistema = true;
+    bool m_tamanoDeCarpetas = true;
     std::atomic<bool> m_cancelado{false};
     ProgresoEscaneo m_progreso;
 };

@@ -1,8 +1,6 @@
 // Preferencias de Lemon, guardadas en %ProgramData%\Lemon\config.json.
 //
-// En esta fase solo existen las claves que el arranque necesita: el tema y el
-// atajo para abrir. El resto del catálogo de la sección 4 se añade en la fase
-// que lo pide. Cada clave se declara con su valor por defecto y su validador,
+// Cada clave se declara con su valor por defecto y su validador,
 // de modo que un archivo corrupto o editado a mano nunca deja a Lemon sin
 // arrancar: la clave inválida vuelve a su valor por defecto.
 #pragma once
@@ -42,6 +40,10 @@ public:
     bool establecer(const QString& clave, const QVariant& valor);
     bool restablecer(const QString& clave);
     void restablecerTodo();
+
+    // Atajos de lectura, que es lo que se hace casi siempre.
+    bool activo(const QString& clave) const;
+    QString texto(const QString& clave) const;
 
     // Accesos con nombre para lo que ya se usa.
     ModoTema tema() const;

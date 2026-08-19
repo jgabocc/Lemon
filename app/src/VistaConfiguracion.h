@@ -1,0 +1,126 @@
+// La pantalla de configuración: ocupa el panel entero y entra deslizándose
+// desde la derecha en 380 ms.
+//
+// Todo se aplica al instante, como dice su propio subtítulo: no hay botón de
+// guardar. Cada cambio se escribe en el archivo de preferencias en cuanto se
+// hace, y lo que toca a Windows —arrancar con el sistema, la entrada del menú
+// del clic derecho— se aplica en ese mismo momento.
+#pragma once
+
+#include <QWidget>
+
+#include "lemon/Theme.h"
+
+class QPropertyAnimation;
+class QScrollArea;
+class QVBoxLayout;
+
+namespace lemon {
+
+class Ajustes;
+class FilaAjuste;
+class Indice;
+class Interruptor;
+class ListaFavoritos;
+class Pastilla;
+class ProveedorIconos;
+class RecuadroCifras;
+class Segmentado;
+class TituloGrupo;
+
+class VistaConfiguracion : public QWidget {
+    Q_OBJECT
+
+    // De 1 (fuera, a la derecha) a 0 (en su sitio).
+    Q_PROPERTY(qreal desplazamiento READ desplazamiento WRITE establecerDesplazamiento)
+
+public:
+    VistaConfiguracion(Ajustes& ajustes, Indice* indice = nullptr,
+                       ProveedorIconos* iconos = nullptr, QWidget* padre = nullptr);
+
+    void aplicarTema(const Tema& tema);
+
+    // Entra y sale. Al entrar se relee todo, por si el archivo cambió desde el
+    // CLI o desde otra ventana.
+    void entrar();
+    void salir();
+    bool estaDentro() const { return m_dentro; }
+
+    qreal desplazamiento() const { return m_desplazamiento; }
+    void establecerDesplazamiento(qreal v);
+
+    // Lo que se enseña en el recuadro de cifras y en las chapas de unidades.
+    void refrescarLoIndexado();
+
+signals:
+    void cerrada();
+    // Un ajuste cambió y hay que hacerle caso ya.
+    void ajusteCambiado(const QString& clave, const QVariant& valor);
+    void revisionIndicePedida();
+    void avisoPedido(const QString& texto);
+
+protected:
+    void paintEvent(QPaintEvent* e) override;
+    void resizeEvent(QResizeEvent* e) override;
+    void keyPressEvent(QKeyEvent* e) override;
+    void mouseReleaseEvent(QMouseEvent* e) override;
+
+private:
+    void construir();
+    TituloGrupo* grupo(const QString& texto);
+    // Una fila con interruptor, atada a su clave: encender y apagar guarda.
+    FilaAjuste* filaInterruptor(const QString& clave, const QString& titulo,
+                                const QString& explicacion);
+    FilaAjuste* filaSegmentado(const QString& clave, const QString& titulo,
+                               const QString& explicacion,
+                               const QList<QPair<QString, QString>>& opciones);
+    FilaAjuste* filaPastilla(const QString& titulo, const QString& explicacion,
+                             Pastilla** fuera);
+    void anadir(QWidget* w);
+
+    void guardar(const QString& clave, const QVariant& valor);
+    void releerTodo();
+
+    // Los menús de las pastillas.
+    void elegirBandeja();
+    void elegirMonitor();
+    void elegirNavegador();
+    void elegirPrefijo();
+    void elegirAtajo(const QString& cual);
+    QString loQueMarcaElAtajo() const;
+    void elegirUnidades();
+
+    QString textoDeBandeja() const;
+    QString textoDeMonitor() const;
+    QString textoDeNavegador() const;
+
+    Ajustes& m_ajustes;
+    Indice* m_indice = nullptr;
+    ProveedorIconos* m_iconos = nullptr;
+
+    Tema m_tema = Tema::oscuro();
+    qreal m_desplazamiento = 1.0;
+    bool m_dentro = false;
+    bool m_primeraDelGrupo = true;
+
+    QScrollArea* m_area = nullptr;
+    QWidget* m_cuerpo = nullptr;
+    QVBoxLayout* m_columna = nullptr;
+    QPropertyAnimation* m_anim = nullptr;
+
+    QHash<QString, Interruptor*> m_interruptores;
+    QHash<QString, Segmentado*> m_segmentados;
+
+    Pastilla* m_bandeja = nullptr;
+    Segmentado* m_atajo = nullptr;
+    Pastilla* m_monitor = nullptr;
+    Pastilla* m_navegador = nullptr;
+    Pastilla* m_prefijo = nullptr;
+    Pastilla* m_unidades = nullptr;
+
+    ListaFavoritos* m_favoritos = nullptr;
+    RecuadroCifras* m_cifras = nullptr;
+    QWidget* m_chapas = nullptr;
+};
+
+}  // namespace lemon

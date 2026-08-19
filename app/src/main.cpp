@@ -1,8 +1,11 @@
 #include <QApplication>
+#include <QCommandLineParser>
 #include <QMessageBox>
 
+#include "Acciones.h"
 #include "AplicacionLemon.h"
 #include "Fuentes.h"
+#include "VentanaLemon.h"
 
 int main(int argc, char** argv) {
     QApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
@@ -12,10 +15,45 @@ int main(int argc, char** argv) {
     app.setOrganizationName(QStringLiteral("Lemon"));
     app.setApplicationVersion(QStringLiteral(LEMON_VERSION));
 
-    // Cerrar la ventana no cierra Lemon: sigue esperando en la bandeja.
-    app.setQuitOnLastWindowClosed(false);
+    // Dos formas de arrancar que no son "abre la ventana":
+    //
+    //   --bandeja                  la pone Windows al encender el equipo: Lemon
+    //                              se queda esperando junto al reloj.
+    //   --nueva-carpeta <carpeta>  la pone la entrada del menú del clic derecho:
+    //                              se crea la carpeta y se sale, sin ventana.
+    QCommandLineParser opciones;
+    opciones.setApplicationDescription(
+        QStringLiteral("Lemon — encuentra lo que hay en tu equipo."));
+    const QCommandLineOption enBandeja(
+        QStringLiteral("bandeja"),
+        QStringLiteral("Arranca sin abrir la ventana, esperando junto al reloj."));
+    const QCommandLineOption nuevaCarpeta(
+        QStringLiteral("nueva-carpeta"),
+        QStringLiteral("Crea una carpeta nueva dentro de la que se indique."),
+        QStringLiteral("carpeta"));
+    opciones.addOption(enBandeja);
+    opciones.addOption(nuevaCarpeta);
+    opciones.addHelpOption();
+    opciones.addVersionOption();
+    opciones.process(app);
+
+    // Crear la carpeta no necesita índice, ni bandeja, ni ventana: se hace y
+    // se sale, que es lo que espera quien acaba de usar el menú del Explorador.
+    if (opciones.isSet(nuevaCarpeta)) {
+        const QString donde = opciones.value(nuevaCarpeta);
+        if (lemon::Acciones::crearCarpetaNueva(donde).isEmpty()) {
+            QMessageBox::warning(
+                nullptr, QStringLiteral("Lemon"),
+                QObject::tr("No se pudo crear la carpeta en %1.").arg(donde));
+            return 1;
+        }
+        return 0;
+    }
 
     lemon::Fuentes::registrar();
+
+    // Cerrar la ventana no cierra Lemon: sigue esperando en la bandeja.
+    app.setQuitOnLastWindowClosed(false);
 
     lemon::AplicacionLemon lemonApp;
     if (!lemonApp.arrancar()) {
@@ -25,6 +63,8 @@ int main(int argc, char** argv) {
                         "necesita uno para quedarse esperando."));
         return 1;
     }
+
+    if (!opciones.isSet(enBandeja)) lemonApp.ventana()->mostrar();
 
     return app.exec();
 }

@@ -11,9 +11,11 @@ add_library(lemon-core STATIC
   include/lemon/Escaner.h
   include/lemon/Vigilante.h
   include/lemon/Aplicaciones.h
+  include/lemon/LectorDeContenido.h
   include/lemon/plataforma/AtajoGlobal.h
   include/lemon/plataforma/TemaSistema.h
   include/lemon/plataforma/Volumenes.h
+  include/lemon/plataforma/IntegracionWindows.h
   src/Theme.cpp
   src/Ajustes.cpp
   src/Entrada.cpp
@@ -24,12 +26,15 @@ add_library(lemon-core STATIC
   src/Escaner.cpp
   src/Vigilante.cpp
   src/Aplicaciones.cpp
+  src/LectorDeContenido.cpp
   src/plataforma/AtajoGlobal.cpp
   src/plataforma/AtajoGlobalWin.cpp
   src/plataforma/TemaSistema.cpp
   src/plataforma/Volumenes.cpp
   src/plataforma/VolumenesWin.cpp
   src/plataforma/VolumenesFalsos.cpp
+  src/plataforma/IntegracionWindowsWin.cpp
+  src/plataforma/IntegracionOtros.cpp
 )
 
 target_include_directories(lemon-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

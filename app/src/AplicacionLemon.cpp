@@ -15,6 +15,7 @@
 #include "VentanaLemon.h"
 #include "lemon/Aplicaciones.h"
 #include "lemon/Exclusiones.h"
+#include "lemon/LectorDeContenido.h"
 #include "lemon/Vigilante.h"
 
 namespace lemon {
@@ -22,6 +23,7 @@ namespace lemon {
 AplicacionLemon::AplicacionLemon(QObject* padre) : QObject(padre) {}
 
 AplicacionLemon::~AplicacionLemon() {
+    pararElLectorDeContenido();
     if (m_vigilante) m_vigilante->parar();
     if (m_hiloVigilante) {
         m_hiloVigilante->quit();
@@ -46,14 +48,17 @@ bool AplicacionLemon::arrancar() {
     m_miniaturas = std::make_unique<Miniaturas>();
     m_ventana = std::make_unique<VentanaLemon>(&m_indice, m_iconos.get(),
                                                m_miniaturas.get());
+    m_ventana->prepararConfiguracion(&m_ajustes);
     m_bandeja = std::make_unique<IconoBandeja>();
 
     if (!m_bandeja->disponible()) return false;
 
     connect(m_bandeja.get(), &IconoBandeja::abrirPedido, this,
             [this] { m_ventana->alternar(); });
-    connect(m_bandeja.get(), &IconoBandeja::configuracionPedida, this,
-            [this] { m_ventana->mostrar(); });
+    connect(m_bandeja.get(), &IconoBandeja::configuracionPedida, this, [this] {
+        m_ventana->mostrar();
+        m_ventana->abrirConfiguracion();
+    });
     connect(m_bandeja.get(), &IconoBandeja::revisionIndicePedida, this,
             &AplicacionLemon::revisarElIndice);
     connect(m_bandeja.get(), &IconoBandeja::salidaPedida, qApp, &QApplication::quit);
@@ -64,11 +69,20 @@ bool AplicacionLemon::arrancar() {
     connect(m_ventana.get(), &VentanaLemon::abrirPedido, this, &AplicacionLemon::alAbrir);
     connect(m_ventana.get(), &VentanaLemon::abrirLaWebPedido, this,
             [this](const QString& texto) {
-                Acciones::buscarEnLaWeb(texto);
+                Acciones::buscarEnLaWeb(texto,
+                                        m_ajustes.texto(QStringLiteral("browser")));
                 m_ventana->ocultar();
             });
     connect(m_ventana.get(), &VentanaLemon::favoritoAlternado, this,
             &AplicacionLemon::alAlternarFavorito);
+    connect(m_ventana.get(), &VentanaLemon::revisionIndicePedida, this,
+            &AplicacionLemon::revisarElIndice);
+    connect(m_ventana.get(), &VentanaLemon::ajusteCambiado, this,
+            [this](const QString& clave, const QVariant&) {
+                // Los favoritos se tocan desde la propia pantalla: al volver,
+                // la lista tiene que reflejarlo.
+                if (clave == QLatin1String("favoritos")) volverABuscar();
+            });
     connect(m_ventana.get(), &VentanaLemon::algoDesaparecio, this,
             [this](const QString&) {
                 // Lo que se borra deja de estar: se quita del índice y de la
@@ -110,8 +124,10 @@ void AplicacionLemon::abrirElIndice() {
     // desde el primer segundo y la revisión puede esperar a que la pidan.
     if (m_indice.estado().elementos() == 0)
         lanzarElEscaneo(/*desdeCero=*/true);
-    else
+    else {
         arrancarElVigilante();
+        arrancarElLectorDeContenido();
+    }
 }
 
 void AplicacionLemon::lanzarElEscaneo(bool desdeCero) {
@@ -130,6 +146,12 @@ void AplicacionLemon::lanzarElEscaneo(bool desdeCero) {
         reglas = Exclusiones::porDefecto();
     m_escaner->establecerExclusiones(reglas);
     reglas.guardar(m_indice);
+
+    // Lo que diga la configuración sobre qué se mira y qué se calcula.
+    m_escaner->establecerArchivosDelSistema(
+        m_ajustes.activo(QStringLiteral("index.systemFiles")));
+    m_escaner->establecerTamanoDeCarpetas(
+        m_ajustes.activo(QStringLiteral("index.folderSizes")));
 
     m_escaner->moveToThread(m_hiloEscaneo);
     connect(m_hiloEscaneo, &QThread::finished, m_escaner, &QObject::deleteLater);
@@ -159,6 +181,31 @@ void AplicacionLemon::revisarElIndice() {
 void AplicacionLemon::alAvanzarElEscaneo(ProgresoEscaneo estado) {
     m_ultimoProgreso = estado;
     actualizarEstadoDelIndice();
+}
+
+void AplicacionLemon::arrancarElLectorDeContenido() {
+    if (!m_ajustes.activo(QStringLiteral("search.content"))) return;
+    if (m_hiloContenido) return;
+
+    // Va detrás de todo lo demás: buscar por nombre nunca espera por esto, y
+    // se puede parar en cualquier momento.
+    m_hiloContenido = new QThread(this);
+    m_lectorContenido = new LectorDeContenido(m_indice);
+    m_lectorContenido->moveToThread(m_hiloContenido);
+    connect(m_hiloContenido, &QThread::finished, m_lectorContenido, &QObject::deleteLater);
+    connect(m_hiloContenido, &QThread::started, m_lectorContenido,
+            [this] { m_lectorContenido->trabajar(); });
+    m_hiloContenido->setPriority(QThread::LowPriority);
+    m_hiloContenido->start();
+}
+
+void AplicacionLemon::pararElLectorDeContenido() {
+    if (!m_hiloContenido) return;
+    if (m_lectorContenido) m_lectorContenido->cancelar();
+    m_hiloContenido->quit();
+    m_hiloContenido->wait(3000);
+    m_hiloContenido = nullptr;
+    m_lectorContenido = nullptr;
 }
 
 void AplicacionLemon::arrancarElVigilante() {
@@ -263,6 +310,7 @@ void AplicacionLemon::alTerminarElEscaneo() {
 
     if (m_buscador) m_buscador->recargar();
     arrancarElVigilante();
+    arrancarElLectorDeContenido();
     actualizarEstadoDelIndice();
     volverABuscar();
 }
@@ -309,6 +357,13 @@ void AplicacionLemon::volverABuscar() {
     Consulta c;
     c.texto = m_ventana->consulta();
     c.limite = 40;
+
+    // Lo que diga la configuración manda sobre cómo se busca.
+    c.comodines = m_ajustes.activo(QStringLiteral("search.wildcards"));
+    c.contenido = m_ajustes.activo(QStringLiteral("search.content"));
+    c.aplicacionesPrimero = m_ajustes.activo(QStringLiteral("search.appsFirst"));
+    c.sugerirWeb = m_ajustes.activo(QStringLiteral("search.web"));
+    c.favoritosAlAbrir = m_ajustes.activo(QStringLiteral("favorites.showOnOpen"));
 
     switch (m_ventana->pestanaActiva()) {
         case Pestana::Todo:
@@ -375,11 +430,39 @@ void AplicacionLemon::recalcularTema() {
     if (m_bandeja) m_bandeja->aplicarTema(m_tema);
 }
 
-void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant&) {
-    if (clave == QLatin1String("theme"))
+void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant& valor) {
+    if (clave == QLatin1String("theme")) {
         recalcularTema();
-    else if (clave == QLatin1String("hotkey.open"))
+    } else if (clave == QLatin1String("hotkey.open")) {
         registrarAtajo();
+    } else if (clave == QLatin1String("tray.visible")) {
+        // Sin icono en la bandeja solo queda el atajo, así que se recuerda.
+        m_bandeja->establecerVisible(valor.toBool());
+        if (!valor.toBool())
+            m_bandeja->avisar(tr("Lemon"),
+                              tr("El icono se esconde. Sigue abriéndose con %1.")
+                                  .arg(QKeySequence(m_ajustes.atajoAbrir(),
+                                                    QKeySequence::PortableText)
+                                           .toString(QKeySequence::NativeText)));
+    } else if (clave == QLatin1String("transparency")) {
+        m_ventana->establecerTransparencia(valor.toBool());
+    } else if (clave == QLatin1String("monitor")) {
+        m_ventana->establecerMonitor(valor.toString());
+    } else if (clave == QLatin1String("index.watch")) {
+        if (!m_vigilante) {
+            // todavía no hay nada que vigilar
+        } else if (valor.toBool()) {
+            QMetaObject::invokeMethod(m_vigilante, [this] { m_vigilante->arrancar(250); });
+        } else {
+            QMetaObject::invokeMethod(m_vigilante, [this] { m_vigilante->parar(); });
+        }
+    } else if (clave == QLatin1String("search.content")) {
+        valor.toBool() ? arrancarElLectorDeContenido() : pararElLectorDeContenido();
+        volverABuscar();
+    } else if (clave.startsWith(QLatin1String("search."))
+               || clave == QLatin1String("favorites.showOnOpen")) {
+        volverABuscar();
+    }
     m_ajustes.guardar();
 }
 

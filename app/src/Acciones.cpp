@@ -8,6 +8,8 @@
 #include <QUrl>
 #include <QUrlQuery>
 
+#include "lemon/plataforma/IntegracionWindows.h"
+
 #ifdef Q_OS_WIN
 #include <windows.h>
 
@@ -216,7 +218,7 @@ QList<AppQueAbre> Acciones::aplicacionesQueAbren(const QString& ruta) {
     return lista;
 }
 
-bool Acciones::buscarEnLaWeb(const QString& texto) {
+bool Acciones::buscarEnLaWeb(const QString& texto, const QString& navegador) {
     const QString limpio = texto.trimmed();
     if (limpio.isEmpty()) return false;
 
@@ -224,7 +226,26 @@ bool Acciones::buscarEnLaWeb(const QString& texto) {
     QUrlQuery consulta;
     consulta.addQueryItem(QStringLiteral("q"), limpio);
     url.setQuery(consulta);
-    return QDesktopServices::openUrl(url);
+    return integracion::abrirEnNavegador(url.toString(QUrl::FullyEncoded), navegador);
+}
+
+QString Acciones::crearCarpetaNueva(const QString& dentroDe) {
+    QDir carpeta(dentroDe);
+    if (dentroDe.isEmpty() || !carpeta.exists()) return {};
+
+    // El mismo criterio que el Explorador: "Nueva carpeta", y si ya está,
+    // "Nueva carpeta (2)", "(3)"… hasta encontrar un hueco.
+    const QString base = QStringLiteral("Nueva carpeta");
+    QString nombre = base;
+    for (int n = 2; carpeta.exists(nombre) && n < 1000; ++n)
+        nombre = QStringLiteral("%1 (%2)").arg(base).arg(n);
+    if (carpeta.exists(nombre)) return {};
+    if (!carpeta.mkdir(nombre)) return {};
+
+    const QString creada = QDir::toNativeSeparators(carpeta.filePath(nombre));
+    // Y se deja a la vista, seleccionada, para poder ponerle nombre en seguida.
+    verLaCarpetaQueLoContiene(creada);
+    return creada;
 }
 
 }  // namespace lemon

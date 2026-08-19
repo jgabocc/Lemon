@@ -21,13 +21,16 @@ class QTimer;
 
 namespace lemon {
 
+class Ajustes;
 class BarraPestanas;
+class BotonBarra;
 class CampoBusqueda;
 class Indice;
 class Miniaturas;
 class PanelDetalles;
 class ListaResultados;
 class PieVentana;
+class VistaConfiguracion;
 class ProveedorIconos;
 enum class Pestana;
 
@@ -56,6 +59,18 @@ public:
     // Oculta y descarta la sesión: la próxima vez abre limpia.
     void ocultar();
     void alternar();
+
+    // Le da a la ventana con qué preferencias trabajar. Con esto aparece el
+    // engranaje de la barra y la pantalla de configuración detrás del panel.
+    void prepararConfiguracion(Ajustes* ajustes);
+    VistaConfiguracion* configuracion() const { return m_config; }
+    void abrirConfiguracion();
+
+    // Sin transparencia el vidrio se pinta opaco: es lo que pide quien nota
+    // tirones al abrir Lemon sobre un juego.
+    void establecerTransparencia(bool con);
+    // "cursor", "principal", o el número de una pantalla concreta.
+    void establecerMonitor(const QString& donde);
 
     void aplicarTema(const Tema& tema);
     const Tema& tema() const { return m_tema; }
@@ -90,6 +105,8 @@ signals:
     void abrirLaWebPedido(const QString& texto);
     void favoritoAlternado(const lemon::Resultado& r);
     void configuracionPedida();
+    void ajusteCambiado(const QString& clave, const QVariant& valor);
+    void revisionIndicePedida();
     // Algo dejó de existir: hay que volver a buscar.
     void algoDesaparecio(const QString& ruta);
     void avisoPedido(const QString& texto);
@@ -135,6 +152,9 @@ private:
     qreal m_anchoDetalles = 0.0;
 
     bool m_cerrando = false;
+    bool m_transparencia = true;
+    bool m_llegoATenerElFoco = false;
+    QString m_monitor = QStringLiteral("cursor");
 
     QWidget* m_cajaBarra = nullptr;
     QWidget* m_cajaPanel = nullptr;
@@ -146,6 +166,11 @@ private:
     ListaResultados* m_lista = nullptr;
     PieVentana* m_pie = nullptr;
     PanelDetalles* m_detalles = nullptr;
+    BotonBarra* m_engranaje = nullptr;
+    VistaConfiguracion* m_config = nullptr;
+    Ajustes* m_ajustes = nullptr;
+    Indice* m_indice = nullptr;
+    ProveedorIconos* m_iconos = nullptr;
 
     QParallelAnimationGroup* m_animApertura = nullptr;
     QPropertyAnimation* m_animDetalles = nullptr;

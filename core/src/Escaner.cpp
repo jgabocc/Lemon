@@ -222,6 +222,11 @@ bool Escaner::escanearVolumen(const QString& letra) {
         e.ref = it.key();
         e.refPadre = n.refPadre;
         e.sistema = n.esDelSistema();
+        // Quien apague "incluir los archivos del sistema" no los quiere ver:
+        // las carpetas se quedan igual, porque quitarlas dejaría huérfano
+        // todo lo que cuelga de ellas.
+        if (!m_archivosDelSistema && e.sistema && !n.esDirectorio()) continue;
+
         // El peso y las fechas llegan en el segundo pase.
         e.tamano = Entrada::tamanoDesconocido;
 
@@ -329,8 +334,9 @@ bool Escaner::rellenarDetalles(const QString& letra) {
         f.acumulado = f.tamano;
     }
 
-    // Cada archivo suma su peso en todas las carpetas que lo contienen.
-    for (auto it = filas.constBegin(); it != filas.constEnd(); ++it) {
+    // Cada archivo suma su peso en todas las carpetas que lo contienen. Es lo
+    // más caro de todo el pase, y se puede apagar desde la configuración.
+    for (auto it = filas.constBegin(); m_tamanoDeCarpetas && it != filas.constEnd(); ++it) {
         const Fila& f = it.value();
         if (f.carpeta || f.tamano <= 0) continue;
 
@@ -364,9 +370,11 @@ bool Escaner::rellenarDetalles(const QString& letra) {
         const QDateTime modificado =
             fechas != fechasPorRuta.constEnd() ? fechas->second : QDateTime();
 
-        if (f.carpeta)
-            m_indice.actualizarTamanoCarpeta(info.letra, f.ref, f.acumulado, f.elementos);
-        else
+        if (f.carpeta) {
+            if (m_tamanoDeCarpetas)
+                m_indice.actualizarTamanoCarpeta(info.letra, f.ref, f.acumulado,
+                                                 f.elementos);
+        } else
             m_indice.actualizarDetalle(info.letra, f.ref, f.tamano, creado, modificado);
     }
 

@@ -476,3 +476,74 @@ fila saltando las cabeceras y el pie cambia a "Enter abre la carpeta".
 
 - Las rutas resueltas por referencia venían con el prefijo de rutas largas de
   Windows (`\?\`), que además rompía las comparaciones con el resto del índice.
+
+---
+
+## Fase 8 — Configuración, favoritos e integración con Windows
+
+**Hecho**
+
+- Las **veintidós opciones** de la sección 4, cada una con su valor de fábrica
+  y su validador. Un `config.json` editado a mano o estropeado nunca deja a
+  Lemon sin arrancar: la clave que no vale vuelve a su valor de fábrica y las
+  que sí valen se respetan.
+- La **pantalla de configuración**: los siete grupos con los textos exactos de
+  la maqueta, entrando desde la derecha en 380 ms sobre el panel entero. Todo
+  se aplica al instante, sin botón de guardar, como dice su propio subtítulo.
+- Los controles, pintados a mano para que sigan al tema: el interruptor de
+  36 × 20 con la bola deslizándose en 200 ms, el grupo de botones pegados, la
+  pastilla, y la fila que junta título, explicación y control. Los trozos entre
+  acentos de las explicaciones salen en el amarillo de la pulpa.
+- **Favoritos**: se reordenan arrastrando, con los tres criterios —manual, más
+  usados y alfabético—. El asa solo aparece con el orden manual, porque con los
+  otros dos manda el criterio y arrastrar sería mentir.
+- **Integración con Windows**: arrancar con el sistema, la entrada "Nueva
+  carpeta con Lemon" del menú del clic derecho, la lista de navegadores
+  instalados y el monitor donde aparece Lemon. Todo en el registro **del
+  usuario**; nunca se escribe en la parte del equipo ni se tocan asociaciones.
+- La entrada del menú funciona de verdad: `lemon.exe --nueva-carpeta "%V"` crea
+  la carpeta buscándole un nombre libre y deja al Explorador enseñándola. Se
+  pone y se quita en caliente, sin reiniciar nada.
+- **Buscar dentro de los archivos** ya significa algo: un lector de contenido
+  que va detrás de todo lo demás, en su propio hilo y a baja prioridad, mete en
+  el índice el texto de notas, listas, configuraciones, código y subtítulos.
+- El engranaje de la barra de búsqueda, y `--bandeja` para arrancar sin abrir
+  la ventana, que es lo que escribe la entrada de inicio.
+- 34 pruebas nuevas. Las 199 pasan, en Dev y en Release.
+
+**Medido**
+
+- Latencias en Release sobre un millón de entradas: de 2,0 a 19,8 ms, con el
+  límite en 30. El índice sigue en 273 MB por millón.
+- Pintar un fotograma: 2,97 ms.
+
+**Decisiones propias**
+
+- *Arrancar con Windows y la entrada del menú vienen apagadas*, aunque la
+  maqueta las enseña encendidas. Encenderlas de fábrica sería escribir en el
+  registro del usuario la primera vez que Lemon arranca, sin que nadie lo haya
+  pedido. Las deja puestas el instalador de la fase 10, o quien quiera desde
+  esta pantalla. Las demás opciones sí vienen como en la maqueta.
+- *Del contenido solo entra lo que es texto de verdad.* Un PDF o un documento
+  de Word guardan su texto comprimido y haría falta una biblioteca aparte para
+  abrirlos, y la especificación no deja añadir ninguna. De esos se sigue
+  buscando por el nombre. Se reconocen UTF-8, UTF-16 con marca y la
+  codificación del sistema, y de cada archivo se guardan como mucho sus
+  primeros 256 KB.
+- *Lo que no tiene texto se anota igual, en blanco.* Un `.txt` que en realidad
+  son bytes crudos se abría en cada arranque para nada; ahora se apunta que ya
+  se miró y no se vuelve.
+- *El ancho de la columna se calcula, no se pregunta.* Cuando la pantalla
+  recibe su tamaño, el área de desplazamiento todavía no ha colocado su
+  interior y contestaría con un ancho de nada: las filas salían apelotonadas
+  unas encima de otras. Se resta el ancho de la barra, que es un token fijo.
+- *La ventana no se cierra si nunca llegó a tener el foco.* Al arrancar,
+  Windows puede negarle el primer plano a un programa que acaba de empezar, y
+  la ventana se esfumaba sin que nadie la hubiera visto.
+- *Apagar "incluir los archivos del sistema" no toca las carpetas*, solo los
+  archivos: quitar una carpeta dejaría huérfano todo lo que cuelga de ella.
+
+**Ojo**
+
+- El teclado todavía no llega al engranaje: se abre con el ratón o desde el
+  menú de la bandeja. Queda para el repaso final.

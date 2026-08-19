@@ -77,7 +77,7 @@ function Comprobar($nombre, $ok, $detalle = '') {
   else { Write-Output "  FALLA $nombre $detalle"; $script:fallos += $nombre }
 }
 
-$proc = Start-Process -FilePath $exe -PassThru
+$proc = Start-Process -FilePath $exe -ArgumentList "--bandeja" -PassThru
 try {
   Start-Sleep -Milliseconds 2500
 

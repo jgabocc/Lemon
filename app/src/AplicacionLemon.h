@@ -11,6 +11,7 @@
 #include "lemon/Buscador.h"
 #include "lemon/Escaner.h"
 #include "lemon/Indice.h"
+#include "lemon/LectorDeContenido.h"
 #include "lemon/Vigilante.h"
 #include "lemon/Theme.h"
 #include "lemon/plataforma/AtajoGlobal.h"
@@ -68,6 +69,8 @@ private:
     void abrirElIndice();
     void lanzarElEscaneo(bool desdeCero);
     void arrancarElVigilante();
+    void arrancarElLectorDeContenido();
+    void pararElLectorDeContenido();
     void volverABuscar();
     void actualizarEstadoDelIndice();
     QString textoDelEstado() const;
@@ -93,6 +96,8 @@ private:
     // cuarto de segundo no puede notarse en la ventana.
     QThread* m_hiloVigilante = nullptr;
     Vigilante* m_vigilante = nullptr;
+    QThread* m_hiloContenido = nullptr;
+    LectorDeContenido* m_lectorContenido = nullptr;
     QTimer* m_relojDeCambios = nullptr;  // para volver de "detectando cambios…"
     QTimer* m_relojDeRecarga = nullptr;  // rehacer la copia en memoria sin molestar
 

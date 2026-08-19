@@ -42,6 +42,65 @@ bool validarBooleano(QVariant& v) {
     return false;
 }
 
+// El monitor donde aparece Lemon: donde esté el cursor, el principal, o el
+// número de una pantalla concreta.
+bool validarMonitor(QVariant& v) {
+    const QString t = v.toString().trimmed().toLower();
+    if (t == QLatin1String("cursor") || t == QLatin1String("principal")) {
+        v = t;
+        return true;
+    }
+    if (t == QLatin1String("primary")) {
+        v = QStringLiteral("principal");
+        return true;
+    }
+    bool entero = false;
+    const int n = t.toInt(&entero);
+    if (entero && n >= 0 && n < 32) {
+        v = QString::number(n);
+        return true;
+    }
+    return false;
+}
+
+// Cómo se ordenan los favoritos: como los colocó el usuario, por lo que más
+// abre, o por orden alfabético.
+bool validarOrdenFav(QVariant& v) {
+    const QString t = v.toString().trimmed().toLower();
+    for (const char* bueno : {"manual", "usados", "alfabetico"})
+        if (t == QLatin1String(bueno)) {
+            v = t;
+            return true;
+        }
+    if (t == QString::fromUtf8("más usados") || t == QLatin1String("used")) {
+        v = QStringLiteral("usados");
+        return true;
+    }
+    if (t == QString::fromUtf8("alfabético") || t == QLatin1String("alpha")) {
+        v = QStringLiteral("alfabetico");
+        return true;
+    }
+    return false;
+}
+
+// El prefijo de los comandos. Tiene que llevar algo y acabar en dos puntos,
+// para que no se confunda con lo que se escribe al buscar.
+bool validarPrefijo(QVariant& v) {
+    QString t = v.toString().trimmed();
+    if (t.isEmpty() || t.size() > 15) return false;
+    if (t.contains(QLatin1Char(' '))) return false;
+    if (!t.endsWith(QLatin1Char(':'))) t += QLatin1Char(':');
+    v = t;
+    return true;
+}
+
+// Un texto cualquiera, incluido vacío: vacío es "el navegador que ya use
+// Windows", que es lo que viene de fábrica.
+bool validarTextoLibre(QVariant& v) {
+    v = v.toString().trimmed();
+    return true;
+}
+
 bool validarTema(QVariant& v) {
     ModoTema m;
     if (!modoDesdeNombre(v.toString(), &m)) return false;
@@ -52,12 +111,54 @@ bool validarTema(QVariant& v) {
 }  // namespace
 
 Ajustes::Ajustes(QObject* padre) : QObject(padre) {
-    // Fase 1: solo lo que hace falta para abrir la ventana.
-    declarar(QStringLiteral("theme"), QStringLiteral("dark"), validarTema);
+    // El catálogo entero. Cada clave con su valor de fábrica y su validador: un
+    // archivo editado a mano o estropeado nunca deja a Lemon sin arrancar,
+    // porque la clave que no vale vuelve a su valor de fábrica.
+    //
+    // El orden de declaración es el orden en que se enseñan.
+
+    // Inicio
+    //
+    // Arrancar con Windows y la entrada del menú del clic derecho escriben en
+    // el registro del usuario. Lemon no lo hace por su cuenta la primera vez:
+    // lo deja encendido el instalador, o lo enciende quien quiera desde la
+    // configuración. Por eso vienen apagadas aunque la pantalla las ofrezca.
+    declarar(QStringLiteral("startup.enabled"), false, validarBooleano);
+    declarar(QStringLiteral("tray.visible"), true, validarBooleano);
     declarar(QStringLiteral("hotkey.open"), QStringLiteral("Alt+Space"), validarAtajo);
-    // Quién manda al abrir un archivo: Windows o las asociaciones que el
-    // usuario haya definido dentro de Lemon.
+
+    // Apariencia
+    declarar(QStringLiteral("theme"), QStringLiteral("dark"), validarTema);
+    declarar(QStringLiteral("transparency"), true, validarBooleano);
+    declarar(QStringLiteral("monitor"), QStringLiteral("cursor"), validarMonitor);
+
+    // Búsqueda
+    declarar(QStringLiteral("search.appsFirst"), true, validarBooleano);
+    declarar(QStringLiteral("search.wildcards"), true, validarBooleano);
+    declarar(QStringLiteral("search.content"), true, validarBooleano);
+    declarar(QStringLiteral("search.web"), true, validarBooleano);
+    declarar(QStringLiteral("browser"), QString(), validarTextoLibre);
+
+    // Comandos
+    declarar(QStringLiteral("ps.enabled"), true, validarBooleano);
+    declarar(QStringLiteral("ps.prefix"), QStringLiteral("PWSLL:"), validarPrefijo);
+    declarar(QStringLiteral("ps.confirm"), false, validarBooleano);
+    declarar(QStringLiteral("ps.history"), true, validarBooleano);
+
+    // Integración con Windows
+    declarar(QStringLiteral("windows.contextMenu"), false, validarBooleano);
+    // Quién manda al abrir un archivo: Windows o las asociaciones que se hayan
+    // definido dentro de Lemon.
     declarar(QStringLiteral("windows.respectAssoc"), true, validarBooleano);
+
+    // Favoritos
+    declarar(QStringLiteral("favorites.order"), QStringLiteral("manual"), validarOrdenFav);
+    declarar(QStringLiteral("favorites.showOnOpen"), true, validarBooleano);
+
+    // Contenido indexado
+    declarar(QStringLiteral("index.watch"), true, validarBooleano);
+    declarar(QStringLiteral("index.systemFiles"), true, validarBooleano);
+    declarar(QStringLiteral("index.folderSizes"), true, validarBooleano);
 
     for (const QString& c : m_orden) m_valores[c] = m_def[c].porDefecto;
 }
@@ -161,6 +262,14 @@ ModoTema Ajustes::tema() const {
 
 bool Ajustes::establecerTema(ModoTema modo) {
     return establecer(QStringLiteral("theme"), nombreModo(modo));
+}
+
+bool Ajustes::activo(const QString& clave) const {
+    return m_valores.value(clave).toBool();
+}
+
+QString Ajustes::texto(const QString& clave) const {
+    return m_valores.value(clave).toString();
 }
 
 QString Ajustes::atajoAbrir() const {

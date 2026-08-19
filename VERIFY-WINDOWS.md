@@ -92,7 +92,8 @@ Para verlo a mano, con Lemon corriendo:
 
 ```powershell
 # Crea un archivo en cualquier carpeta indexada
-Set-Content D:\loqueseaecien-creado.txt 'hola'
+Set-Content D:\loquesea
+ecien-creado.txt 'hola'
 # Abre Lemon con Alt+Espacio y escribe "recien-creado": tiene que salir ya,
 # y arriba a la derecha se lee "detectando cambios…" un instante.
 ```
@@ -110,9 +111,45 @@ Lemon **no** lo crea si falta: eso cambiaría la configuración del disco.
 
 ---
 
-## 3. Integración con Windows (fase 8)
+## 3. Integración con Windows (fase 8) — **comprobado**
 
-*Pendiente de escribir cuando la fase esté hecha.*
+> Comprobado el 19/08/2026: la pantalla de configuración abre sobre el panel,
+> las tres cifras de lo indexado salían en 529 884 archivos, 96 525 carpetas y
+> 246,3 MB, y entre las chapas aparecía `C:\WINDOWS` tachado.
+
+Lemon escribe **solo** en el registro del usuario (`HKEY_CURRENT_USER`) y
+**solo** cuando se le pide desde la configuración. Nunca toca la parte del
+equipo ni cambia asociaciones de archivos. Para comprobarlo de un vistazo:
+
+```powershell
+# Arrancar con Windows. Vacio = apagado.
+reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v Lemon
+
+# La entrada del menu del clic derecho.
+reg query "HKCU\Software\Classes\Directory\Background\shell\Lemon.NuevaCarpeta" /s
+
+# Y que no hay nada escrito en la parte del equipo: las dos tienen que fallar.
+reg query "HKLM\Software\Classes\Directory\Background\shell\Lemon.NuevaCarpeta"
+reg query "HKLM\Software\Microsoft\Windows\CurrentVersion\Run" /v Lemon
+```
+
+A mano, con Lemon abierto:
+
+1. Pulsa el engranaje de la barra de búsqueda. La configuración entra desde la
+   derecha.
+2. Enciende **"Añadir «Nueva carpeta con Lemon» al menú del clic derecho"**.
+   Sin reiniciar nada, haz clic derecho sobre el fondo de cualquier carpeta:
+   la entrada ya está. Púlsala y aparece una carpeta nueva, seleccionada para
+   ponerle nombre.
+3. Apágala y comprueba que desaparece del menú.
+4. Cambia el **tema** y el **monitor**, cierra Lemon del todo y vuelve a
+   abrirlo: los dos se respetan.
+5. En **Favoritos**, arrastra una fila con el orden en "Manual" y comprueba que
+   se queda donde la dejaste al volver a entrar. Con "Más usados" o
+   "Alfabético" el asa no se enseña, porque ahí manda el criterio.
+
+Las pruebas `PruebaConfiguracion` hacen esto solas contra el registro de
+verdad, y dejan cada clave como estaba al terminar.
 
 ---
 

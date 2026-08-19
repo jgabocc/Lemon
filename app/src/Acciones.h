@@ -50,7 +50,14 @@ public:
     static QList<AppQueAbre> aplicacionesQueAbren(const QString& ruta);
 
     // Manda lo escrito al navegador predeterminado.
-    static bool buscarEnLaWeb(const QString& texto);
+    // `navegador` vacío significa el que ya use Windows; si el elegido ya no
+    // está instalado, se cae al del sistema en vez de no hacer nada.
+    static bool buscarEnLaWeb(const QString& texto, const QString& navegador = QString());
+
+    // Crea una carpeta nueva dentro de otra, buscándole un nombre libre, y
+    // deja al Explorador enseñándola. Es lo que hace la entrada del menú del
+    // clic derecho. Devuelve la ruta creada, o vacío si no se pudo.
+    static QString crearCarpetaNueva(const QString& dentroDe);
 };
 
 }  // namespace lemon

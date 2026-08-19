@@ -46,6 +46,13 @@ bool IconoBandeja::disponible() const { return QSystemTrayIcon::isSystemTrayAvai
 
 void IconoBandeja::mostrar() { m_icono->show(); }
 
+void IconoBandeja::establecerVisible(bool visible) {
+    if (!m_icono) return;
+    visible ? m_icono->show() : m_icono->hide();
+}
+
+bool IconoBandeja::visible() const { return m_icono && m_icono->isVisible(); }
+
 void IconoBandeja::avisar(const QString& titulo, const QString& texto) {
     if (m_icono && QSystemTrayIcon::supportsMessages())
         m_icono->showMessage(titulo, texto, m_icono->icon(), 6000);

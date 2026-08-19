@@ -57,7 +57,7 @@ Set-Content -Path (Join-Path $datos 'config.json') -Encoding utf8 `
   -Value ('{{"theme":"{0}","hotkey.open":"Alt+Space"}}' -f $Tema)
 $env:LEMON_DATA_DIR = $datos
 
-$proc = Start-Process -FilePath $exe -PassThru
+$proc = Start-Process -FilePath $exe -ArgumentList "--bandeja" -PassThru
 try {
   Start-Sleep -Milliseconds 2500
 

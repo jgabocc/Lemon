@@ -1,0 +1,184 @@
+#include "lemon/LectorDeContenido.h"
+
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QStringDecoder>
+
+#include "lemon/Indice.h"
+
+namespace lemon {
+
+namespace {
+
+// La marca que algunos archivos llevan al principio para decir cómo están
+// escritos.
+bool empiezaPor(const QByteArray& datos, const char* marca, int cuantos) {
+    if (datos.size() < cuantos) return false;
+    return std::memcmp(datos.constData(), marca, static_cast<size_t>(cuantos)) == 0;
+}
+
+// Un archivo binario tiene bytes cero por medio y caracteres de control que el
+// texto no usa. Con mirar el principio basta para descartarlo.
+bool pareceBinario(const QByteArray& datos) {
+    const int mira = qMin(datos.size(), 4096);
+    int raros = 0;
+    for (int i = 0; i < mira; ++i) {
+        const unsigned char c = static_cast<unsigned char>(datos.at(i));
+        if (c == 0) return true;
+        if (c < 9 || (c > 13 && c < 32)) ++raros;
+    }
+    return mira > 0 && raros * 100 / mira > 5;
+}
+
+}  // namespace
+
+LectorDeContenido::LectorDeContenido(Indice& indice, QObject* padre)
+    : QObject(padre), m_indice(indice) {
+    qRegisterMetaType<lemon::ProgresoContenido>();
+    const QStringList lista = extensionesDeTexto();
+    m_extensiones = QSet<QString>(lista.constBegin(), lista.constEnd());
+}
+
+QStringList LectorDeContenido::extensionesDeTexto() {
+    // Notas y documentos de texto, listas, configuraciones, código y
+    // subtítulos: todo lo que se puede leer tal cual, sin descomprimir nada.
+    return {
+        QStringLiteral("txt"),  QStringLiteral("md"),   QStringLiteral("markdown"),
+        QStringLiteral("rst"),  QStringLiteral("log"),  QStringLiteral("csv"),
+        QStringLiteral("tsv"),  QStringLiteral("json"), QStringLiteral("xml"),
+        QStringLiteral("yaml"), QStringLiteral("yml"),  QStringLiteral("toml"),
+        QStringLiteral("ini"),  QStringLiteral("cfg"),  QStringLiteral("conf"),
+        QStringLiteral("html"), QStringLiteral("htm"),  QStringLiteral("css"),
+        QStringLiteral("scss"), QStringLiteral("js"),   QStringLiteral("jsx"),
+        QStringLiteral("ts"),   QStringLiteral("tsx"),  QStringLiteral("py"),
+        QStringLiteral("c"),    QStringLiteral("h"),    QStringLiteral("cpp"),
+        QStringLiteral("hpp"),  QStringLiteral("cc"),   QStringLiteral("cs"),
+        QStringLiteral("java"), QStringLiteral("go"),   QStringLiteral("rs"),
+        QStringLiteral("rb"),   QStringLiteral("php"),  QStringLiteral("sql"),
+        QStringLiteral("sh"),   QStringLiteral("ps1"),  QStringLiteral("bat"),
+        QStringLiteral("cmd"),  QStringLiteral("tex"),  QStringLiteral("srt"),
+        QStringLiteral("vtt"),  QStringLiteral("sub"),  QStringLiteral("env"),
+    };
+}
+
+void LectorDeContenido::establecerExtensiones(const QStringList& extensiones) {
+    m_extensiones.clear();
+    for (const QString& e : extensiones) m_extensiones.insert(e.toLower());
+}
+
+bool LectorDeContenido::valeLaPena(const QString& ruta, qint64 tamano) const {
+    if (tamano == 0) return false;  // vacío no dice nada
+    if (tamano > m_tamanoMaximo) return false;
+
+    const int punto = ruta.lastIndexOf(QLatin1Char('.'));
+    if (punto <= 0 || punto == ruta.size() - 1) return false;
+    return m_extensiones.contains(ruta.mid(punto + 1).toLower());
+}
+
+QString LectorDeContenido::textoDe(const QString& ruta) const {
+    QFile f(ruta);
+    // Sin bloquear a nadie: si otro programa lo tiene abierto, se deja estar.
+    if (!f.open(QIODevice::ReadOnly)) return {};
+
+    const QByteArray datos = f.read(m_trozoMaximo);
+    f.close();
+    if (datos.isEmpty()) return {};
+
+    // Con marca al principio, se cree lo que dice.
+    if (empiezaPor(datos, "\xEF\xBB\xBF", 3))
+        return QString::fromUtf8(datos.mid(3));
+    if (empiezaPor(datos, "\xFF\xFE", 2) || empiezaPor(datos, "\xFE\xFF", 2)) {
+        QStringDecoder utf16(empiezaPor(datos, "\xFF\xFE", 2)
+                                 ? QStringDecoder::Utf16LE
+                                 : QStringDecoder::Utf16BE);
+        return utf16.decode(datos.mid(2));
+    }
+
+    if (pareceBinario(datos)) return {};
+
+    // Sin marca, lo más probable es UTF-8. Si no encaja, se lee como texto del
+    // sistema, que es lo que dejan los programas antiguos de Windows.
+    QStringDecoder utf8(QStringDecoder::Utf8);
+    const QString comoUtf8 = utf8.decode(datos);
+    if (!utf8.hasError()) return comoUtf8;
+    return QString::fromLocal8Bit(datos);
+}
+
+bool LectorDeContenido::leerUno(const QString& ruta) {
+    const QFileInfo info(ruta);
+    if (!info.exists() || !info.isFile()) {
+        m_indice.olvidarContenido(ruta);
+        return false;
+    }
+    if (!valeLaPena(ruta, info.size())) return false;
+
+    const QString texto = textoDe(ruta);
+    if (texto.trimmed().isEmpty()) return false;
+
+    // Volver a meterlo sin quitar lo de antes dejaría el archivo dos veces.
+    m_indice.olvidarContenido(ruta);
+    return m_indice.indexarContenido(ruta, texto);
+}
+
+ProgresoContenido LectorDeContenido::trabajar(int cuantosComoMucho) {
+    ProgresoContenido estado;
+    QElapsedTimer reloj;
+    reloj.start();
+
+    // Primero se hace la lista de lo que falta, y luego se lee. Leer mientras
+    // se recorre la base de datos la tendría bloqueada durante todo el rato.
+    QStringList pendientes;
+    m_indice.recorrerTodo([&](const Entrada& e) {
+        if (cancelado()) return;
+        if (e.esCarpeta()) return;
+        if (e.tamano == Entrada::tamanoDesconocido) return;  // aún sin segundo pase
+        if (!valeLaPena(e.ruta, e.tamano)) return;
+        if (m_indice.tieneContenido(e.ruta)) return;
+        pendientes.append(e.ruta);
+    });
+
+    if (cancelado()) return estado;
+
+    const int hastaDonde = cuantosComoMucho > 0
+                               ? qMin(cuantosComoMucho, static_cast<int>(pendientes.size()))
+                               : static_cast<int>(pendientes.size());
+
+    // De golpe: miles de escrituras sueltas serían miles de esperas de disco.
+    if (!m_indice.comenzarTransaccion()) return estado;
+
+    for (int i = 0; i < hastaDonde; ++i) {
+        if (cancelado()) break;
+
+        const QString& ruta = pendientes.at(i);
+        const QString texto = textoDe(ruta);
+        if (texto.trimmed().isEmpty()) {
+            // No tenía texto dentro: un .txt que en realidad son bytes crudos,
+            // o un archivo que otro programa tiene abierto. Se anota igual, en
+            // blanco, para no volver a abrirlo en cada arranque. Si algún día
+            // cambia, el vigilante lo hará releer.
+            m_indice.indexarContenido(ruta, QString());
+            ++estado.saltados;
+        } else if (m_indice.indexarContenido(ruta, texto)) {
+            ++estado.leidos;
+        } else {
+            ++estado.saltados;
+        }
+
+        if ((i + 1) % 200 == 0) {
+            estado.pendientes = hastaDonde - i - 1;
+            estado.msTranscurridos = reloj.elapsed();
+            emit progreso(estado);
+        }
+    }
+
+    m_indice.confirmarTransaccion();
+
+    estado.pendientes = static_cast<int>(pendientes.size()) - estado.leidos
+                        - estado.saltados;
+    estado.msTranscurridos = reloj.elapsed();
+    emit progreso(estado);
+    return estado;
+}
+
+}  // namespace lemon

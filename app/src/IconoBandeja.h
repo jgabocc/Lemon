@@ -19,6 +19,11 @@ public:
     void mostrar();
     bool disponible() const;
 
+    // Se puede esconder: quien lo haga se queda solo con el atajo, y se le
+    // recuerda cuál es.
+    void establecerVisible(bool visible);
+    bool visible() const;
+
     // Aviso al usuario, sin jerga, cuando algo no sale como debe.
     void avisar(const QString& titulo, const QString& texto);
 
