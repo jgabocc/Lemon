@@ -84,6 +84,31 @@ public:
         return true;
     }
 
+    EstadoDiario estadoDelDiario() override { return m_unidad.diario; }
+
+    bool leerCambios(qint64 desdeUsn,
+                     const std::function<bool(const CambioArchivo&)>& porCada,
+                     qint64* siguiente) override {
+        if (!m_unidad.diario.existe) return false;
+
+        // Los cambios se guardan en orden; el USN de cada uno es su posición
+        // más uno, para que el primero sea 1 y no 0.
+        qint64 usn = qMax<qint64>(desdeUsn, m_unidad.diario.primeraUsn);
+        for (qint64 i = usn; i < m_unidad.diario.siguienteUsn; ++i) {
+            const int indice = static_cast<int>(i);
+            if (indice < 0 || indice >= m_unidad.cambios.size()) continue;
+            if (!porCada(m_unidad.cambios.at(indice))) break;
+        }
+        if (siguiente) *siguiente = m_unidad.diario.siguienteUsn;
+        return true;
+    }
+
+    QString rutaDeReferencia(quint64 ref) override {
+        for (const auto& n : m_unidad.nodos)
+            if (n.ref == ref) return n.ruta;
+        return {};
+    }
+
 private:
     // Se guarda una copia: las pruebas pueden seguir tocando el árbol mientras
     // el lector vive, y eso volvería loco al escaneo.
@@ -116,6 +141,13 @@ void VolumenesFalsos::anadirVolumen(const QString& letra, const QString& etiquet
     u.info.refRaiz = 5;  // en NTFS la raíz siempre es el registro 5
     u.info.bytesTotales = 512LL * 1024 * 1024 * 1024;
     u.info.bytesLibres = 128LL * 1024 * 1024 * 1024;
+
+    // De fábrica la unidad tiene diario, como cualquier NTFS de verdad.
+    u.diario.existe = true;
+    u.diario.id = 1;
+    u.diario.primeraUsn = 0;
+    u.diario.siguienteUsn = 1;
+    u.cambios.append(CambioArchivo{});  // el hueco del USN 0
 
     Nodo raiz;
     raiz.ref = 5;
@@ -190,6 +222,26 @@ void VolumenesFalsos::anadirArchivo(const QString& ruta, qint64 tamano,
 
 void VolumenesFalsos::negarLectura(const QString& letra) {
     if (Unidad* u = unidad(letra.left(2).toUpper())) u->legible = false;
+}
+
+void VolumenesFalsos::anotarCambio(const QString& letra, const CambioArchivo& cambio) {
+    Unidad* u = unidad(letra.left(2).toUpper());
+    if (!u) return;
+    if (u->cambios.isEmpty()) u->cambios.append(CambioArchivo{});  // el hueco del USN 0
+    u->cambios.append(cambio);
+    u->diario.existe = true;
+    u->diario.siguienteUsn = u->cambios.size();
+}
+
+void VolumenesFalsos::desbordarDiario(const QString& letra, qint64 primeraUsn) {
+    if (Unidad* u = unidad(letra.left(2).toUpper())) u->diario.primeraUsn = primeraUsn;
+}
+
+void VolumenesFalsos::quitarDiario(const QString& letra) {
+    if (Unidad* u = unidad(letra.left(2).toUpper())) {
+        u->diario = EstadoDiario{};
+        u->cambios.clear();
+    }
 }
 
 QList<InfoVolumen> VolumenesFalsos::listar() const {

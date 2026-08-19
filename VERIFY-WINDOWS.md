@@ -78,9 +78,35 @@ truncada ni con la letra de unidad repetida.
 
 ---
 
-## 2. Cambios en vivo (fase 7)
+## 2. Cambios en vivo (fase 7) — **comprobado**
 
-*Pendiente de escribir cuando la fase esté hecha.*
+> Comprobado el 18/08/2026 con la consola elevada: un archivo nuevo aparece en
+> el índice en 99 ms y desaparece al borrarlo en 103 ms; renombrar una carpeta
+> con 10 000 archivos cuesta 5 ms.
+
+La prueba `PruebaVigilante::enElDiscoDeVerdadApareceEnSeguida` lo hace sola:
+crea un archivo, espera a que el diario lo cuente y comprueba que llegó al
+índice en menos de un segundo. Sin permisos se salta y lo dice.
+
+Para verlo a mano, con Lemon corriendo:
+
+```powershell
+# Crea un archivo en cualquier carpeta indexada
+Set-Content D:\loqueseaecien-creado.txt 'hola'
+# Abre Lemon con Alt+Espacio y escribe "recien-creado": tiene que salir ya,
+# y arriba a la derecha se lee "detectando cambios…" un instante.
+```
+
+Si un volumen no tiene diario de cambios, Lemon avisa al arrancar y ese disco
+se queda sin avisos hasta que se use "Revisar el índice". Para saber cuáles lo
+tienen:
+
+```powershell
+fsutil usn queryjournal C:
+fsutil usn queryjournal D:
+```
+
+Lemon **no** lo crea si falta: eso cambiaría la configuración del disco.
 
 ---
 

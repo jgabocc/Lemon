@@ -86,7 +86,34 @@ public:
     // Recorre todas las entradas, de todos los volúmenes. Es lo que usa el
     // buscador para volcar el índice a memoria al arrancar.
     bool recorrerTodo(const std::function<void(const Entrada&)>& porCada) const;
+
+    // Lo mismo, pero devolviendo solo lo que el buscador necesita para su
+    // copia en memoria. Armar una Entrada entera —seis textos y dos fechas por
+    // fila— cuesta más que todo lo demás junto cuando hay setecientas mil.
+    struct FilaParaBuscar {
+        qint64 id = 0;
+        QString carpeta;        // la que la contiene, sin plegar
+        QString nombrePlegado;  // ya plegado en la base, no hay que rehacerlo
+        qint64 tamano = 0;
+        bool esCarpeta = false;
+    };
+    bool recorrerParaBuscar(const std::function<void(const FilaParaBuscar&)>& porCada) const;
     QList<Entrada> hijos(const QString& volumen, quint64 refPadre) const;
+
+    // ── cambios sueltos, uno a uno ──────────────────────────────────────
+    // Lo que usa el vigilante cuando el diario cuenta que algo pasó. Fuera de
+    // un lote, para no tener que abrir una transacción por cada archivo nuevo.
+    bool anadirSuelta(const Entrada& e);
+    Entrada porRef(const QString& volumen, quint64 ref) const;
+    bool quitarPorRef(const QString& volumen, quint64 ref);
+    // Quita la entrada y todo lo que cuelga de ella. Devuelve cuántas se fueron.
+    int quitarRama(const QString& volumen, const QString& ruta);
+
+    // Cambia la ruta de una entrada y la de todo lo que cuelga. Es lo que pasa
+    // al renombrar o mover una carpeta: diez mil archivos cambian de sitio sin
+    // que haya que volver a mirar el disco.
+    int renombrarRama(const QString& volumen, const QString& rutaVieja,
+                      const QString& rutaNueva, const QString& nombreNuevo);
 
     // ── tamaños que llegan después ──────────────────────────────────────
     bool actualizarDetalle(const QString& volumen, quint64 ref, qint64 tamano,

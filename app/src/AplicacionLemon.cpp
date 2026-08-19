@@ -15,12 +15,18 @@
 #include "VentanaLemon.h"
 #include "lemon/Aplicaciones.h"
 #include "lemon/Exclusiones.h"
+#include "lemon/Vigilante.h"
 
 namespace lemon {
 
 AplicacionLemon::AplicacionLemon(QObject* padre) : QObject(padre) {}
 
 AplicacionLemon::~AplicacionLemon() {
+    if (m_vigilante) m_vigilante->parar();
+    if (m_hiloVigilante) {
+        m_hiloVigilante->quit();
+        m_hiloVigilante->wait(3000);
+    }
     if (m_escaner) m_escaner->cancelar();
     if (m_hiloEscaneo) {
         m_hiloEscaneo->quit();
@@ -102,7 +108,10 @@ void AplicacionLemon::abrirElIndice() {
 
     // Si todavía no hay nada, se mira el disco. Si ya lo hay, Lemon está listo
     // desde el primer segundo y la revisión puede esperar a que la pidan.
-    if (m_indice.estado().elementos() == 0) lanzarElEscaneo(/*desdeCero=*/true);
+    if (m_indice.estado().elementos() == 0)
+        lanzarElEscaneo(/*desdeCero=*/true);
+    else
+        arrancarElVigilante();
 }
 
 void AplicacionLemon::lanzarElEscaneo(bool desdeCero) {
@@ -152,6 +161,96 @@ void AplicacionLemon::alAvanzarElEscaneo(ProgresoEscaneo estado) {
     actualizarEstadoDelIndice();
 }
 
+void AplicacionLemon::arrancarElVigilante() {
+    if (m_vigilante || !m_volumenes) return;
+
+    m_hiloVigilante = new QThread(this);
+    m_vigilante = new Vigilante(m_indice, *m_volumenes);
+
+    Exclusiones reglas;
+    if (!reglas.cargar(m_indice) || reglas.reglas().isEmpty())
+        reglas = Exclusiones::porDefecto();
+    m_vigilante->establecerExclusiones(reglas);
+
+    m_vigilante->moveToThread(m_hiloVigilante);
+    connect(m_hiloVigilante, &QThread::finished, m_vigilante, &QObject::deleteLater);
+    connect(m_vigilante, &Vigilante::huboCambios, this, &AplicacionLemon::alHaberCambios);
+    connect(m_vigilante, &Vigilante::hayQueRehacer, this,
+            &AplicacionLemon::alHacerFaltaRehacer);
+    // Que empiece a mirar ya dentro de su propio hilo.
+    connect(m_hiloVigilante, &QThread::started, m_vigilante,
+            [this] { m_vigilante->arrancar(250); });
+    m_hiloVigilante->start();
+
+    // Los volúmenes sin diario no pueden avisar de nada. Se dice una vez, sin
+    // jerga, en vez de dejar al usuario con un índice que se queda viejo.
+    const QStringList sinDiario = m_vigilante->volumenesSinDiario();
+    if (!sinDiario.isEmpty())
+        m_bandeja->avisar(tr("Lemon"),
+                          tr("En %1 los cambios no se detectan solos. Usa "
+                             "«Revisar el índice» cuando muevas cosas ahí.")
+                              .arg(sinDiario.join(QStringLiteral(", "))));
+
+    // Dos relojes: uno para volver de "detectando cambios…" a "al día", y otro
+    // para rehacer la copia en memoria cuando no moleste.
+    if (!m_relojDeCambios) {
+        m_relojDeCambios = new QTimer(this);
+        m_relojDeCambios->setSingleShot(true);
+        m_relojDeCambios->setInterval(900);
+        connect(m_relojDeCambios, &QTimer::timeout, this, [this] {
+            m_detectandoCambios = false;
+            actualizarEstadoDelIndice();
+        });
+    }
+    if (!m_relojDeRecarga) {
+        m_relojDeRecarga = new QTimer(this);
+        m_relojDeRecarga->setSingleShot(true);
+        m_relojDeRecarga->setInterval(2000);
+        connect(m_relojDeRecarga, &QTimer::timeout, this, [this] {
+            if (!m_buscador || !m_buscador->estaSucio()) return;
+            // Rehacerla entera cuesta un par de segundos; si la ventana está
+            // abierta, se espera a que se cierre en vez de congelarla.
+            if (m_ventana && m_ventana->isVisible()) {
+                m_relojDeRecarga->start();
+                return;
+            }
+            m_buscador->recargar();
+        });
+    }
+}
+
+void AplicacionLemon::alHaberCambios(ResumenDeCambios resumen) {
+    if (!m_buscador) return;
+
+    // Lo que aparece y lo que desaparece se aplica sobre la copia en memoria,
+    // que es instantáneo. Lo demás —renombrar una carpeta entera, o un montón
+    // de cambios de golpe— deja la copia vieja y se rehace luego.
+    if (resumen.sePuedeAplicarSuelto()) {
+        for (const qint64 id : resumen.idsQuitados) m_buscador->quitarEntrada(id);
+        for (const qint64 id : resumen.idsAnadidos) {
+            const Entrada e = m_indice.porId(id);
+            if (!e.ruta.isEmpty()) m_buscador->anadirEntrada(e);
+        }
+    } else {
+        m_buscador->marcarSucio();
+        if (m_relojDeRecarga) m_relojDeRecarga->start();
+    }
+
+    m_detectandoCambios = true;
+    actualizarEstadoDelIndice();
+    if (m_relojDeCambios) m_relojDeCambios->start();
+
+    if (m_ventana && m_ventana->isVisible()) volverABuscar();
+}
+
+void AplicacionLemon::alHacerFaltaRehacer(const QString& volumen) {
+    // El diario se desbordó o Windows lo rehizo: no hay forma de saber qué
+    // cambió, así que ese disco se mira entero otra vez.
+    Q_UNUSED(volumen);
+    if (m_escaneando) return;
+    lanzarElEscaneo(/*desdeCero=*/false);
+}
+
 void AplicacionLemon::alTerminarElEscaneo() {
     m_escaneando = false;
     if (m_hiloEscaneo) {
@@ -163,6 +262,7 @@ void AplicacionLemon::alTerminarElEscaneo() {
     }
 
     if (m_buscador) m_buscador->recargar();
+    arrancarElVigilante();
     actualizarEstadoDelIndice();
     volverABuscar();
 }
@@ -185,6 +285,8 @@ QString AplicacionLemon::textoDelEstado() const {
                 return tr("mirando el equipo…");
         }
     }
+
+    if (m_detectandoCambios) return tr("detectando cambios…");
 
     const EstadoIndice e = m_indice.estado();
     if (e.elementos() == 0) return tr("todavía sin revisar");

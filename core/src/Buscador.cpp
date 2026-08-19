@@ -269,69 +269,113 @@ bool Buscador::recargar() {
     m_carpetas.clear();
     m_tramosCarpeta.clear();
     m_filas.clear();
+    m_porCarpeta.clear();
+    m_porId.clear();
     m_cargado = false;
+    m_sucio = false;
     if (!m_indice.estaAbierto()) return false;
 
     const qint64 cuantos = m_indice.estado().elementos();
     if (cuantos > 0) {
         m_nombres.reserve(static_cast<qsizetype>(qMin<qint64>(cuantos, 8000000) * 28));
         m_filas.reserve(static_cast<size_t>(cuantos));
+        m_porId.reserve(static_cast<int>(qMin<qint64>(cuantos, 8000000)));
     }
 
-    // Las carpetas se guardan una sola vez y se comparten. Como las entradas
-    // llegan ordenadas, casi siempre la carpeta es la misma que la anterior, y
-    // por eso vale la pena mirar antes la ultima antes de ir al diccionario.
-    QHash<QByteArray, quint32> porCarpeta;
-    QByteArray ultimaCarpeta;
+    // Las filas llegan agrupadas por carpeta, asi que casi siempre la carpeta
+    // es la misma que la de la fila anterior. Recordar la ultima evita plegar
+    // la ruta setecientas mil veces, que es lo que de verdad cuesta.
+    QString ultimaCarpeta;
     quint32 ultimoIndice = 0;
+    bool hayUltima = false;
 
-    auto indiceDeCarpeta = [&](const QByteArray& plegada) -> quint32 {
-        if (!ultimaCarpeta.isNull() && plegada == ultimaCarpeta) return ultimoIndice;
-        const auto encontrada = porCarpeta.constFind(plegada);
-        if (encontrada != porCarpeta.constEnd()) {
-            ultimaCarpeta = plegada;
-            ultimoIndice = *encontrada;
-            return ultimoIndice;
+    // El nombre ya viene plegado de la base: plegarlo aqui otra vez seria
+    // repetir un trabajo que ya esta hecho.
+    const bool ok = m_indice.recorrerParaBuscar([&](const Indice::FilaParaBuscar& f) {
+        const QByteArray nombre = f.nombrePlegado.toUtf8();
+
+        if (!hayUltima || f.carpeta != ultimaCarpeta) {
+            ultimaCarpeta = f.carpeta;
+            ultimoIndice = indiceDeCarpeta(plegar(f.carpeta).toUtf8());
+            hayUltima = true;
         }
-        Tramo t;
-        t.desde = static_cast<quint32>(m_carpetas.size());
-        t.largo = static_cast<quint32>(plegada.size());
-        m_carpetas.append(plegada);
-        m_carpetas.append(kSeparador);
 
-        const auto indice = static_cast<quint32>(m_tramosCarpeta.size());
-        m_tramosCarpeta.push_back(t);
-        porCarpeta.insert(plegada, indice);
-        ultimaCarpeta = plegada;
-        ultimoIndice = indice;
-        return indice;
-    };
-
-    const bool ok = m_indice.recorrerTodo([&](const Entrada& e) {
-        const QByteArray nombre = plegar(e.nombre).toUtf8();
-
-        Fila f;
-        f.id = e.id;
-        f.tamano = e.tamano;
-        f.nombreDesde = static_cast<quint32>(m_nombres.size());
-        f.nombreLargo = static_cast<quint32>(nombre.size());
-        f.carpeta = indiceDeCarpeta(plegar(e.carpetaContenedora()).toUtf8());
-        f.esCarpeta = e.esCarpeta() ? 1 : 0;
+        Fila fila;
+        fila.id = f.id;
+        fila.tamano = f.tamano;
+        fila.nombreDesde = static_cast<quint32>(m_nombres.size());
+        fila.nombreLargo = static_cast<quint32>(nombre.size());
+        fila.carpeta = ultimoIndice;
+        fila.esCarpeta = f.esCarpeta ? 1 : 0;
 
         m_nombres.append(nombre);
         m_nombres.append(kSeparador);
-        m_filas.push_back(f);
+        m_porId.insert(f.id, static_cast<quint32>(m_filas.size()));
+        m_filas.push_back(fila);
     });
 
-    // El recuento de bytes de cada bloque, para saber por donde empezar a
-    // buscar cada consulta.
+    recontarBytes();
+    m_cargado = ok;
+    return ok;
+}
+
+// El recuento de bytes de cada bloque, para saber por que letra conviene
+// empezar a buscar cada consulta.
+void Buscador::recontarBytes() {
     std::memset(m_frecNombres, 0, sizeof(m_frecNombres));
     for (char b : m_nombres) ++m_frecNombres[static_cast<uchar>(b)];
     std::memset(m_frecCarpetas, 0, sizeof(m_frecCarpetas));
     for (char b : m_carpetas) ++m_frecCarpetas[static_cast<uchar>(b)];
+}
 
-    m_cargado = ok;
-    return ok;
+quint32 Buscador::indiceDeCarpeta(const QByteArray& plegada) {
+    const auto encontrada = m_porCarpeta.constFind(plegada);
+    if (encontrada != m_porCarpeta.constEnd()) return *encontrada;
+
+    Tramo t;
+    t.desde = static_cast<quint32>(m_carpetas.size());
+    t.largo = static_cast<quint32>(plegada.size());
+    m_carpetas.append(plegada);
+    m_carpetas.append(kSeparador);
+
+    for (char b : plegada) ++m_frecCarpetas[static_cast<uchar>(b)];
+
+    const auto indice = static_cast<quint32>(m_tramosCarpeta.size());
+    m_tramosCarpeta.push_back(t);
+    m_porCarpeta.insert(plegada, indice);
+    return indice;
+}
+
+// ── al dia sin volver a cargarlo todo ───────────────────────────────────────
+
+void Buscador::anadirEntrada(const Entrada& e) {
+    if (!m_cargado || e.id == 0) return;
+    // Si ya estaba, se quita primero: asi no se cuenta dos veces.
+    quitarEntrada(e.id);
+
+    const QByteArray nombre = plegar(e.nombre).toUtf8();
+
+    Fila f;
+    f.id = e.id;
+    f.tamano = e.tamano;
+    f.nombreDesde = static_cast<quint32>(m_nombres.size());
+    f.nombreLargo = static_cast<quint32>(nombre.size());
+    f.carpeta = indiceDeCarpeta(plegar(e.carpetaContenedora()).toUtf8());
+    f.esCarpeta = e.esCarpeta() ? 1 : 0;
+
+    m_nombres.append(nombre);
+    m_nombres.append(kSeparador);
+    m_porId.insert(e.id, static_cast<quint32>(m_filas.size()));
+    m_filas.push_back(f);
+
+    for (char b : nombre) ++m_frecNombres[static_cast<uchar>(b)];
+}
+
+void Buscador::quitarEntrada(qint64 id) {
+    const auto donde = m_porId.constFind(id);
+    if (donde == m_porId.constEnd()) return;
+    if (*donde < m_filas.size()) m_filas[*donde].viva = 0;
+    m_porId.remove(id);
 }
 
 // ── recogida de candidatos: todo en memoria, sin tocar la base ──────────────
@@ -391,6 +435,13 @@ void Buscador::reunirPorNombre(const QByteArray& aguja, Cosecha* cosecha,
         const Fila& f = m_filas[fila];
         const auto inicio = static_cast<qsizetype>(f.nombreDesde);
         const auto fin = inicio + static_cast<qsizetype>(f.nombreLargo);
+
+        // Lo que se borro deja su nombre en el bloque, pero ya no cuenta.
+        if (!f.viva) {
+            pos = fin + 1;
+            if (pos >= total) break;
+            continue;
+        }
 
         // Si se sale del final de este nombre, no cuenta.
         if (pos + nAguja > fin) {
@@ -466,6 +517,7 @@ void Buscador::reunirPorRuta(const QByteArray& aguja, const std::vector<bool>& y
     for (size_t i = 0; i < m_filas.size(); ++i) {
         if (i < yaVistas.size() && yaVistas[i]) continue;
         const Fila& f = m_filas[i];
+        if (!f.viva) continue;
         if (!carpetaCoincide[f.carpeta]) continue;
 
         Candidato c;
@@ -520,6 +572,7 @@ void Buscador::reunirPorPatron(const QString& patron, Cosecha* cosecha,
     const char* nombres = m_nombres.constData();
     for (size_t i = 0; i < m_filas.size(); ++i) {
         const Fila& f = m_filas[i];
+        if (!f.viva) continue;
         if (!carpetaVale.empty() && !carpetaVale[f.carpeta]) continue;
 
         const char* nombre = nombres + f.nombreDesde;

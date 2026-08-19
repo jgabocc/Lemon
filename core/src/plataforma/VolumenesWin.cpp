@@ -157,6 +157,118 @@ public:
         return true;
     }
 
+    EstadoDiario estadoDelDiario() override {
+        EstadoDiario e;
+        if (m_volumen == INVALID_HANDLE_VALUE) return e;
+
+        USN_JOURNAL_DATA_V0 datos{};
+        DWORD devueltos = 0;
+        if (!::DeviceIoControl(m_volumen, FSCTL_QUERY_USN_JOURNAL, nullptr, 0, &datos,
+                               sizeof(datos), &devueltos, nullptr))
+            return e;
+
+        e.existe = true;
+        e.id = datos.UsnJournalID;
+        e.primeraUsn = datos.FirstUsn;
+        e.siguienteUsn = datos.NextUsn;
+        return e;
+    }
+
+    bool leerCambios(qint64 desdeUsn,
+                     const std::function<bool(const CambioArchivo&)>& porCada,
+                     qint64* siguiente) override {
+        if (m_volumen == INVALID_HANDLE_VALUE) return false;
+        const EstadoDiario estado = estadoDelDiario();
+        if (!estado.existe) return false;
+
+        READ_USN_JOURNAL_DATA_V0 consulta{};
+        consulta.StartUsn = desdeUsn;
+        consulta.ReasonMask = 0xFFFFFFFF;
+        consulta.ReturnOnlyOnClose = 0;
+        consulta.Timeout = 0;   // sin esperar: quien llama decide cada cuánto mira
+        consulta.BytesToWaitFor = 0;
+        consulta.UsnJournalID = estado.id;
+
+        std::vector<char> buffer(1u << 18);  // 256 KB
+        qint64 hasta = desdeUsn;
+
+        for (;;) {
+            DWORD devueltos = 0;
+            if (!::DeviceIoControl(m_volumen, FSCTL_READ_USN_JOURNAL, &consulta,
+                                   sizeof(consulta), buffer.data(),
+                                   static_cast<DWORD>(buffer.size()), &devueltos,
+                                   nullptr))
+                break;
+            if (devueltos <= sizeof(USN)) break;
+
+            // Los primeros ocho bytes dicen por dónde seguir.
+            hasta = *reinterpret_cast<const USN*>(buffer.data());
+            consulta.StartUsn = hasta;
+
+            const char* p = buffer.data() + sizeof(USN);
+            const char* fin = buffer.data() + devueltos;
+            bool seguir = true;
+            while (p + sizeof(USN_RECORD_V2) <= fin) {
+                const auto* reg = reinterpret_cast<const USN_RECORD_V2*>(p);
+                if (reg->RecordLength == 0) break;
+
+                CambioArchivo c;
+                c.ref = reg->FileReferenceNumber;
+                c.refPadre = reg->ParentFileReferenceNumber;
+                c.atributos = reg->FileAttributes;
+                c.razones = reg->Reason;
+                c.nombre = QString::fromWCharArray(
+                    reinterpret_cast<const wchar_t*>(p + reg->FileNameOffset),
+                    reg->FileNameLength / static_cast<int>(sizeof(wchar_t)));
+
+                if (!porCada(c)) {
+                    seguir = false;
+                    break;
+                }
+                p += reg->RecordLength;
+            }
+            if (!seguir) break;
+            // Nada nuevo: ya se llegó al final.
+            if (devueltos <= sizeof(USN) + sizeof(USN_RECORD_V2)) break;
+        }
+
+        if (siguiente) *siguiente = hasta;
+        return true;
+    }
+
+    QString rutaDeReferencia(quint64 ref) override {
+        if (m_volumen == INVALID_HANDLE_VALUE || ref == 0) return {};
+
+        // Se abre por su número de referencia, que es lo único que da el
+        // diario, y se le pregunta al sistema cómo se llama ahora.
+        FILE_ID_DESCRIPTOR id{};
+        id.dwSize = sizeof(id);
+        id.Type = FileIdType;
+        id.FileId.QuadPart = static_cast<LONGLONG>(ref);
+
+        const HANDLE h = ::OpenFileById(
+            m_volumen, &id, FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+            FILE_FLAG_BACKUP_SEMANTICS);
+        if (h == INVALID_HANDLE_VALUE) return {};
+
+        std::vector<wchar_t> buffer(4096);
+        const DWORD largo = ::GetFinalPathNameByHandleW(
+            h, buffer.data(), static_cast<DWORD>(buffer.size() - 1), VOLUME_NAME_DOS);
+        ::CloseHandle(h);
+        if (largo == 0 || largo >= buffer.size()) return {};
+
+        QString ruta = QString::fromWCharArray(buffer.data(), static_cast<int>(largo));
+        // Viene con el prefijo de rutas largas de Windows —\\?\—, que al
+        // usuario no le dice nada y además rompe las comparaciones con el
+        // resto del índice.
+        if (ruta.startsWith(QLatin1String("\\\\?\\UNC\\")))
+            ruta = QLatin1String("\\\\") + ruta.mid(8);
+        else if (ruta.startsWith(QLatin1String("\\\\?\\")))
+            ruta.remove(0, 4);
+        return ruta;
+    }
+
 private:
     InfoVolumen m_info;
     HANDLE m_volumen = INVALID_HANDLE_VALUE;

@@ -11,12 +11,14 @@
 #include "lemon/Buscador.h"
 #include "lemon/Escaner.h"
 #include "lemon/Indice.h"
+#include "lemon/Vigilante.h"
 #include "lemon/Theme.h"
 #include "lemon/plataforma/AtajoGlobal.h"
 #include "lemon/plataforma/TemaSistema.h"
 #include "lemon/plataforma/Volumenes.h"
 
 class QThread;
+class QTimer;
 
 namespace lemon {
 
@@ -58,11 +60,14 @@ private slots:
     void alAlternarFavorito(const lemon::Resultado& r);
     void alAvanzarElEscaneo(lemon::ProgresoEscaneo estado);
     void alTerminarElEscaneo();
+    void alHaberCambios(lemon::ResumenDeCambios resumen);
+    void alHacerFaltaRehacer(const QString& volumen);
 
 private:
     void recalcularTema();
     void abrirElIndice();
     void lanzarElEscaneo(bool desdeCero);
+    void arrancarElVigilante();
     void volverABuscar();
     void actualizarEstadoDelIndice();
     QString textoDelEstado() const;
@@ -81,7 +86,15 @@ private:
     QThread* m_hiloEscaneo = nullptr;
     Escaner* m_escaner = nullptr;
     bool m_escaneando = false;
+    bool m_detectandoCambios = false;
     ProgresoEscaneo m_ultimoProgreso;
+
+    // El diario de cambios se lee en su propio hilo: mirar dos discos cada
+    // cuarto de segundo no puede notarse en la ventana.
+    QThread* m_hiloVigilante = nullptr;
+    Vigilante* m_vigilante = nullptr;
+    QTimer* m_relojDeCambios = nullptr;  // para volver de "detectando cambios…"
+    QTimer* m_relojDeRecarga = nullptr;  // rehacer la copia en memoria sin molestar
 
     std::unique_ptr<TemaSistema> m_temaSistema;
     std::unique_ptr<AtajoGlobal> m_atajo;

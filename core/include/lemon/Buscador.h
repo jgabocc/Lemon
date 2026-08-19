@@ -13,6 +13,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QString>
 
@@ -138,6 +139,19 @@ public:
     // Anota que se abrió algo: es lo que hace subir lo reciente y lo usado.
     bool registrarApertura(const QString& ruta);
 
+    // ── al día sin volver a cargarlo todo ───
+    // Cuando el diario del volumen cuenta que apareció o desapareció algo, se
+    // aplica sobre la copia en memoria en vez de rehacerla entera: rehacerla
+    // cuesta casi un segundo y esto es instantáneo.
+    void anadirEntrada(const Entrada& e);
+    void quitarEntrada(qint64 id);
+
+    // Los cambios que no se pueden aplicar de uno en uno —renombrar una
+    // carpeta con todo lo que cuelga— dejan la copia vieja. Se marca, y se
+    // rehace cuando no moleste.
+    void marcarSucio() { m_sucio = true; }
+    bool estaSucio() const { return m_sucio; }
+
 private:
     // Una entrada del volcado en memoria.
     //
@@ -153,6 +167,9 @@ private:
         quint32 nombreLargo = 0;
         quint32 carpeta = 0;      // indice dentro de m_carpetas
         quint8 esCarpeta = 0;
+        // Lo que se borro deja su hueco hasta la siguiente carga entera: es mas
+        // barato saltarselo que mover setecientos mil elementos.
+        quint8 viva = 1;
     };
 
     struct Tramo {
@@ -197,6 +214,9 @@ private:
     // Lo que mediria la ruta completa de esa fila, sin llegar a armarla.
     int largoDeLaRuta(const Fila& f) const;
 
+    quint32 indiceDeCarpeta(const QByteArray& plegada);
+    void recontarBytes();
+
     void reunirPorNombre(const QByteArray& aguja, Cosecha* cosecha,
                          std::vector<bool>* yaVistas) const;
     void reunirPorRuta(const QByteArray& aguja, const std::vector<bool>& yaVistas,
@@ -223,6 +243,11 @@ private:
     // la "s" hace parar el recorrido a cada paso, y arrancando por la "y" no.
     quint32 m_frecNombres[256] = {};
     quint32 m_frecCarpetas[256] = {};
+
+    // Para poder meter algo nuevo sin buscar su carpeta a mano.
+    QHash<QByteArray, quint32> m_porCarpeta;
+    QHash<qint64, quint32> m_porId;
+    bool m_sucio = false;
     std::vector<Tramo> m_tramosCarpeta;
     std::vector<Fila> m_filas;
 };

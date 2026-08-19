@@ -421,3 +421,58 @@ fila saltando las cabeceras y el pie cambia a "Enter abre la carpeta".
   como en la maqueta, y el texto empieza detrás de ella.
 - *"Pick an app" no es el nombre de una aplicación.* Es lo que contesta Windows
   cuando no hay ninguna asociada, y se estaba enseñando como si lo fuera.
+
+---
+
+## Fase 7 — Cambios en vivo
+
+**Hecho**
+
+- `Vigilante`: lee el diario de cambios de cada volumen NTFS **en su propio
+  hilo**, cada 250 ms, y aplica solo la diferencia.
+- Altas, bajas, renombrados y movimientos, de forma incremental. Renombrar o
+  mover una carpeta arrastra todo lo que cuelga con **una sola operación**.
+- El número de secuencia se guarda, así que al arrancar se procesa lo que pasó
+  mientras Lemon estaba cerrado.
+- Si el diario se desbordó —o Windows lo rehízo— no hay forma de saber qué
+  cambió: ese volumen se vuelve a mirar entero, y se avisa.
+- La interfaz enseña **"detectando cambios…"** y vuelve a "al día · N elementos".
+- 179 pruebas, todas pasan.
+
+**Medido**
+
+- Renombrar una carpeta con **10 000 archivos**: **5 ms**, 10 001 rutas
+  cambiadas, sin volver a mirar el disco.
+- Sobre el disco de verdad: un archivo nuevo aparece en el índice en **99 ms**
+  y desaparece al borrarlo en **103 ms**. El criterio era menos de un segundo.
+- Probado en vivo con la ventana abierta: se crea un archivo y al escribir su
+  nombre ya sale, con su tamaño, su fecha y la aplicación que lo abre.
+
+**Decisiones propias**
+
+- *Lemon no crea el diario cuando falta.* Crearlo cambia la configuración del
+  disco del usuario. Los volúmenes sin diario se quedan sin avisos, y Lemon lo
+  dice una vez, sin jerga, invitando a usar "Revisar el índice". Los dos discos
+  de este equipo ya lo traían.
+- *La copia en memoria se pone al día, no se rehace.* Rehacerla cuesta dos
+  segundos con setecientas mil entradas, y eso no se puede hacer cada vez que
+  alguien guarda un archivo. Las altas y las bajas se aplican de una en una —lo
+  borrado deja su hueco, que es más barato que mover setecientos mil
+  elementos—; los renombrados de carpeta y los cambios masivos marcan la copia
+  y se rehace cuando la ventana está cerrada.
+- *Cuando la carpeta no está en el índice, se le pregunta al volumen.* Un
+  archivo creado dentro de una carpeta que Lemon no conocía se quedaba fuera.
+  Ahora se resuelve su ruta a partir del número de referencia, con
+  `OpenFileById`, y entra igual.
+- *`renombrarRama` aprovecha la transacción de quien llama.* Abría la suya
+  dentro de la del vigilante, y al no poder anidarse fallaba en silencio: los
+  renombrados no se aplicaban.
+- *El recálculo del tamaño de las carpetas no se hace en cada cambio.* Sumar
+  hacia arriba en cada archivo guardado sería repetir trabajo constantemente;
+  se deja para el segundo pase, que ya lo hace, y se rehace al revisar el
+  índice.
+
+**Arreglado por el camino**
+
+- Las rutas resueltas por referencia venían con el prefijo de rutas largas de
+  Windows (`\?\`), que además rompía las comparaciones con el resto del índice.

@@ -45,6 +45,33 @@ struct DetalleArchivo {
     bool directorio = false;
 };
 
+// Un cambio suelto contado por el diario del volumen.
+struct CambioArchivo {
+    quint64 ref = 0;
+    quint64 refPadre = 0;
+    QString nombre;
+    quint32 atributos = 0;
+    quint32 razones = 0;  // las de Windows: USN_REASON_*
+
+    bool esDirectorio() const { return (atributos & 0x10) != 0; }
+    // Los que importan para mantener el índice al día.
+    bool creado() const { return (razones & 0x00000100) != 0; }        // FILE_CREATE
+    bool borrado() const { return (razones & 0x00000200) != 0; }       // FILE_DELETE
+    bool nombreNuevo() const { return (razones & 0x00002000) != 0; }   // RENAME_NEW_NAME
+    bool nombreViejo() const { return (razones & 0x00001000) != 0; }   // RENAME_OLD_NAME
+    bool contenido() const {                                           // DATA_*
+        return (razones & 0x00000003) != 0 || (razones & 0x80000000) != 0;
+    }
+};
+
+// Cómo está el diario de cambios de un volumen.
+struct EstadoDiario {
+    bool existe = false;
+    quint64 id = 0;          // cambia si Windows lo rehace
+    qint64 primeraUsn = 0;   // lo más antiguo que aún se puede leer
+    qint64 siguienteUsn = 0; // por dónde va ahora
+};
+
 struct InfoVolumen {
     QString letra;      // "C:" — sin barra final
     QString etiqueta;   // el nombre que le puso el usuario
@@ -73,6 +100,25 @@ public:
     // Lo que hay dentro de una carpeta, con su peso y sus fechas, de una vez.
     virtual bool detallesDe(const QString& rutaCarpeta,
                             const std::function<void(const DetalleArchivo&)>& porCada) = 0;
+
+    // ── el diario de cambios ────────────────────────────────────────────
+    // Lemon lo lee, pero no lo crea: crearlo sería cambiar la configuración
+    // del disco del usuario. Si no existe, ese volumen se queda sin avisos.
+    virtual EstadoDiario estadoDelDiario() = 0;
+
+    // Lee lo ocurrido desde `desdeUsn`. Deja en `siguiente` por dónde seguir
+    // la próxima vez. Si `porCada` devuelve false, se corta.
+    virtual bool leerCambios(qint64 desdeUsn,
+                             const std::function<bool(const CambioArchivo&)>& porCada,
+                             qint64* siguiente) = 0;
+
+    // La ruta de algo a partir de su número de referencia.
+    //
+    // El diario cuenta el número, no la ruta, y normalmente basta con mirar
+    // dónde está su carpeta en el índice. Pero si esa carpeta no está —porque
+    // se creó mientras Lemon no miraba— hay que preguntárselo al volumen.
+    // Devuelve vacío si ya no existe.
+    virtual QString rutaDeReferencia(quint64 ref) = 0;
 };
 
 class Volumenes {
@@ -107,6 +153,12 @@ public:
     // que pasa cuando Lemon corre sin permisos.
     void negarLectura(const QString& letra);
 
+    // Para las pruebas: apunta un cambio como si lo hubiera contado el diario.
+    void anotarCambio(const QString& letra, const CambioArchivo& cambio);
+    // Simula que el diario se desbordó y se perdió lo viejo.
+    void desbordarDiario(const QString& letra, qint64 primeraUsn);
+    void quitarDiario(const QString& letra);
+
     QList<InfoVolumen> listar() const override;
     std::unique_ptr<LectorVolumen> abrir(const QString& letra) const override;
 
@@ -129,6 +181,8 @@ private:
         bool legible = true;
         QList<Nodo> nodos;
         quint64 siguienteRef = 100;
+        EstadoDiario diario;
+        QList<CambioArchivo> cambios;  // uno por USN, empezando en 1
     };
 
     Unidad* unidad(const QString& letra);

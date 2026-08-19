@@ -9,6 +9,7 @@ add_library(lemon-core STATIC
   include/lemon/Buscador.h
   include/lemon/Exclusiones.h
   include/lemon/Escaner.h
+  include/lemon/Vigilante.h
   include/lemon/Aplicaciones.h
   include/lemon/plataforma/AtajoGlobal.h
   include/lemon/plataforma/TemaSistema.h
@@ -21,6 +22,7 @@ add_library(lemon-core STATIC
   src/Buscador.cpp
   src/Exclusiones.cpp
   src/Escaner.cpp
+  src/Vigilante.cpp
   src/Aplicaciones.cpp
   src/plataforma/AtajoGlobal.cpp
   src/plataforma/AtajoGlobalWin.cpp

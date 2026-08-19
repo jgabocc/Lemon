@@ -454,6 +454,32 @@ bool Indice::recorrerTodo(const std::function<void(const Entrada&)>& porCada) co
     return true;
 }
 
+bool Indice::recorrerParaBuscar(
+    const std::function<void(const FilaParaBuscar&)>& porCada) const {
+    if (!m_db) return false;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "SELECT id, ruta, nombre_plegado, tamano, tipo FROM entradas",
+                           -1, &s, nullptr) != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    FilaParaBuscar f;
+    while (sqlite3_step(s) == SQLITE_ROW) {
+        f.id = sqlite3_column_int64(s, 0);
+        const QString ruta = textoDe(s, 1);
+        // La carpeta es la ruta menos el último tramo.
+        const int barra = ruta.lastIndexOf(QLatin1Char('\\'));
+        f.carpeta = barra <= 2 ? ruta.left(3) : ruta.left(barra);
+        f.nombrePlegado = textoDe(s, 2);
+        f.tamano = sqlite3_column_int64(s, 3);
+        f.esCarpeta = sqlite3_column_int(s, 4) == static_cast<int>(TipoEntrada::Carpeta);
+        porCada(f);
+    }
+    sqlite3_finalize(s);
+    return true;
+}
+
 QList<Entrada> Indice::hijos(const QString& volumen, quint64 refPadre) const {
     QList<Entrada> r;
     if (!m_db) return r;
