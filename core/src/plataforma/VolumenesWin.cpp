@@ -188,8 +188,11 @@ public:
 
             const UINT tipo =
                 ::GetDriveTypeW(reinterpret_cast<const wchar_t*>(raiz.utf16()));
-            // Ni las unidades de red ni las de CD tienen tabla maestra propia.
-            if (tipo != DRIVE_FIXED && tipo != DRIVE_REMOVABLE) continue;
+            // Solo los discos internos. Las unidades de red y las de CD no
+            // tienen tabla maestra propia, y las extraíbles se dejan fuera a
+            // propósito: van y vienen, y un pendrive que se desconecta dejaría
+            // el índice lleno de rutas que ya no existen.
+            if (tipo != DRIVE_FIXED) continue;
 
             InfoVolumen info;
             info.letra = letra;

@@ -195,3 +195,95 @@ Una entrada por fase: qué quedó hecho, qué se decidió y qué queda pendiente
   el Explorador. La prueba ya está escrita
   (`PruebaIndiceGrande::escanearElDiscoDeVerdad`): sin elevar se salta y lo
   dice; elevada se ejecuta. Los pasos exactos están en `VERIFY-WINDOWS.md`.
+
+---
+
+## Fase 4 — Motor de búsqueda
+
+**Hecho**
+
+- `Buscador`: consulta por nombre y por ruta, sin distinguir mayúsculas ni
+  acentos, con el ranking de la sección 4 —coincidencia exacta > por el
+  principio > por palabra > en cualquier parte— y desempate por uso reciente,
+  por frecuencia de apertura y por favorito.
+- Comodines `*` y `?` con la misma semántica que `GLOB`, incluida la forma
+  `carpeta\patrón`. En modo patrón no se mezclan aplicaciones ni la sugerencia
+  web, y la cabecera lleva el total de coincidencias y lo que pesan.
+- Separación estricta en grupos: aplicaciones, carpetas y archivos nunca se
+  mezclan. "Mostrar primero las aplicaciones" cambia el orden de los grupos,
+  no lo que hay dentro.
+- Búsqueda dentro del contenido en una tabla FTS aparte, activable, y que
+  nunca se usa para el nombre.
+- Sin texto: favoritos y recientes. Los favoritos aceptan aplicaciones,
+  archivos y carpetas por igual.
+- El índice gana las tablas de uso (qué se abre y cuándo), favoritos con su
+  orden manual y contenido.
+- 129 pruebas: 30 casos de comodines más la comprobación de que el buscador y
+  el `GLOB` de SQLite dan exactamente lo mismo en 20 patrones.
+
+**Medido, con los dos discos de verdad del equipo**
+
+| | C: | D: |
+|---|---|---|
+| elementos | 415 480 | 375 987 |
+| escaneo | 5,8 s | 4,8 s |
+
+- **791 467 elementos** en total (656 292 archivos y 135 175 carpetas) en
+  **10,6 s**. El índice ocupa 234 MB, o sea 296 MB por millón.
+- Contraste con el sistema: la tabla maestra de C: declara 426 752 registros y
+  Lemon indexó 415 480 (97,3 %); la de D:, 376 320 frente a 375 987 (99,9 %).
+  La diferencia son registros libres y los archivos internos de NTFS.
+- Volcar esas 791 467 entradas a memoria cuesta 2,9 s, una sola vez al
+  arrancar y mientras Lemon sigue escondido en la bandeja.
+- Latencia sobre esos datos reales: entre **6,4 y 19,8 ms**. Con el millón
+  sintético, entre **1,6 y 12,8 ms**. El criterio era 30 ms.
+
+**Decisiones propias**
+
+- *Buscar no le pregunta a la base.* Con un millón de entradas, `GLOB` sobre
+  SQLite no baja de 30 ms porque un comodín por delante no puede usar el
+  índice. El buscador vuelca una vez las rutas plegadas a memoria y busca ahí;
+  la base sigue siendo la fuente de verdad y de ella salen los datos completos
+  de los veinte resultados que se enseñan. `Indice::porPatronDeNombre` hace la
+  misma consulta con `GLOB` de verdad, y una prueba comprueba que las dos
+  respuestas coinciden en veinte patrones distintos.
+- *En memoria no se guardan rutas enteras.* El nombre va en un bloque y la
+  carpeta en un diccionario compartido: los ochocientos mil archivos de este
+  equipo caben en 28 MB en vez de 72, y buscar lee la tercera parte.
+- *Tres cosas que costaron caro y ya no.* La primera versión tardaba entre 24 y
+  71 ms. `QByteArray::indexOf` reconstruye su tabla de saltos en cada llamada, y
+  se la llama una vez por coincidencia; buscar `*.jpg` recorría el patrón con
+  retroceso un millón de veces; y guardar los cientos de miles de candidatos
+  para luego tirar todos menos veinte costaba más que encontrarlos. Ahora el
+  recorrido es propio sobre `memchr`, los patrones `*algo` y `algo*` se
+  resuelven con una comparación, y los candidatos entran en un montículo del
+  tamaño justo.
+- *Se empieza a buscar por la letra menos corriente.* Buscar "sys" arrancando
+  por la "s" para el recorrido a cada paso. Se cuenta cuántas veces sale cada
+  byte al cargar y se ancla la búsqueda en el más raro de la consulta: "sys"
+  pasó de 30,4 a 13,6 ms.
+- *Entre dos archivos con el mismo nombre gana el menos enterrado.* Cualquier
+  Windows tiene ocho copias de `kernel32.dll`, una útil y siete en carpetas de
+  respaldo con nombres larguísimos. La ruta corta suma poco a propósito:
+  desempata, no manda.
+- *Los contadores de las pestañas cuentan todo.* Aunque solo se afinen
+  doscientos candidatos, el recuento por tipo se lleva aparte, para que la
+  pestaña diga "387 459" y no "200".
+- *Las unidades extraíbles se quedan fuera del índice.* Van y vienen, y un
+  pendrive desconectado dejaría el índice lleno de rutas que ya no existen.
+  Solo se indexan los discos internos.
+
+**Limitación conocida: los enlaces duros**
+
+En Windows, casi todo lo que hay en `System32` es un enlace duro a una copia
+del almacén de componentes. La tabla maestra guarda **un registro por archivo**
+con **un solo nombre**, así que de los dos nombres solo se indexa uno, y suele
+ser el del almacén: buscar `kernel32.dll` encuentra el archivo, pero enseña la
+ruta larga de `WinSxS` en lugar de la de `System32`.
+
+El archivo está indexado y la ruta que se da es válida —abre exactamente el
+mismo contenido—, pero no es la que el usuario reconoce. Arreglarlo bien exige
+leer los nombres adicionales de cada registro, y eso choca con que ahora mismo
+el índice supone un único `(volumen, referencia)` por entrada, que es
+justamente de lo que se agarra el diario de cambios. Queda anotado para
+decidirlo en la fase 7, que es la que toca ese mismo terreno.

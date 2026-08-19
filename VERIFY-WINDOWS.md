@@ -25,7 +25,13 @@ cd D:\Lemon
 
 ---
 
-## 1. Escaneo del disco (fase 3)
+## 1. Escaneo del disco (fases 3 y 4) — **comprobado**
+
+> Comprobado el 18/08/2026 en este equipo, con la consola elevada:
+> C: 415 480 elementos en 5,8 s y D: 375 987 en 4,8 s; 791 467 en total,
+> 234 MB de índice (296 MB por millón) y búsquedas de 6,4 a 19,8 ms.
+> Los pasos siguen aquí para poder repetirlo en otra máquina.
+
 
 Las pruebas traen los criterios de aceptación de la fase ya escritos. Sin
 elevar se saltan y lo dicen; elevado se ejecutan de verdad.

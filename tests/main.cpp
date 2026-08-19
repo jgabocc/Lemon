@@ -1,11 +1,11 @@
 #include <QApplication>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include <cstdio>
+#include <vector>
 
 #include "prueba.h"
 
@@ -27,26 +27,39 @@ int main(int argc, char** argv) {
 
     // Cada clase escribe su informe a un archivo y al final se juntan todos.
     // Asi el resultado queda legible aunque la consola no recoja la salida.
-    QTemporaryDir informes;
+    // Con LEMON_TEST_DIR los parciales se quedan en esa carpeta, que es lo que
+    // hace falta cuando una clase se lleva el proceso por delante.
+    QTemporaryDir temporal;
+    const QString carpetaInformes =
+        qEnvironmentVariableIsSet("LEMON_TEST_DIR")
+            ? QString::fromLocal8Bit(qgetenv("LEMON_TEST_DIR"))
+            : temporal.path();
+    QDir().mkpath(carpetaInformes);
+
     const QString destino =
         qEnvironmentVariableIsSet("LEMON_TEST_REPORT")
             ? QString::fromLocal8Bit(qgetenv("LEMON_TEST_REPORT"))
-            : QDir(QCoreApplication::applicationDirPath()).filePath(
-                  QStringLiteral("pruebas.txt"));
+            : QDir(QCoreApplication::applicationDirPath())
+                  .filePath(QStringLiteral("pruebas.txt"));
+
+    // Con LEMON_TEST_SOLO se corre una sola clase, que es lo comodo cuando una
+    // esta fallando.
+    const QString solo = QString::fromLocal8Bit(qgetenv("LEMON_TEST_SOLO"));
 
     QStringList argumentos;
     for (int i = 0; i < argc; ++i) argumentos << QString::fromLocal8Bit(argv[i]);
 
-    QString informe;
+    QString todo;
     int fallos = 0;
 
     for (QObject* caso : pruebas::registro()) {
         const QString nombre = QString::fromLatin1(caso->metaObject()->className());
+        if (!solo.isEmpty() && nombre != solo) continue;
+
+        const QString informe =
+            QDir(carpetaInformes).filePath(nombre + QStringLiteral(".txt"));
         QStringList propios = argumentos;
-        if (informes.isValid())
-            propios << QStringLiteral("-o")
-                    << informes.filePath(nombre + QStringLiteral(".txt"))
-                       + QStringLiteral(",txt");
+        propios << QStringLiteral("-o") << informe + QStringLiteral(",txt");
 
         std::vector<QByteArray> guardado;
         std::vector<char*> punteros;
@@ -57,23 +70,20 @@ int main(int argc, char** argv) {
         int propioArgc = static_cast<int>(punteros.size());
         fallos += QTest::qExec(caso, propioArgc, punteros.data());
 
-        if (informes.isValid()) {
-            QFile f(informes.filePath(nombre + QStringLiteral(".txt")));
-            if (f.open(QIODevice::ReadOnly))
-                informe += QString::fromUtf8(f.readAll()) + QLatin1Char('\n');
-        }
+        QFile f(informe);
+        if (f.open(QIODevice::ReadOnly))
+            todo += QString::fromUtf8(f.readAll()) + QLatin1Char('\n');
     }
 
-    informe += fallos == 0
-                   ? QStringLiteral("TODAS LAS PRUEBAS PASAN\n")
-                   : QStringLiteral("PRUEBAS FALLIDAS: %1\n").arg(fallos);
+    todo += fallos == 0 ? QStringLiteral("TODAS LAS PRUEBAS PASAN\n")
+                        : QStringLiteral("PRUEBAS FALLIDAS: %1\n").arg(fallos);
 
     QFile salida(destino);
     if (salida.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        salida.write(informe.toUtf8());
+        salida.write(todo.toUtf8());
 
     // Y tambien a la consola, para quien la tenga.
-    std::fputs(informe.toLocal8Bit().constData(), stdout);
+    std::fputs(todo.toLocal8Bit().constData(), stdout);
     std::fflush(stdout);
 
     return fallos == 0 ? 0 : 1;

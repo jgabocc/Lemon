@@ -1,0 +1,829 @@
+#include "lemon/Buscador.h"
+
+#include <QDateTime>
+#include <QElapsedTimer>
+#include <QHash>
+#include <QSet>
+
+#include <algorithm>
+#include <cstring>
+#include <limits>
+
+#include "lemon/Indice.h"
+
+namespace lemon {
+
+namespace {
+
+// El separador entre nombres dentro de cada bloque. Un salto de linea no puede
+// aparecer en un nombre de Windows, asi que ninguna coincidencia se cuela de
+// una fila a la siguiente.
+constexpr char kSeparador = '\n';
+
+// Cuantos candidatos se llevan a la base para acabar de puntuarlos. Se cogen
+// bastantes mas de los que caben en pantalla, para que los desempates por uso
+// puedan reordenarlos, pero no tantos como para que la consulta se note.
+constexpr int kCandidatosAAfinar = 200;
+
+// ── puntuacion ──────────────────────────────────────────────────────────────
+// Coincidencia exacta > por el principio > por palabra > en cualquier parte.
+constexpr int kPuntoExacta = 1000;
+constexpr int kPuntoPrincipio = 800;
+constexpr int kPuntoPalabra = 600;
+constexpr int kPuntoNombre = 400;
+constexpr int kPuntoRuta = 200;
+constexpr int kPuntoContenido = 150;
+
+// Desempates: por uso reciente y por frecuencia de apertura.
+constexpr int kPuntoFavorito = 80;
+constexpr int kPuntoPorApertura = 8;
+constexpr int kAperturasQueCuentan = 20;
+
+int puntosPorClase(Coincidencia c) {
+    switch (c) {
+        case Coincidencia::Exacta:         return kPuntoExacta;
+        case Coincidencia::PorElPrincipio: return kPuntoPrincipio;
+        case Coincidencia::PorPalabra:     return kPuntoPalabra;
+        case Coincidencia::EnElNombre:     return kPuntoNombre;
+        case Coincidencia::EnLaRuta:       return kPuntoRuta;
+        case Coincidencia::EnElContenido:  return kPuntoContenido;
+        case Coincidencia::Ninguna:        return 0;
+    }
+    return 0;
+}
+
+int puntosPorRecencia(const QDateTime& cuando) {
+    if (!cuando.isValid()) return 0;
+    const qint64 minutos = cuando.secsTo(QDateTime::currentDateTimeUtc()) / 60;
+    if (minutos < 0) return 0;
+    if (minutos < 60) return 120;          // la ultima hora
+    if (minutos < 60 * 24) return 90;      // hoy
+    if (minutos < 60 * 24 * 7) return 60;  // esta semana
+    if (minutos < 60 * 24 * 30) return 30;
+    return 0;
+}
+
+// A igualdad de todo lo demas, el nombre mas corto es el que se buscaba.
+int puntosPorBrevedad(int largoNombre) { return qMax(0, 60 - largoNombre) / 2; }
+
+// Y entre dos con el mismo nombre, gana el que esta menos enterrado.
+//
+// Buscando "kernel32.dll" hay ocho copias en cualquier Windows: la de
+// System32, que es la que quiere el usuario, y siete escondidas en carpetas de
+// respaldo con nombres larguisimos. Sin esto salian primero las de respaldo,
+// porque todo lo demas empataba. Vale poco a proposito: desempata, no manda.
+int puntosPorRutaCorta(int largoRuta) { return qMax(0, 120 - largoRuta) / 12; }
+
+size_t topeDeCandidatos(const Consulta& c) {
+    return static_cast<size_t>(qMax(kCandidatosAAfinar, c.limite * 4));
+}
+
+bool esSeparadorDePalabra(char c) {
+    return c == ' ' || c == '-' || c == '_' || c == '.' || c == '\\' || c == '/'
+           || c == '(' || c == '[' || c == '{' || c == ',' || c == '+' || c == '&'
+           || c == '@' || c == '#';
+}
+
+bool esSeparadorDePalabra(QChar c) {
+    return c.isSpace() || esSeparadorDePalabra(c.toLatin1());
+}
+
+// Cuantos caracteres hay en un trozo de UTF-8, para poder decirle a la interfaz
+// donde resaltar en caracteres y no en bytes.
+int caracteresEn(const char* datos, int bytes) {
+    int n = 0;
+    for (int i = 0; i < bytes; ++i)
+        if ((datos[i] & 0xC0) != 0x80) ++n;
+    return n;
+}
+
+// ── comparacion con comodines ───────────────────────────────────────────────
+
+// Compara un patron contra un texto, los dos plegados y en UTF-8. Es la misma
+// semantica que GLOB: `*` vale por cualquier cosa —incluida ninguna— y `?` por
+// un caracter, uno de verdad y no un byte, para que tambien valga con acentos.
+bool encajaGlob(const char* p, int np, const char* t, int nt) {
+    int ip = 0, it = 0;
+    int estrella = -1, marca = 0;
+
+    auto siguienteCaracter = [&](int desde) {
+        int i = desde + 1;
+        while (i < nt && (t[i] & 0xC0) == 0x80) ++i;
+        return i;
+    };
+
+    while (it < nt) {
+        if (ip < np && p[ip] == '?') {
+            ++ip;
+            it = siguienteCaracter(it);
+        } else if (ip < np && p[ip] == t[it]) {
+            ++ip;
+            ++it;
+        } else if (ip < np && p[ip] == '*') {
+            estrella = ip++;
+            marca = it;
+        } else if (estrella >= 0) {
+            ip = estrella + 1;
+            marca = siguienteCaracter(marca);
+            it = marca;
+            if (marca >= nt && ip < np) {
+                // No queda texto por probar: solo vale si lo que falta del
+                // patron son asteriscos.
+                while (ip < np && p[ip] == '*') ++ip;
+                return ip == np;
+            }
+        } else {
+            return false;
+        }
+    }
+    while (ip < np && p[ip] == '*') ++ip;
+    return ip == np;
+}
+
+// Casi todos los patrones que se escriben son de dos formas: `*.jpg` y
+// `toll*`. Reconocerlas ahorra recorrer el patron con retroceso un millon de
+// veces, que es de largo lo mas caro de una busqueda con comodines.
+class Patron {
+public:
+    explicit Patron(const QByteArray& plegado) : m_patron(plegado) {
+        const int estrellas = m_patron.count('*');
+        const int interrogantes = m_patron.count('?');
+
+        if (interrogantes == 0 && estrellas == 1) {
+            if (m_patron.startsWith('*')) {
+                m_forma = Forma::Sufijo;
+                m_fijo = m_patron.mid(1);
+            } else if (m_patron.endsWith('*')) {
+                m_forma = Forma::Prefijo;
+                m_fijo = m_patron.left(m_patron.size() - 1);
+            }
+        }
+        if (m_forma != Forma::General && m_fijo.isEmpty()) m_forma = Forma::Todo;
+        if (m_patron == "*") m_forma = Forma::Todo;
+    }
+
+    bool encaja(const char* texto, int largo) const {
+        switch (m_forma) {
+            case Forma::Todo:
+                return true;
+            case Forma::Sufijo:
+                return largo >= m_fijo.size()
+                       && std::memcmp(texto + largo - m_fijo.size(), m_fijo.constData(),
+                                      static_cast<size_t>(m_fijo.size())) == 0;
+            case Forma::Prefijo:
+                return largo >= m_fijo.size()
+                       && std::memcmp(texto, m_fijo.constData(),
+                                      static_cast<size_t>(m_fijo.size())) == 0;
+            case Forma::General:
+                break;
+        }
+        return encajaGlob(m_patron.constData(), m_patron.size(), texto, largo);
+    }
+
+private:
+    enum class Forma { General, Todo, Prefijo, Sufijo };
+    QByteArray m_patron;
+    QByteArray m_fijo;
+    Forma m_forma = Forma::General;
+};
+
+// ── busqueda de texto ───────────────────────────────────────────────────────
+
+// Busca la aguja dentro de un bloque, empezando en `desde`, y devuelve el
+// desplazamiento o -1.
+//
+// Se hace a mano y no con QByteArray::indexOf porque aquella construye su
+// tabla de saltos en cada llamada, y aqui se llama una vez por coincidencia:
+// con cien mil coincidencias, construir la tabla cuesta mas que buscar.
+// `memchr` va vectorizado y basta de sobra.
+qsizetype buscarBytes(const char* base, qsizetype total, const QByteArray& aguja,
+                      qsizetype desde, int ancla) {
+    const int n = aguja.size();
+    if (n == 0 || desde < 0 || desde + n > total) return -1;
+
+    const char letra = aguja.constData()[ancla];
+    const char* p = base + desde + ancla;
+    // Ultima posicion en la que el ancla puede caer sin que la aguja se salga.
+    const char* limite = base + total - n + ancla + 1;
+
+    while (p < limite) {
+        p = static_cast<const char*>(
+            std::memchr(p, letra, static_cast<size_t>(limite - p)));
+        if (!p) return -1;
+        const char* inicio = p - ancla;
+        if (std::memcmp(inicio, aguja.constData(), static_cast<size_t>(n)) == 0)
+            return inicio - base;
+        ++p;
+    }
+    return -1;
+}
+
+// Por que letra conviene empezar: la que menos veces sale en el bloque.
+int anclaDe(const QByteArray& aguja, const quint32* frecuencia) {
+    int mejor = 0;
+    quint32 menos = std::numeric_limits<quint32>::max();
+    for (int i = 0; i < aguja.size(); ++i) {
+        const quint32 f = frecuencia[static_cast<uchar>(aguja.constData()[i])];
+        if (f < menos) {
+            menos = f;
+            mejor = i;
+        }
+    }
+    return mejor;
+}
+
+}  // namespace
+
+QString nombreDeGrupo(ClaseGrupo g) {
+    switch (g) {
+        case ClaseGrupo::Aplicaciones: return QStringLiteral("Aplicaciones");
+        case ClaseGrupo::Carpetas:     return QStringLiteral("Carpetas");
+        case ClaseGrupo::Archivos:     return QStringLiteral("Archivos");
+        case ClaseGrupo::Favoritos:    return QStringLiteral("Favoritos");
+        case ClaseGrupo::Recientes:    return QStringLiteral("Recientes");
+        case ClaseGrupo::Patron:       return QStringLiteral("Patrón");
+        case ClaseGrupo::Web:          return QStringLiteral("Web");
+    }
+    return {};
+}
+
+bool tieneComodines(const QString& texto) {
+    return texto.contains(QLatin1Char('*')) || texto.contains(QLatin1Char('?'));
+}
+
+QList<Resultado> Resultados::enOrden() const {
+    QList<Resultado> todo;
+    for (const Grupo& g : grupos) todo.append(g.filas);
+    return todo;
+}
+
+// ── carga ───────────────────────────────────────────────────────────────────
+
+Buscador::Buscador(Indice& indice) : m_indice(indice) {}
+Buscador::~Buscador() = default;
+
+int Buscador::enMemoria() const { return static_cast<int>(m_filas.size()); }
+
+bool Buscador::recargar() {
+    m_nombres.clear();
+    m_carpetas.clear();
+    m_tramosCarpeta.clear();
+    m_filas.clear();
+    m_cargado = false;
+    if (!m_indice.estaAbierto()) return false;
+
+    const qint64 cuantos = m_indice.estado().elementos();
+    if (cuantos > 0) {
+        m_nombres.reserve(static_cast<qsizetype>(qMin<qint64>(cuantos, 8000000) * 28));
+        m_filas.reserve(static_cast<size_t>(cuantos));
+    }
+
+    // Las carpetas se guardan una sola vez y se comparten. Como las entradas
+    // llegan ordenadas, casi siempre la carpeta es la misma que la anterior, y
+    // por eso vale la pena mirar antes la ultima antes de ir al diccionario.
+    QHash<QByteArray, quint32> porCarpeta;
+    QByteArray ultimaCarpeta;
+    quint32 ultimoIndice = 0;
+
+    auto indiceDeCarpeta = [&](const QByteArray& plegada) -> quint32 {
+        if (!ultimaCarpeta.isNull() && plegada == ultimaCarpeta) return ultimoIndice;
+        const auto encontrada = porCarpeta.constFind(plegada);
+        if (encontrada != porCarpeta.constEnd()) {
+            ultimaCarpeta = plegada;
+            ultimoIndice = *encontrada;
+            return ultimoIndice;
+        }
+        Tramo t;
+        t.desde = static_cast<quint32>(m_carpetas.size());
+        t.largo = static_cast<quint32>(plegada.size());
+        m_carpetas.append(plegada);
+        m_carpetas.append(kSeparador);
+
+        const auto indice = static_cast<quint32>(m_tramosCarpeta.size());
+        m_tramosCarpeta.push_back(t);
+        porCarpeta.insert(plegada, indice);
+        ultimaCarpeta = plegada;
+        ultimoIndice = indice;
+        return indice;
+    };
+
+    const bool ok = m_indice.recorrerTodo([&](const Entrada& e) {
+        const QByteArray nombre = plegar(e.nombre).toUtf8();
+
+        Fila f;
+        f.id = e.id;
+        f.tamano = e.tamano;
+        f.nombreDesde = static_cast<quint32>(m_nombres.size());
+        f.nombreLargo = static_cast<quint32>(nombre.size());
+        f.carpeta = indiceDeCarpeta(plegar(e.carpetaContenedora()).toUtf8());
+        f.esCarpeta = e.esCarpeta() ? 1 : 0;
+
+        m_nombres.append(nombre);
+        m_nombres.append(kSeparador);
+        m_filas.push_back(f);
+    });
+
+    // El recuento de bytes de cada bloque, para saber por donde empezar a
+    // buscar cada consulta.
+    std::memset(m_frecNombres, 0, sizeof(m_frecNombres));
+    for (char b : m_nombres) ++m_frecNombres[static_cast<uchar>(b)];
+    std::memset(m_frecCarpetas, 0, sizeof(m_frecCarpetas));
+    for (char b : m_carpetas) ++m_frecCarpetas[static_cast<uchar>(b)];
+
+    m_cargado = ok;
+    return ok;
+}
+
+// ── recogida de candidatos: todo en memoria, sin tocar la base ──────────────
+
+int Buscador::largoDeLaRuta(const Fila& f) const {
+    return static_cast<int>(m_tramosCarpeta[f.carpeta].largo) + 1
+           + static_cast<int>(f.nombreLargo);
+}
+
+Buscador::Cosecha::Cosecha(size_t tope) : m_tope(qMax<size_t>(tope, 1)) {
+    m_mejores.reserve(m_tope + 1);
+}
+
+void Buscador::Cosecha::anadir(const Candidato& c, bool esCarpeta) {
+    if (esCarpeta) ++m_carpetas; else ++m_archivos;
+
+    // Monticulo de minimos por puntuacion preliminar: en la cima esta siempre
+    // el peor de los guardados, que es con el unico que hay que comparar.
+    const auto peorPrimero = [](const Candidato& a, const Candidato& b) {
+        return a.preliminar > b.preliminar;
+    };
+
+    if (m_mejores.size() < m_tope) {
+        m_mejores.push_back(c);
+        std::push_heap(m_mejores.begin(), m_mejores.end(), peorPrimero);
+        return;
+    }
+    if (c.preliminar <= m_mejores.front().preliminar) return;
+
+    std::pop_heap(m_mejores.begin(), m_mejores.end(), peorPrimero);
+    m_mejores.back() = c;
+    std::push_heap(m_mejores.begin(), m_mejores.end(), peorPrimero);
+}
+
+void Buscador::reunirPorNombre(const QByteArray& aguja, Cosecha* cosecha,
+                               std::vector<bool>* yaVistas) const {
+    if (aguja.isEmpty() || m_filas.empty()) return;
+
+    const char* base = m_nombres.constData();
+    const qsizetype total = m_nombres.size();
+    const int nAguja = aguja.size();
+    const size_t nFilas = m_filas.size();
+
+    const int ancla = anclaDe(aguja, m_frecNombres);
+    qsizetype pos = 0;
+    size_t fila = 0;
+
+    for (;;) {
+        pos = buscarBytes(base, total, aguja, pos, ancla);
+        if (pos < 0) break;
+
+        // Las coincidencias salen en orden creciente, asi que el cursor de fila
+        // solo avanza: no hay que buscar la fila en cada acierto.
+        while (fila + 1 < nFilas
+               && m_filas[fila + 1].nombreDesde <= static_cast<quint32>(pos))
+            ++fila;
+        const Fila& f = m_filas[fila];
+        const auto inicio = static_cast<qsizetype>(f.nombreDesde);
+        const auto fin = inicio + static_cast<qsizetype>(f.nombreLargo);
+
+        // Si se sale del final de este nombre, no cuenta.
+        if (pos + nAguja > fin) {
+            pos = fin + 1;
+            if (pos >= total) break;
+            continue;
+        }
+
+        Candidato c;
+        c.fila = static_cast<quint32>(fila);
+        c.largoEnNombre = nAguja;
+        c.desdeEnNombre = static_cast<qint32>(pos - inicio);
+
+        const int largoNombre = static_cast<int>(f.nombreLargo);
+        if (c.desdeEnNombre == 0 && nAguja == largoNombre)
+            c.como = Coincidencia::Exacta;
+        else if (c.desdeEnNombre == 0)
+            c.como = Coincidencia::PorElPrincipio;
+        else if (esSeparadorDePalabra(base[pos - 1]))
+            c.como = Coincidencia::PorPalabra;
+        else
+            c.como = Coincidencia::EnElNombre;
+
+        c.preliminar = puntosPorClase(c.como) + puntosPorBrevedad(largoNombre)
+                       + puntosPorRutaCorta(largoDeLaRuta(f));
+        cosecha->anadir(c, f.esCarpeta != 0);
+        if (yaVistas) (*yaVistas)[fila] = true;
+
+        // Una fila cuenta una vez: se salta al principio de la siguiente.
+        pos = fin + 1;
+        if (pos >= total) break;
+    }
+}
+
+void Buscador::reunirPorRuta(const QByteArray& aguja, const std::vector<bool>& yaVistas,
+                             Cosecha* cosecha) const {
+    if (aguja.isEmpty() || m_tramosCarpeta.empty()) return;
+
+    // Primero se mira que carpetas contienen lo buscado. Como estan sin
+    // repetir, esto recorre unos pocos megas aunque el disco tenga un millon
+    // de archivos.
+    std::vector<bool> carpetaCoincide(m_tramosCarpeta.size(), false);
+    bool alguna = false;
+
+    const char* base = m_carpetas.constData();
+    const qsizetype total = m_carpetas.size();
+    const int nAguja = aguja.size();
+
+    const int ancla = anclaDe(aguja, m_frecCarpetas);
+    qsizetype pos = 0;
+    size_t cual = 0;
+    for (;;) {
+        pos = buscarBytes(base, total, aguja, pos, ancla);
+        if (pos < 0) break;
+
+        while (cual + 1 < m_tramosCarpeta.size()
+               && m_tramosCarpeta[cual + 1].desde <= static_cast<quint32>(pos))
+            ++cual;
+        const Tramo& t = m_tramosCarpeta[cual];
+        const auto fin = static_cast<qsizetype>(t.desde) + t.largo;
+
+        if (pos + nAguja <= fin) {
+            carpetaCoincide[cual] = true;
+            alguna = true;
+        }
+        pos = fin + 1;
+        if (pos >= total) break;
+    }
+    if (!alguna) return;
+
+    // Y despues, quien esta dentro de alguna de ellas y no habia coincidido ya
+    // por el nombre.
+    for (size_t i = 0; i < m_filas.size(); ++i) {
+        if (i < yaVistas.size() && yaVistas[i]) continue;
+        const Fila& f = m_filas[i];
+        if (!carpetaCoincide[f.carpeta]) continue;
+
+        Candidato c;
+        c.fila = static_cast<quint32>(i);
+        c.como = Coincidencia::EnLaRuta;
+        c.desdeEnNombre = -1;
+        c.preliminar = puntosPorClase(c.como)
+                       + puntosPorBrevedad(static_cast<int>(f.nombreLargo))
+                       + puntosPorRutaCorta(largoDeLaRuta(f));
+        cosecha->anadir(c, f.esCarpeta != 0);
+    }
+}
+
+void Buscador::reunirPorPatron(const QString& patron, Cosecha* cosecha,
+                               qint64* peso) const {
+    // La forma "carpeta\patron" limita la busqueda a esa carpeta y a lo que
+    // cuelga de ella, que es lo que hace la maqueta: quien escribe
+    // "D:\assets\*.jpg" quiere las imagenes de ahi dentro, esten en la carpeta
+    // o en una subcarpeta.
+    QString carpeta;
+    QString soloNombre = patron;
+    const int barra = patron.lastIndexOf(QLatin1Char('\\'));
+    if (barra >= 0) {
+        carpeta = patron.left(barra);
+        soloNombre = patron.mid(barra + 1);
+    }
+    if (soloNombre.isEmpty()) soloNombre = QStringLiteral("*");
+
+    const Patron comparador(plegar(soloNombre).toUtf8());
+
+    // Si se limita a una carpeta, se decide una vez por carpeta y no una vez
+    // por archivo.
+    std::vector<bool> carpetaVale;
+    if (!carpeta.isEmpty()) {
+        QByteArray dir = plegar(carpeta).toUtf8();
+        while (dir.endsWith('\\')) dir.chop(1);
+
+        carpetaVale.assign(m_tramosCarpeta.size(), false);
+        const char* base = m_carpetas.constData();
+        for (size_t i = 0; i < m_tramosCarpeta.size(); ++i) {
+            const Tramo& t = m_tramosCarpeta[i];
+            if (t.largo < static_cast<quint32>(dir.size())) continue;
+            const char* texto = base + t.desde;
+            if (std::memcmp(texto, dir.constData(), static_cast<size_t>(dir.size())) != 0)
+                continue;
+            if (t.largo == static_cast<quint32>(dir.size())
+                || texto[dir.size()] == '\\')
+                carpetaVale[i] = true;
+        }
+    }
+
+    const char* nombres = m_nombres.constData();
+    for (size_t i = 0; i < m_filas.size(); ++i) {
+        const Fila& f = m_filas[i];
+        if (!carpetaVale.empty() && !carpetaVale[f.carpeta]) continue;
+
+        const char* nombre = nombres + f.nombreDesde;
+        const int largo = static_cast<int>(f.nombreLargo);
+        if (!comparador.encaja(nombre, largo)) continue;
+
+        Candidato c;
+        c.fila = static_cast<quint32>(i);
+        c.como = Coincidencia::EnElNombre;
+        c.desdeEnNombre = -1;
+        c.preliminar = puntosPorBrevedad(largo) + puntosPorRutaCorta(largoDeLaRuta(f));
+        cosecha->anadir(c, f.esCarpeta != 0);
+
+        if (peso && f.tamano > 0) *peso += f.tamano;
+    }
+}
+
+// ── de candidatos a resultados: aqui si se va a la base ─────────────────────
+
+QList<Resultado> Buscador::materializar(std::vector<Candidato>& candidatos,
+                                        const Consulta& c) const {
+    QList<Resultado> filas;
+    if (candidatos.empty()) return filas;
+
+    // La cosecha ya dejo solo los mejores; aqui solo hay que ponerlos en orden.
+    const size_t cuantos = std::min(candidatos.size(), topeDeCandidatos(c));
+    std::sort(candidatos.begin(), candidatos.end(),
+              [](const Candidato& a, const Candidato& b) {
+                  return a.preliminar > b.preliminar;
+              });
+
+    QList<qint64> ids;
+    ids.reserve(static_cast<qsizetype>(cuantos));
+    for (size_t i = 0; i < cuantos; ++i) ids.append(m_filas[candidatos[i].fila].id);
+    const QList<Entrada> entradas = m_indice.porIds(ids);
+
+    const char* nombres = m_nombres.constData();
+    for (size_t i = 0; i < cuantos && i < static_cast<size_t>(entradas.size()); ++i) {
+        const Candidato& cand = candidatos[i];
+        const Entrada& e = entradas.at(static_cast<qsizetype>(i));
+        if (e.ruta.isEmpty()) continue;
+
+        Resultado r;
+        r.entrada = e;
+        r.clase = e.esCarpeta() ? ClaseGrupo::Carpetas : ClaseGrupo::Archivos;
+        r.como = cand.como;
+        if (cand.desdeEnNombre >= 0) {
+            const char* nombre = nombres + m_filas[cand.fila].nombreDesde;
+            r.resalteDesde = caracteresEn(nombre, cand.desdeEnNombre);
+            r.resalteLargo = caracteresEn(nombre + cand.desdeEnNombre,
+                                          cand.largoEnNombre);
+        }
+        filas.append(r);
+    }
+    return filas;
+}
+
+// ── busqueda ────────────────────────────────────────────────────────────────
+
+Resultados Buscador::buscar(const Consulta& c) const {
+    QElapsedTimer reloj;
+    reloj.start();
+
+    Resultados res;
+    const QString texto = c.texto.trimmed();
+
+    const QStringList listaFavoritos = m_indice.favoritos();
+    const QSet<QString> favoritos(listaFavoritos.constBegin(), listaFavoritos.constEnd());
+    res.totalFavoritos = favoritos.size();
+
+    auto acabarDePuntuar = [&](QList<Resultado>* lista) {
+        for (Resultado& r : *lista) {
+            const QString ruta = r.ruta();
+            r.favorito = favoritos.contains(ruta);
+            r.puntuacion = puntosPorClase(r.como) + puntosPorBrevedad(r.nombre().size())
+                           + puntosPorRutaCorta(ruta.size())
+                           + qMin(m_indice.vecesAbierto(ruta), kAperturasQueCuentan)
+                                 * kPuntoPorApertura
+                           + puntosPorRecencia(m_indice.ultimaApertura(ruta))
+                           + (r.favorito ? kPuntoFavorito : 0);
+        }
+    };
+    auto ordenar = [&](QList<Resultado>* lista) {
+        std::stable_sort(lista->begin(), lista->end(),
+                         [&](const Resultado& a, const Resultado& b) {
+                             switch (c.orden) {
+                                 case Orden::Nombre:
+                                     return a.nombre().localeAwareCompare(b.nombre()) < 0;
+                                 case Orden::Tamano:
+                                     return a.entrada.tamano > b.entrada.tamano;
+                                 case Orden::Modificado:
+                                     return a.entrada.modificado > b.entrada.modificado;
+                                 case Orden::Relevancia:
+                                     break;
+                             }
+                             if (a.puntuacion != b.puntuacion)
+                                 return a.puntuacion > b.puntuacion;
+                             return a.nombre().localeAwareCompare(b.nombre()) < 0;
+                         });
+    };
+    auto recortar = [&](QList<Resultado>* lista) {
+        if (lista->size() > c.limite)
+            lista->erase(lista->begin() + c.limite, lista->end());
+    };
+
+    // ── sin texto: favoritos y recientes ────────────────────────────────
+    if (texto.isEmpty()) {
+        res.sinTexto = true;
+        if (!c.favoritosAlAbrir) {
+            res.msTardados = reloj.elapsed();
+            return res;
+        }
+
+        const QList<Aplicacion> apps = m_indice.aplicaciones();
+        Grupo favs;
+        favs.clase = ClaseGrupo::Favoritos;
+        for (const QString& ruta : listaFavoritos) {
+            Resultado r;
+            r.favorito = true;
+            r.entrada = m_indice.porRuta(ruta);
+            if (r.entrada.ruta.isEmpty()) {
+                // Los favoritos aceptan aplicaciones, archivos y carpetas por
+                // igual, asi que lo que no es una entrada puede ser una app.
+                for (const Aplicacion& a : apps) {
+                    if (a.lanzador != ruta) continue;
+                    r.app = a;
+                    r.esAplicacion = true;
+                    r.clase = ClaseGrupo::Aplicaciones;
+                    break;
+                }
+                if (!r.esAplicacion) continue;
+            } else {
+                r.clase = r.entrada.esCarpeta() ? ClaseGrupo::Carpetas
+                                                : ClaseGrupo::Archivos;
+            }
+            favs.filas.append(r);
+        }
+        if (!favs.filas.isEmpty()) {
+            recortar(&favs.filas);
+            res.grupos.append(favs);
+        }
+
+        Grupo recientes;
+        recientes.clase = ClaseGrupo::Recientes;
+        for (const QString& ruta : m_indice.recientes(c.limite * 2)) {
+            if (favoritos.contains(ruta)) continue;
+            Resultado r;
+            r.entrada = m_indice.porRuta(ruta);
+            if (r.entrada.ruta.isEmpty()) continue;
+            r.clase = r.entrada.esCarpeta() ? ClaseGrupo::Carpetas : ClaseGrupo::Archivos;
+            recientes.filas.append(r);
+        }
+        if (!recientes.filas.isEmpty()) {
+            recortar(&recientes.filas);
+            res.grupos.append(recientes);
+        }
+
+        res.msTardados = reloj.elapsed();
+        return res;
+    }
+
+    // ── modo patron ─────────────────────────────────────────────────────
+    if (c.comodines && tieneComodines(texto)) {
+        res.modoPatron = true;
+        res.patron = texto;
+
+        Cosecha cosecha(topeDeCandidatos(c));
+        qint64 peso = 0;
+        reunirPorPatron(texto, &cosecha, &peso);
+
+        Grupo grupo;
+        grupo.clase = ClaseGrupo::Patron;
+        // La cabecera dice cuantas hay y cuanto pesan **todas**, no solo las
+        // que caben en pantalla.
+        grupo.coincidencias = cosecha.total();
+        grupo.peso = peso;
+
+        QList<Resultado> filas = materializar(cosecha.mejores(), c);
+        // El tipo se respeta tambien aqui: si se pidio solo carpetas, van solo
+        // carpetas.
+        filas.removeIf([&](const Resultado& r) {
+            return r.entrada.esCarpeta() ? !c.carpetas : !c.archivos;
+        });
+        acabarDePuntuar(&filas);
+        if (c.soloFavoritos)
+            filas.removeIf([](const Resultado& r) { return !r.favorito; });
+        ordenar(&filas);
+
+        res.totalCarpetas = cosecha.carpetas();
+        res.totalArchivos = cosecha.archivos();
+
+        recortar(&filas);
+        grupo.filas = filas;
+        res.grupos.append(grupo);
+
+        // En modo patron no se mezclan aplicaciones ni la sugerencia web.
+        res.msTardados = reloj.elapsed();
+        return res;
+    }
+
+    // ── busqueda normal ─────────────────────────────────────────────────
+    const QByteArray aguja = plegar(texto).toUtf8();
+
+    // Lo que ya coincidio por el nombre no vuelve a contar por la ruta.
+    std::vector<bool> yaVistas(m_filas.size(), false);
+
+    Cosecha cosecha(topeDeCandidatos(c));
+    reunirPorNombre(aguja, &cosecha, &yaVistas);
+    reunirPorRuta(aguja, yaVistas, &cosecha);
+
+    QList<Resultado> todo = materializar(cosecha.mejores(), c);
+
+    QList<Resultado> carpetas, archivos;
+    for (const Resultado& r : todo) {
+        if (r.entrada.esCarpeta()) {
+            if (c.carpetas) carpetas.append(r);
+        } else if (c.archivos) {
+            archivos.append(r);
+        }
+    }
+
+    // Dentro de los archivos, si esta activado.
+    if (c.contenido && c.archivos) {
+        QSet<QString> yaEstan;
+        for (const Resultado& r : archivos) yaEstan.insert(r.entrada.ruta);
+        for (const QString& ruta : m_indice.buscarEnContenido(texto, c.limite * 2)) {
+            if (yaEstan.contains(ruta)) continue;
+            Resultado r;
+            r.entrada = m_indice.porRuta(ruta);
+            if (r.entrada.ruta.isEmpty() || r.entrada.esCarpeta()) continue;
+            r.clase = ClaseGrupo::Archivos;
+            r.como = Coincidencia::EnElContenido;
+            archivos.append(r);
+        }
+    }
+
+    // Aplicaciones: van aparte, nunca mezcladas con archivos ni carpetas.
+    QList<Resultado> apps;
+    if (c.aplicaciones) {
+        const QString plegado = plegar(texto);
+        for (const Aplicacion& a : m_indice.aplicaciones()) {
+            const QString nombre = plegar(a.nombre);
+            const int donde = nombre.indexOf(plegado);
+            if (donde < 0) continue;
+
+            Resultado r;
+            r.esAplicacion = true;
+            r.app = a;
+            r.clase = ClaseGrupo::Aplicaciones;
+            r.resalteDesde = donde;
+            r.resalteLargo = plegado.size();
+            if (nombre == plegado)
+                r.como = Coincidencia::Exacta;
+            else if (donde == 0)
+                r.como = Coincidencia::PorElPrincipio;
+            else if (esSeparadorDePalabra(nombre.at(donde - 1)))
+                r.como = Coincidencia::PorPalabra;
+            else
+                r.como = Coincidencia::EnElNombre;
+            apps.append(r);
+        }
+    }
+
+    for (QList<Resultado>* lista : {&apps, &carpetas, &archivos}) {
+        acabarDePuntuar(lista);
+        if (c.soloFavoritos)
+            lista->removeIf([](const Resultado& r) { return !r.favorito; });
+        ordenar(lista);
+    }
+
+    // Los contadores de las pestanas cuentan todo lo que hay, aunque solo se
+    // enseñe un puñado.
+    res.totalAplicaciones = apps.size();
+    res.totalCarpetas = c.carpetas ? cosecha.carpetas() : 0;
+    res.totalArchivos = c.archivos ? cosecha.archivos() : 0;
+
+    for (QList<Resultado>* lista : {&apps, &carpetas, &archivos}) recortar(lista);
+
+    // El orden de los grupos es lo unico que cambia con "primero las apps".
+    auto anadir = [&](ClaseGrupo clase, const QList<Resultado>& filas) {
+        if (filas.isEmpty()) return;
+        Grupo g;
+        g.clase = clase;
+        g.filas = filas;
+        res.grupos.append(g);
+    };
+
+    if (c.aplicacionesPrimero) {
+        anadir(ClaseGrupo::Aplicaciones, apps);
+        anadir(ClaseGrupo::Carpetas, carpetas);
+        anadir(ClaseGrupo::Archivos, archivos);
+    } else {
+        anadir(ClaseGrupo::Carpetas, carpetas);
+        anadir(ClaseGrupo::Archivos, archivos);
+        anadir(ClaseGrupo::Aplicaciones, apps);
+    }
+
+    res.sugerenciaWeb = c.sugerirWeb;
+    res.msTardados = reloj.elapsed();
+    return res;
+}
+
+bool Buscador::registrarApertura(const QString& ruta) {
+    return m_indice.registrarApertura(ruta);
+}
+
+}  // namespace lemon

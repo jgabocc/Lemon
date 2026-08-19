@@ -6,6 +6,7 @@ add_library(lemon-core STATIC
   include/lemon/Ajustes.h
   include/lemon/Entrada.h
   include/lemon/Indice.h
+  include/lemon/Buscador.h
   include/lemon/Exclusiones.h
   include/lemon/Escaner.h
   include/lemon/Aplicaciones.h
@@ -16,6 +17,8 @@ add_library(lemon-core STATIC
   src/Ajustes.cpp
   src/Entrada.cpp
   src/Indice.cpp
+  src/IndiceConsultas.cpp
+  src/Buscador.cpp
   src/Exclusiones.cpp
   src/Escaner.cpp
   src/Aplicaciones.cpp

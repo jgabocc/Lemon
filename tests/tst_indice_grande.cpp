@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "lemon/Buscador.h"
 #include "lemon/Escaner.h"
 #include "lemon/Indice.h"
 #include "lemon/plataforma/Volumenes.h"
@@ -99,6 +100,7 @@ void PruebaIndiceGrande::elIndiceCabeEnLoPrevisto() {
     // El criterio de la fase: del orden de 350 MB por millon.
     QVERIFY2(porMillonMB < 350.0,
              qPrintable(QStringLiteral("%1 MB por millon").arg(porMillonMB, 0, 'f', 0)));
+
 }
 
 // El segundo pase —peso y fechas— no necesita permisos especiales, así que se
@@ -147,18 +149,19 @@ void PruebaIndiceGrande::escanearElDiscoDeVerdad() {
     auto volumenes = crearVolumenes();
     QVERIFY(volumenes != nullptr);
 
-    QString letra;
+    // Todos los discos internos del equipo. Las unidades extraibles se quedan
+    // fuera a proposito: van y vienen, y dejarian el indice lleno de rutas de
+    // un pendrive que ya no esta.
+    QStringList unidades;
     for (const InfoVolumen& v : volumenes->listar())
-        if (v.sirve()) {
-            letra = v.letra;
-            break;
-        }
-    if (letra.isEmpty()) QSKIP("este equipo no tiene ninguna unidad con tabla maestra");
+        if (v.sirve()) unidades.append(v.letra);
+    if (unidades.isEmpty())
+        QSKIP("este equipo no tiene ninguna unidad con tabla maestra");
 
     {
         // Se prueba a leer un solo registro: si el sistema no deja, no tiene
         // sentido seguir.
-        auto sonda = volumenes->abrir(letra);
+        auto sonda = volumenes->abrir(unidades.first());
         const bool sePuede =
             sonda && sonda->recorrerTablaMaestra([](const RegistroArchivo&) { return false; });
         if (!sePuede)
@@ -174,10 +177,23 @@ void PruebaIndiceGrande::escanearElDiscoDeVerdad() {
     QVERIFY(i.abrir(ruta));
     Escaner e(i, *volumenes);
 
-    QElapsedTimer reloj;
-    reloj.start();
-    QVERIFY2(e.escanearVolumen(letra), "no se pudo leer la tabla maestra");
-    const qint64 ms = reloj.elapsed();
+    qint64 msTotal = 0;
+    for (const QString& letra : unidades) {
+        QElapsedTimer reloj;
+        reloj.start();
+        QVERIFY2(e.escanearVolumen(letra), qPrintable(letra));
+        const qint64 ms = reloj.elapsed();
+        msTotal += ms;
+
+        const qint64 cuantos = i.contarEnVolumen(letra);
+        qInfo("%s: %lld elementos en %lld ms", qPrintable(letra), cuantos, ms);
+
+        // El criterio de la fase: cada volumen, por debajo de un minuto.
+        QVERIFY2(ms < 60000,
+                 qPrintable(QStringLiteral("%1 tardo %2 ms").arg(letra).arg(ms)));
+        QVERIFY2(cuantos > 1000,
+                 qPrintable(QStringLiteral("%1 salio casi vacio").arg(letra)));
+    }
 
     const EstadoIndice st = i.estado();
     i.cerrar();
@@ -186,16 +202,84 @@ void PruebaIndiceGrande::escanearElDiscoDeVerdad() {
     for (const QString& extra : {QStringLiteral("-wal"), QStringLiteral("-shm")})
         bytes += QFileInfo(ruta + extra).size();
     const double porMillonMB =
-        st.elementos() > 0 ? double(bytes) / st.elementos() * 1000000.0 / (1024.0 * 1024.0)
-                           : 0.0;
+        st.elementos() > 0
+            ? double(bytes) / st.elementos() * 1000000.0 / (1024.0 * 1024.0)
+            : 0.0;
 
-    qInfo("%s: %lld archivos y %lld carpetas en %lld ms; %.0f MB por millon",
-          qPrintable(letra), st.archivos, st.carpetas, ms, porMillonMB);
+    qInfo("%s: %lld archivos y %lld carpetas en %lld ms; el indice ocupa %.0f MB "
+          "(%.0f MB por millon)",
+          qPrintable(unidades.join(QLatin1String(" + "))), st.archivos, st.carpetas,
+          msTotal, double(bytes) / (1024.0 * 1024.0), porMillonMB);
 
-    QVERIFY2(st.elementos() > 1000, "la unidad salio casi vacia: algo no se leyo");
-    QVERIFY2(ms < 60000, qPrintable(QStringLiteral("tardo %1 ms").arg(ms)));
     QVERIFY2(porMillonMB < 350.0,
              qPrintable(QStringLiteral("%1 MB por millon").arg(porMillonMB, 0, 'f', 0)));
+
+    // Y ahora lo importante: que buscar sobre ese disco de verdad sea
+    // instantaneo. Los datos sinteticos son comodos, pero las rutas reales
+    // tienen otra pinta.
+    QVERIFY(i.abrir(ruta));
+    Buscador b(i);
+
+    QElapsedTimer reloj;
+    reloj.start();
+    QVERIFY(b.recargar());
+    qInfo("volcar %d entradas de verdad a memoria cuesta %lld ms", b.enMemoria(),
+          reloj.elapsed());
+    QCOMPARE(b.enMemoria(), int(st.elementos()));
+
+    // Cosas que de verdad hay en cualquier Windows, y un comodin.
+    for (const char* texto : {"w", "sys", "windows", "kernel32.dll", "*.dll",
+                              "system32", "notepad"}) {
+        Consulta c;
+        c.texto = QString::fromLatin1(texto);
+        c.limite = 20;
+        b.buscar(c);  // una para calentar
+
+        reloj.restart();
+        constexpr int kVeces = 5;
+        Resultados r;
+        for (int n = 0; n < kVeces; ++n) r = b.buscar(c);
+        const double ms = double(reloj.elapsed()) / kVeces;
+
+        qInfo("  \"%s\": %.1f ms, %d resultados", texto, ms, r.total());
+        QVERIFY2(ms < 30.0,
+                 qPrintable(QStringLiteral("%1 ms buscando \"%2\"")
+                                .arg(ms, 0, 'f', 1)
+                                .arg(QLatin1String(texto))));
+    }
+
+    // Un archivo que existe seguro tiene que salir, con su ruta entera bien
+    // armada: si el remonte de padres fallara, saldria truncada o vacia.
+    //
+    // Ojo con cual: en Windows, casi todo lo de System32 es un enlace duro a
+    // una copia en el almacen de componentes. La tabla maestra guarda un solo
+    // registro por archivo con un solo nombre, asi que de los dos nombres solo
+    // se indexa uno —normalmente el del almacen—. El archivo esta, y la ruta
+    // que se da es valida y abre el mismo contenido, pero no tiene por que ser
+    // la de System32.
+    Consulta c;
+    c.texto = QStringLiteral("kernel32.dll");
+    c.limite = 20;
+    const QList<Resultado> filas = b.buscar(c).enOrden();
+    QVERIFY2(!filas.isEmpty(), "no aparecio kernel32.dll");
+
+    for (const Resultado& x : filas) {
+        const QString encontrada = x.ruta();
+        // Ruta absoluta, con su unidad, y sin barras repetidas ni a medias.
+        QVERIFY2(encontrada.size() > 3 && encontrada.at(1) == QLatin1Char(':')
+                     && encontrada.at(2) == QLatin1Char('\\'),
+                 qPrintable(encontrada));
+        QVERIFY2(!encontrada.contains(QLatin1String("\\\\")), qPrintable(encontrada));
+        // Se busca por partes del nombre, asi que tambien salen cosas como
+        // "kernel32.dll.mui": lo que tiene que cumplirse es que el nombre
+        // contenga lo buscado y que la ruta acabe justo en ese nombre.
+        QVERIFY2(x.nombre().contains(QStringLiteral("kernel32.dll"), Qt::CaseInsensitive),
+                 qPrintable(x.nombre()));
+        QVERIFY2(encontrada.endsWith(x.nombre(), Qt::CaseInsensitive),
+                 qPrintable(encontrada));
+        // Y sobre todo: que ese archivo exista de verdad en el disco.
+        QVERIFY2(QFileInfo::exists(encontrada), qPrintable(encontrada));
+    }
 }
 
 LEMON_PRUEBA(PruebaIndiceGrande);

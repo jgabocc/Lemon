@@ -80,6 +80,12 @@ public:
                   const std::function<void(const Entrada&)>& porCada) const;
 
     Entrada porRuta(const QString& ruta) const;
+    Entrada porId(qint64 id) const;
+    QList<Entrada> porIds(const QList<qint64>& ids) const;
+
+    // Recorre todas las entradas, de todos los volúmenes. Es lo que usa el
+    // buscador para volcar el índice a memoria al arrancar.
+    bool recorrerTodo(const std::function<void(const Entrada&)>& porCada) const;
     QList<Entrada> hijos(const QString& volumen, quint64 refPadre) const;
 
     // ── tamaños que llegan después ──────────────────────────────────────
@@ -91,6 +97,40 @@ public:
     // ── aplicaciones ────────────────────────────────────────────────────
     bool reemplazarAplicaciones(const QList<Aplicacion>& apps);
     QList<Aplicacion> aplicaciones() const;
+
+    // ── uso ─────────────────────────────────────────────────────────────
+    // Cada vez que se abre algo se anota. Es lo que desempata el orden de los
+    // resultados: lo reciente y lo que más se usa suben.
+    bool registrarApertura(const QString& ruta);
+    int vecesAbierto(const QString& ruta) const;
+    QDateTime ultimaApertura(const QString& ruta) const;
+    // Lo último que se abrió, de más reciente a más antiguo.
+    QStringList recientes(int limite) const;
+    bool olvidarUsos();
+
+    // ── favoritos ───────────────────────────────────────────────────────
+    // Aceptan aplicaciones, archivos y carpetas por igual.
+    bool anadirFavorito(const QString& ruta);
+    bool quitarFavorito(const QString& ruta);
+    bool esFavorito(const QString& ruta) const;
+    QStringList favoritos() const;  // en el orden manual guardado
+    bool moverFavorito(const QString& ruta, int posicion);
+
+    // ── contenido de los archivos ───────────────────────────────────────
+    // Tabla aparte, solo para el texto de dentro. El nombre nunca se busca
+    // aquí: para eso está GLOB sobre la columna plegada.
+    bool indexarContenido(const QString& ruta, const QString& texto);
+    bool olvidarContenido(const QString& ruta);
+    bool tieneContenido(const QString& ruta) const;
+    qint64 archivosConContenido() const;
+    // Las rutas cuyo texto contiene lo buscado.
+    QStringList buscarEnContenido(const QString& texto, int limite) const;
+
+    // ── búsqueda por nombre en la propia base ───────────────────────────
+    // Es la vía de referencia: GLOB sobre la columna plegada, nunca texto
+    // completo. El buscador trabaja sobre una copia en memoria por rapidez,
+    // y las pruebas comprueban que las dos dan lo mismo.
+    QList<Entrada> porPatronDeNombre(const QString& patron, int limite) const;
 
     // ── exclusiones ─────────────────────────────────────────────────────
     bool reemplazarExclusiones(const QList<Exclusion>& reglas);

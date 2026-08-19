@@ -12,7 +12,7 @@ namespace {
 
 // Versión del esquema. Si sube, el índice se descarta y se vuelve a escanear:
 // reconstruirlo cuesta segundos y migrar cuesta errores.
-constexpr int kVersionEsquema = 1;
+constexpr int kVersionEsquema = 2;
 
 QString textoDe(sqlite3_stmt* s, int col) {
     const auto* t = sqlite3_column_text(s, col);
@@ -139,6 +139,9 @@ bool Indice::crearEsquema() {
                 "DROP TABLE IF EXISTS entradas;"
                 "DROP TABLE IF EXISTS aplicaciones;"
                 "DROP TABLE IF EXISTS exclusiones;"
+                "DROP TABLE IF EXISTS usos;"
+                "DROP TABLE IF EXISTS favoritos;"
+                "DROP TABLE IF EXISTS contenido;"
                 "DROP TABLE IF EXISTS meta;")))
             return false;
     }
@@ -190,6 +193,28 @@ CREATE TABLE IF NOT EXISTS exclusiones (
   valor  TEXT    NOT NULL,
   activa INTEGER NOT NULL DEFAULT 1,
   UNIQUE(clase, valor)
+);
+
+-- Lo que se abre y cuando: desempata el orden de los resultados.
+CREATE TABLE IF NOT EXISTS usos (
+  ruta   TEXT PRIMARY KEY,
+  veces  INTEGER NOT NULL DEFAULT 0,
+  ultima INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_usos_ultima ON usos(ultima DESC);
+
+-- Favoritos, con su orden manual.
+CREATE TABLE IF NOT EXISTS favoritos (
+  ruta     TEXT PRIMARY KEY,
+  posicion INTEGER NOT NULL DEFAULT 0
+);
+
+-- El texto de dentro de los archivos, aparte del resto. Aqui si manda la
+-- busqueda de texto completo; el nombre nunca se busca por aqui.
+CREATE VIRTUAL TABLE IF NOT EXISTS contenido USING fts5(
+  ruta UNINDEXED,
+  texto,
+  tokenize = 'unicode61 remove_diacritics 2'
 );
 )"));
     if (!ok) return false;
@@ -371,6 +396,55 @@ Entrada Indice::porRuta(const QString& ruta) const {
     if (sqlite3_step(s) == SQLITE_ROW) e = leerEntrada(s);
     sqlite3_finalize(s);
     return e;
+}
+
+Entrada Indice::porId(qint64 id) const {
+    Entrada e;
+    if (!m_db) return e;
+    const QString sql = QStringLiteral("SELECT %1 FROM entradas WHERE id = ?")
+                            .arg(QLatin1String(kColumnas));
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, sql.toUtf8().constData(), -1, &s, nullptr) != SQLITE_OK)
+        return e;
+    sqlite3_bind_int64(s, 1, id);
+    if (sqlite3_step(s) == SQLITE_ROW) e = leerEntrada(s);
+    sqlite3_finalize(s);
+    return e;
+}
+
+QList<Entrada> Indice::porIds(const QList<qint64>& ids) const {
+    QList<Entrada> r;
+    if (!m_db || ids.isEmpty()) return r;
+
+    // Una sola sentencia reutilizada: preparar es lo caro, no ejecutar.
+    const QString sql = QStringLiteral("SELECT %1 FROM entradas WHERE id = ?")
+                            .arg(QLatin1String(kColumnas));
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, sql.toUtf8().constData(), -1, &s, nullptr) != SQLITE_OK)
+        return r;
+    r.reserve(ids.size());
+    for (const qint64 id : ids) {
+        sqlite3_reset(s);
+        sqlite3_bind_int64(s, 1, id);
+        if (sqlite3_step(s) == SQLITE_ROW) r.append(leerEntrada(s));
+        else r.append(Entrada{});
+    }
+    sqlite3_finalize(s);
+    return r;
+}
+
+bool Indice::recorrerTodo(const std::function<void(const Entrada&)>& porCada) const {
+    if (!m_db) return false;
+    const QString sql = QStringLiteral("SELECT %1 FROM entradas ORDER BY id")
+                            .arg(QLatin1String(kColumnas));
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, sql.toUtf8().constData(), -1, &s, nullptr) != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    while (sqlite3_step(s) == SQLITE_ROW) porCada(leerEntrada(s));
+    sqlite3_finalize(s);
+    return true;
 }
 
 QList<Entrada> Indice::hijos(const QString& volumen, quint64 refPadre) const {

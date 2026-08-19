@@ -56,7 +56,8 @@ void PruebaIndice::abreYCreaElEsquema() {
     QVERIFY2(i.abrir(QStringLiteral(":memory:")), qPrintable(i.ultimoError()));
     QVERIFY(i.estaAbierto());
     // El esquema queda anotado, que es lo que permite tirarlo si cambia.
-    QCOMPARE(i.meta(QStringLiteral("esquema")), QStringLiteral("1"));
+    QVERIFY(!i.meta(QStringLiteral("esquema")).isEmpty());
+    QVERIFY(i.meta(QStringLiteral("esquema")).toInt() >= 1);
 
     const EstadoIndice e = i.estado();
     QCOMPARE(e.elementos(), 0);

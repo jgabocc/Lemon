@@ -1,0 +1,230 @@
+// El motor de búsqueda.
+//
+// Escribir tiene que devolver lo correcto en menos de 30 ms con un millón de
+// entradas, y eso no se consigue preguntándole a la base en cada tecla. El
+// buscador vuelca una vez el índice a memoria —las rutas plegadas, una detrás
+// de otra en un solo bloque— y busca ahí. La base sigue siendo la fuente de
+// verdad: de ella salen los datos completos de los pocos resultados que se
+// enseñan.
+//
+// La coincidencia por nombre usa las mismas reglas que GLOB, que es como
+// manda la especificación; `Indice::porPatronDeNombre` hace la misma consulta
+// contra SQLite y las pruebas comprueban que las dos respuestas coinciden.
+#pragma once
+
+#include <QByteArray>
+#include <QList>
+#include <QString>
+
+#include <vector>
+
+#include "lemon/Entrada.h"
+
+namespace lemon {
+
+class Indice;
+
+enum class ClaseGrupo {
+    Aplicaciones,
+    Carpetas,
+    Archivos,
+    Favoritos,
+    Recientes,
+    Patron,   // modo comodín: todo junto, con el total y el peso
+    Web,      // la sugerencia de buscar en la web
+};
+
+// Cómo casó el texto buscado, que es lo que ordena los resultados.
+enum class Coincidencia {
+    Exacta = 0,      // el nombre entero
+    PorElPrincipio,  // el nombre empieza así
+    PorPalabra,      // empieza una palabra dentro del nombre
+    EnElNombre,      // en cualquier parte del nombre
+    EnLaRuta,        // no en el nombre, sí en la carpeta que lo contiene
+    EnElContenido,   // dentro del archivo
+    Ninguna,
+};
+
+enum class Orden {
+    Relevancia,
+    Nombre,
+    Tamano,
+    Modificado,
+};
+
+struct Consulta {
+    QString texto;
+
+    // Qué se busca. Por omisión, todo.
+    bool aplicaciones = true;
+    bool carpetas = true;
+    bool archivos = true;
+    bool soloFavoritos = false;
+
+    bool comodines = true;        // aceptar * y ?
+    bool contenido = false;       // buscar también dentro de los archivos
+    bool aplicacionesPrimero = true;
+    bool sugerirWeb = true;
+    bool favoritosAlAbrir = true;  // sin texto, enseñar favoritos y recientes
+
+    int limite = 20;
+    Orden orden = Orden::Relevancia;
+};
+
+struct Resultado {
+    ClaseGrupo clase = ClaseGrupo::Archivos;
+    Entrada entrada;      // en carpetas y archivos
+    Aplicacion app;       // en aplicaciones
+    bool esAplicacion = false;
+
+    Coincidencia como = Coincidencia::Ninguna;
+    int puntuacion = 0;
+    // Dónde resaltar dentro del nombre, en caracteres.
+    int resalteDesde = -1;
+    int resalteLargo = 0;
+    bool favorito = false;
+
+    QString nombre() const { return esAplicacion ? app.nombre : entrada.nombre; }
+    QString ruta() const { return esAplicacion ? app.lanzador : entrada.ruta; }
+};
+
+struct Grupo {
+    ClaseGrupo clase = ClaseGrupo::Archivos;
+    QList<Resultado> filas;
+    // Solo en modo comodín: cuántas coincidencias hay en total y cuánto pesan.
+    qint64 coincidencias = 0;
+    qint64 peso = 0;
+};
+
+struct Resultados {
+    QList<Grupo> grupos;
+    bool modoPatron = false;
+    QString patron;
+    bool sinTexto = false;
+    bool sugerenciaWeb = false;
+    qint64 msTardados = 0;
+
+    // Los contadores de las pestañas.
+    int totalAplicaciones = 0;
+    int totalCarpetas = 0;
+    int totalArchivos = 0;
+    int totalFavoritos = 0;
+
+    int total() const { return totalAplicaciones + totalCarpetas + totalArchivos; }
+    // Todas las filas seguidas, en el orden en que se enseñan.
+    QList<Resultado> enOrden() const;
+};
+
+// El texto de una cabecera de grupo, sin jerga. Lo usan la ventana y el CLI.
+QString nombreDeGrupo(ClaseGrupo g);
+
+// ¿Lleva comodines?
+bool tieneComodines(const QString& texto);
+
+class Buscador {
+public:
+    explicit Buscador(Indice& indice);
+    ~Buscador();
+
+    // Vuelca el índice a memoria. Hay que llamarlo al arrancar y cada vez que
+    // el índice cambie de arriba abajo.
+    bool recargar();
+    // Cuántas entradas hay cargadas.
+    int enMemoria() const;
+    bool cargado() const { return m_cargado; }
+
+    Resultados buscar(const Consulta& consulta) const;
+
+    // Anota que se abrió algo: es lo que hace subir lo reciente y lo usado.
+    bool registrarApertura(const QString& ruta);
+
+private:
+    // Una entrada del volcado en memoria.
+    //
+    // Ni la ruta ni el nombre se guardan enteros por fila: el nombre vive en
+    // un bloque comun y la carpeta que lo contiene, en un diccionario aparte
+    // que se comparte entre todos los archivos de esa carpeta. Un millon de
+    // entradas con rutas de verdad ocupa asi la tercera parte, y buscar lee la
+    // tercera parte de los bytes.
+    struct Fila {
+        qint64 id = 0;
+        qint64 tamano = 0;
+        quint32 nombreDesde = 0;  // dentro de m_nombres
+        quint32 nombreLargo = 0;
+        quint32 carpeta = 0;      // indice dentro de m_carpetas
+        quint8 esCarpeta = 0;
+    };
+
+    struct Tramo {
+        quint32 desde = 0;
+        quint32 largo = 0;
+    };
+
+    // Lo que se sabe de una coincidencia sin haber tocado todavia la base.
+    struct Candidato {
+        quint32 fila = 0;
+        Coincidencia como = Coincidencia::Ninguna;
+        qint32 desdeEnNombre = -1;  // en bytes
+        qint32 largoEnNombre = 0;
+        int preliminar = 0;
+    };
+
+    // Recoge candidatos quedandose solo con los mejores.
+    //
+    // Una palabra corriente —"sys" en un disco de Windows— aparece en cientos
+    // de miles de rutas. Guardarlas todas para luego tirar todas menos veinte
+    // cuesta mas que buscarlas. Aqui se lleva un monticulo del tamano justo:
+    // cada coincidencia se compara con la peor guardada y casi siempre se
+    // descarta en esa unica comparacion. Los totales de verdad se cuentan
+    // aparte, porque las pestanas los enseñan.
+    class Cosecha {
+    public:
+        explicit Cosecha(size_t tope);
+        void anadir(const Candidato& c, bool esCarpeta);
+
+        int carpetas() const { return m_carpetas; }
+        int archivos() const { return m_archivos; }
+        int total() const { return m_carpetas + m_archivos; }
+        std::vector<Candidato>& mejores() { return m_mejores; }
+
+    private:
+        std::vector<Candidato> m_mejores;
+        size_t m_tope;
+        int m_carpetas = 0;
+        int m_archivos = 0;
+    };
+
+    // Lo que mediria la ruta completa de esa fila, sin llegar a armarla.
+    int largoDeLaRuta(const Fila& f) const;
+
+    void reunirPorNombre(const QByteArray& aguja, Cosecha* cosecha,
+                         std::vector<bool>* yaVistas) const;
+    void reunirPorRuta(const QByteArray& aguja, const std::vector<bool>& yaVistas,
+                       Cosecha* cosecha) const;
+    void reunirPorPatron(const QString& patron, Cosecha* cosecha, qint64* peso) const;
+
+    // Convierte los mejores candidatos en resultados, que es cuando se va a la
+    // base a por los datos completos.
+    QList<Resultado> materializar(std::vector<Candidato>& candidatos,
+                                  const Consulta& c) const;
+
+    Indice& m_indice;
+    bool m_cargado = false;
+
+    // Los nombres plegados, uno tras otro, separados por un salto de linea:
+    // un caracter que en un nombre de Windows no puede aparecer, asi que
+    // ninguna coincidencia se cuela de una fila a la siguiente.
+    QByteArray m_nombres;
+    // Las carpetas plegadas, sin repetir, en el mismo formato.
+    QByteArray m_carpetas;
+
+    // Cuantas veces sale cada byte en cada bloque. Sirve para empezar a buscar
+    // por la letra menos corriente de la consulta: buscar "sys" arrancando por
+    // la "s" hace parar el recorrido a cada paso, y arrancando por la "y" no.
+    quint32 m_frecNombres[256] = {};
+    quint32 m_frecCarpetas[256] = {};
+    std::vector<Tramo> m_tramosCarpeta;
+    std::vector<Fila> m_filas;
+};
+
+}  // namespace lemon
