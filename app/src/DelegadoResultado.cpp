@@ -1,0 +1,391 @@
+#include "DelegadoResultado.h"
+
+#include <QFontMetrics>
+#include <QPainter>
+#include <QPainterPath>
+
+#include "Fuentes.h"
+#include "ModeloResultados.h"
+#include "ProveedorIconos.h"
+
+namespace lemon {
+
+namespace {
+
+// Medidas de la fila, de la sección 1.3.
+constexpr int kAltoFila = medida::filaAlto;
+constexpr int kAltoCabecera = 26;
+constexpr int kMargenLateral = medida::filaMargenLateral;
+constexpr int kRadioFila = medida::filaRadio;
+constexpr int kLadoIcono = medida::filaIcono;
+constexpr int kRadioIcono = medida::filaIconoRadio;
+constexpr int kSangriaTexto = 14;
+constexpr int kHueco = 10;
+
+QPainterPath redondeado(const QRectF& r, qreal radio) {
+    QPainterPath c;
+    c.addRoundedRect(r, radio, radio);
+    return c;
+}
+
+// Recorta un texto con puntos suspensivos si no cabe.
+QString recortar(const QFontMetrics& fm, const QString& texto, int ancho) {
+    return fm.elidedText(texto, Qt::ElideRight, ancho);
+}
+
+}  // namespace
+
+DelegadoResultado::DelegadoResultado(ProveedorIconos* iconos, QObject* padre)
+    : QStyledItemDelegate(padre), m_iconos(iconos) {}
+
+QSize DelegadoResultado::sizeHint(const QStyleOptionViewItem& opcion,
+                                  const QModelIndex& indice) const {
+    const auto* modelo = qobject_cast<const ModeloResultados*>(indice.model());
+    if (!modelo) return QStyledItemDelegate::sizeHint(opcion, indice);
+
+    const ModeloResultados::Fila& f = modelo->filaEn(indice.row());
+    switch (f.tipo) {
+        case ModeloResultados::TipoFila::Cabecera:
+            return {opcion.rect.width(), kAltoCabecera};
+        case ModeloResultados::TipoFila::Vacio: {
+            // El texto de vacío ocupa lo que necesite, en varias líneas.
+            const QFont fuente = Fuentes::interfaz(12);
+            const QFontMetrics fm(fuente);
+            const int ancho = qMax(120, opcion.rect.width() - 32);
+            const QRect caja =
+                fm.boundingRect(QRect(0, 0, ancho, 1000), Qt::TextWordWrap, f.titulo);
+            return {opcion.rect.width(), caja.height() + 34};
+        }
+        default:
+            return {opcion.rect.width(), kAltoFila};
+    }
+}
+
+QRect DelegadoResultado::areaDeLaEstrella(const QRect& fila) {
+    return QRect(fila.right() - kMargenLateral - 22, fila.center().y() - 11, 22, 22);
+}
+
+// ── piezas ──────────────────────────────────────────────────────────────────
+
+void DelegadoResultado::pintarFondoDeFila(QPainter* p,
+                                          const QStyleOptionViewItem& opcion) const {
+    const QRect area = opcion.rect.adjusted(kMargenLateral, 1, -kMargenLateral, -1);
+    const bool elegida = opcion.state & QStyle::State_Selected;
+    const bool encima = opcion.state & QStyle::State_MouseOver;
+
+    if (elegida) {
+        // Degradado horizontal que se apaga hacia la derecha, como la maqueta.
+        QLinearGradient g(area.topLeft(), area.topRight());
+        QColor fuerte = m_tema.cascara;
+        fuerte.setAlphaF(0.22f);
+        QColor flojo = m_tema.cascara;
+        flojo.setAlphaF(0.05f);
+        g.setColorAt(0, fuerte);
+        g.setColorAt(1, flojo);
+        p->fillPath(redondeado(area, kRadioFila), g);
+
+        // Y la barrita vertical de la izquierda.
+        QLinearGradient barra(area.topLeft(), area.bottomLeft());
+        barra.setColorAt(0, m_tema.brote);
+        barra.setColorAt(1, m_tema.pulpa);
+        const QRectF marca(area.left(), area.center().y() - 10, 3, 20);
+        p->fillPath(redondeado(marca, 2), barra);
+    } else if (encima) {
+        p->fillPath(redondeado(area, kRadioFila), m_tema.hover);
+    }
+}
+
+void DelegadoResultado::pintarCabecera(QPainter* p, const QRect& area,
+                                       const QModelIndex& indice) const {
+    const auto* modelo = qobject_cast<const ModeloResultados*>(indice.model());
+    const ModeloResultados::Fila& f = modelo->filaEn(indice.row());
+
+    QFont fuente = Fuentes::datos(tipo::etiquetaGrupo);
+    fuente.setLetterSpacing(QFont::AbsoluteSpacing,
+                            tipo::etiquetaGrupo * tipo::etiquetaGrupoEspaciado);
+    fuente.setCapitalization(QFont::AllUppercase);
+    p->setFont(fuente);
+
+    const QFontMetrics fm(fuente);
+    int x = area.left() + kSangriaTexto;
+    const int y = area.bottom() - 6;
+
+    p->setPen(m_tema.textoTenue);
+    p->drawText(x, y, f.titulo);
+    x += fm.horizontalAdvance(f.titulo);
+
+    if (!f.detalle.isEmpty()) {
+        const QString separador = QStringLiteral(" · ");
+        p->drawText(x, y, separador);
+        x += fm.horizontalAdvance(separador);
+        // Las cifras van en pulpa, que es el color de los números.
+        p->setPen(m_tema.pulpa);
+        p->drawText(x, y, f.detalle);
+        x += fm.horizontalAdvance(f.detalle);
+    }
+
+    // La línea que se desvanece hacia la derecha.
+    const int inicioLinea = x + 9;
+    const int finLinea = area.right() - kSangriaTexto;
+    if (finLinea > inicioLinea) {
+        QLinearGradient g(inicioLinea, 0, finLinea, 0);
+        g.setColorAt(0, m_tema.membrana);
+        QColor transparente = m_tema.membrana;
+        transparente.setAlpha(0);
+        g.setColorAt(1, transparente);
+        p->fillRect(QRect(inicioLinea, y - 4, finLinea - inicioLinea, 1), g);
+    }
+}
+
+void DelegadoResultado::pintarVacio(QPainter* p, const QRect& area,
+                                    const QModelIndex& indice) const {
+    const auto* modelo = qobject_cast<const ModeloResultados*>(indice.model());
+    const ModeloResultados::Fila& f = modelo->filaEn(indice.row());
+
+    p->setFont(Fuentes::interfaz(12));
+    p->setPen(m_tema.textoTenue);
+    p->drawText(area.adjusted(16, 16, -16, -8), Qt::TextWordWrap | Qt::AlignTop, f.titulo);
+}
+
+void DelegadoResultado::pintarWeb(QPainter* p, const QStyleOptionViewItem& opcion,
+                                  const QModelIndex& indice) const {
+    const auto* modelo = qobject_cast<const ModeloResultados*>(indice.model());
+    const ModeloResultados::Fila& f = modelo->filaEn(indice.row());
+
+    pintarFondoDeFila(p, opcion);
+    const QRect area = opcion.rect;
+
+    // El cuadradito con el globo terráqueo.
+    const QRect icono(area.left() + kSangriaTexto, area.center().y() - kLadoIcono / 2,
+                      kLadoIcono, kLadoIcono);
+    QColor fondo = m_tema.cascara;
+    fondo.setAlphaF(0.14f);
+    p->fillPath(redondeado(icono, kRadioIcono), fondo);
+    p->setPen(QPen(m_tema.brote, 1.4));
+    p->setBrush(Qt::NoBrush);
+    const QRectF bola = QRectF(icono).adjusted(7, 7, -7, -7);
+    p->drawEllipse(bola);
+    p->drawLine(QPointF(bola.left(), bola.center().y()),
+                QPointF(bola.right(), bola.center().y()));
+    p->drawArc(bola.adjusted(bola.width() / 3.0, 0, -bola.width() / 3.0, 0), 0, 360 * 16);
+
+    const int textoX = icono.right() + kHueco;
+    p->setFont(Fuentes::interfaz(tipo::nombreResultado, QFont::Medium));
+    p->setPen(m_tema.texto);
+    p->drawText(QRect(textoX, area.top() + 5, area.width() - textoX - 70, 16),
+                Qt::AlignLeft | Qt::AlignVCenter,
+                recortar(QFontMetrics(p->font()), f.titulo, area.width() - textoX - 70));
+
+    p->setFont(Fuentes::datos(tipo::ruta));
+    p->setPen(m_tema.textoTenue);
+    p->drawText(QRect(textoX, area.top() + 21, area.width() - textoX - 70, 14),
+                Qt::AlignLeft | Qt::AlignVCenter,
+                QStringLiteral("navegador predeterminado"));
+
+    // La etiqueta "Enter" a la derecha.
+    p->setFont(Fuentes::interfaz(9.5));
+    const QFontMetrics fm(p->font());
+    const QString enter = QStringLiteral("Enter");
+    const QRect caja(area.right() - kMargenLateral - fm.horizontalAdvance(enter) - 12,
+                     area.center().y() - 9, fm.horizontalAdvance(enter) + 10, 18);
+    p->setPen(QPen(m_tema.membrana, 1));
+    p->setBrush(Qt::NoBrush);
+    p->drawPath(redondeado(QRectF(caja).adjusted(0.5, 0.5, -0.5, -0.5), 4));
+    p->setPen(m_tema.textoTenue);
+    p->drawText(caja, Qt::AlignCenter, enter);
+}
+
+void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem& opcion,
+                                        const QModelIndex& indice) const {
+    const auto* modelo = qobject_cast<const ModeloResultados*>(indice.model());
+    const ModeloResultados::Fila& f = modelo->filaEn(indice.row());
+    const Resultado& r = f.resultado;
+
+    pintarFondoDeFila(p, opcion);
+    const QRect area = opcion.rect;
+    const qreal densidad = p->device()->devicePixelRatioF();
+
+    // ── icono ───────────────────────────────────────────────────────────
+    const QRect cajaIcono(area.left() + kSangriaTexto, area.center().y() - kLadoIcono / 2,
+                          kLadoIcono, kLadoIcono);
+    QPixmap icono;
+    if (m_iconos) {
+        icono = r.esAplicacion
+                    ? m_iconos->paraAplicacion(r.app.icono, r.app.ejecutable, kLadoIcono,
+                                               densidad)
+                    : m_iconos->paraRuta(r.entrada.ruta, r.entrada.esCarpeta(), kLadoIcono,
+                                         densidad);
+    }
+
+    p->save();
+    p->setClipPath(redondeado(cajaIcono, kRadioIcono));
+    if (!icono.isNull()) {
+        const QSize destino = icono.deviceIndependentSize().toSize();
+        p->drawPixmap(cajaIcono.center().x() - destino.width() / 2,
+                      cajaIcono.center().y() - destino.height() / 2, icono);
+    } else {
+        // Mientras no hay icono, un cuadrado con la inicial, como la maqueta.
+        QColor fondo = r.entrada.esCarpeta() ? m_tema.miel : m_tema.cascara;
+        fondo.setAlphaF(0.55f);
+        p->fillRect(cajaIcono, fondo);
+        p->setFont(Fuentes::display(10.5, QFont::DemiBold));
+        p->setPen(Qt::white);
+        const QString inicial = r.nombre().left(1).toUpper();
+        p->drawText(cajaIcono, Qt::AlignCenter, inicial);
+    }
+    p->restore();
+
+    // ── lo de la derecha, que decide cuánto sitio queda para el nombre ──
+    int derecha = area.right() - kMargenLateral;
+
+    // La estrella de favorito: siempre ocupa su sitio, aunque no se vea.
+    const QRect estrella = areaDeLaEstrella(area);
+    if (r.favorito) {
+        p->setPen(Qt::NoPen);
+        p->setBrush(m_tema.pulpa);
+        QPolygonF punta;
+        const QPointF c = estrella.center();
+        for (int i = 0; i < 10; ++i) {
+            const double radio = (i % 2 == 0) ? 6.5 : 2.8;
+            const double angulo = -M_PI / 2 + i * M_PI / 5;
+            punta << QPointF(c.x() + radio * std::cos(angulo),
+                             c.y() + radio * std::sin(angulo));
+        }
+        p->drawPolygon(punta);
+    }
+    derecha = estrella.left() - 8;
+
+    // El tamaño, o la versión si es una aplicación.
+    QString arriba, abajo;
+    if (r.esAplicacion) {
+        arriba = r.app.version;
+        abajo = QStringLiteral("Aplicación");
+    } else if (r.entrada.esCarpeta()) {
+        arriba = r.entrada.tamano >= 0 ? comoTamano(r.entrada.tamano) : QString();
+        abajo = r.entrada.elementos >= 0
+                    ? QStringLiteral("%1 archivos").arg(comoNumero(r.entrada.elementos))
+                    : QStringLiteral("Carpeta");
+    } else {
+        arriba = r.entrada.tamano >= 0 ? comoTamano(r.entrada.tamano) : QString();
+        abajo = comoFecha(r.entrada.modificado);
+    }
+
+    if (!arriba.isEmpty() || !abajo.isEmpty()) {
+        const QFont fArriba = Fuentes::datos(tipo::tamano);
+        const QFont fAbajo = Fuentes::datos(9);
+        const int ancho = qMax(QFontMetrics(fArriba).horizontalAdvance(arriba),
+                               QFontMetrics(fAbajo).horizontalAdvance(abajo));
+        const QRect caja(derecha - ancho, area.top() + 4, ancho, area.height() - 8);
+
+        p->setFont(fArriba);
+        p->setPen(m_tema.textoSuave);
+        p->drawText(caja, Qt::AlignRight | Qt::AlignTop, arriba);
+        p->setFont(fAbajo);
+        p->setPen(m_tema.textoTenue);
+        p->drawText(caja, Qt::AlignRight | Qt::AlignBottom, abajo);
+        derecha = caja.left() - kHueco;
+    }
+
+    // La aplicación que abre el archivo, en su etiqueta.
+    if (!r.esAplicacion && !r.entrada.esCarpeta() && m_iconos) {
+        const QString app = m_iconos->aplicacionQueAbre(r.entrada.ruta);
+        if (!app.isEmpty()) {
+            const QFont fuente = Fuentes::interfaz(9.5);
+            const QFontMetrics fm(fuente);
+            const int ancho = qMin(fm.horizontalAdvance(app) + 10, 120);
+            const QRect caja(derecha - ancho, area.center().y() - 9, ancho, 18);
+            if (caja.left() > area.left() + 160) {
+                p->setFont(fuente);
+                p->setPen(QPen(m_tema.membrana, 1));
+                p->setBrush(Qt::NoBrush);
+                p->drawPath(redondeado(QRectF(caja).adjusted(0.5, 0.5, -0.5, -0.5), 4));
+                p->setPen(m_tema.textoTenue);
+                p->drawText(caja, Qt::AlignCenter, recortar(fm, app, ancho - 8));
+                derecha = caja.left() - kHueco;
+            }
+        }
+    }
+
+    // ── nombre y ruta ───────────────────────────────────────────────────
+    const int textoX = cajaIcono.right() + kHueco;
+    const int anchoTexto = qMax(40, derecha - textoX);
+
+    // El nombre, con la parte que coincide en pulpa y subrayada.
+    const QFont fNombre = Fuentes::interfaz(tipo::nombreResultado, QFont::Medium);
+    p->setFont(fNombre);
+    const QFontMetrics fmNombre(fNombre);
+    const QString nombre = r.nombre();
+    const QRect cajaNombre(textoX, area.top() + 4, anchoTexto, 17);
+
+    if (r.resalteDesde >= 0 && r.resalteLargo > 0
+        && r.resalteDesde + r.resalteLargo <= nombre.size()
+        && fmNombre.horizontalAdvance(nombre) <= anchoTexto) {
+        const QString antes = nombre.left(r.resalteDesde);
+        const QString medio = nombre.mid(r.resalteDesde, r.resalteLargo);
+        const QString despues = nombre.mid(r.resalteDesde + r.resalteLargo);
+
+        int x = cajaNombre.left();
+        const int y = cajaNombre.center().y() + fmNombre.ascent() / 2 - 1;
+        p->setPen(m_tema.texto);
+        p->drawText(x, y, antes);
+        x += fmNombre.horizontalAdvance(antes);
+
+        p->setPen(m_tema.pulpa);
+        p->drawText(x, y, medio);
+        const int anchoMedio = fmNombre.horizontalAdvance(medio);
+        // El subrayado suave de la maqueta.
+        QColor subrayado = m_tema.pulpa;
+        subrayado.setAlphaF(0.45f);
+        p->fillRect(QRect(x, y + 2, anchoMedio, 2), subrayado);
+        x += anchoMedio;
+
+        p->setPen(m_tema.texto);
+        p->drawText(x, y, despues);
+    } else {
+        p->setPen(m_tema.texto);
+        p->drawText(cajaNombre, Qt::AlignLeft | Qt::AlignVCenter,
+                    recortar(fmNombre, nombre, anchoTexto));
+    }
+
+    // La ruta, o de dónde salió la aplicación.
+    const QFont fRuta = Fuentes::datos(tipo::ruta);
+    p->setFont(fRuta);
+    p->setPen(m_tema.textoTenue);
+    const QString debajo = r.esAplicacion
+                               ? (r.app.ejecutable.isEmpty()
+                                      ? QStringLiteral("Aplicación instalada")
+                                      : r.app.ejecutable)
+                               : r.entrada.carpetaContenedora();
+    p->drawText(QRect(textoX, area.top() + 20, anchoTexto, 14),
+                Qt::AlignLeft | Qt::AlignVCenter,
+                recortar(QFontMetrics(fRuta), debajo, anchoTexto));
+}
+
+void DelegadoResultado::paint(QPainter* p, const QStyleOptionViewItem& opcion,
+                              const QModelIndex& indice) const {
+    const auto* modelo = qobject_cast<const ModeloResultados*>(indice.model());
+    if (!modelo) return;
+
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing, true);
+    p->setRenderHint(QPainter::TextAntialiasing, true);
+    p->setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+    switch (modelo->filaEn(indice.row()).tipo) {
+        case ModeloResultados::TipoFila::Cabecera:
+            pintarCabecera(p, opcion.rect, indice);
+            break;
+        case ModeloResultados::TipoFila::Vacio:
+            pintarVacio(p, opcion.rect, indice);
+            break;
+        case ModeloResultados::TipoFila::Web:
+            pintarWeb(p, opcion, indice);
+            break;
+        case ModeloResultados::TipoFila::Resultado:
+            pintarResultado(p, opcion, indice);
+            break;
+    }
+    p->restore();
+}
+
+}  // namespace lemon

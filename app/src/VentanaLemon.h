@@ -2,20 +2,30 @@
 // fondo transparente. Aparece centrada arriba en el monitor donde está el
 // cursor, y al cerrarse descarta todo su estado.
 //
-// La rodaja vive en su propia capa, por encima de la barra y solapada 24 px
-// sobre su borde izquierdo. Al abrir se desplaza al borde, encoge y rota
-// mientras la barra crece hacia la derecha y el panel baja.
+// La ventana pinta el vidrio —la barra, el panel y la rodaja— y encima coloca
+// los widgets de verdad: el campo de texto, las pestañas, la lista y el pie.
+// Cada uno vive dentro de una caja que se recorta al crecer, para que durante
+// la apertura el contenido asome igual que en la maqueta.
 #pragma once
 
 #include <QElapsedTimer>
 #include <QWidget>
 
+#include "lemon/Buscador.h"
 #include "lemon/Theme.h"
 
+class QGraphicsOpacityEffect;
 class QParallelAnimationGroup;
 class QTimer;
 
 namespace lemon {
+
+class BarraPestanas;
+class CampoBusqueda;
+class ListaResultados;
+class PieVentana;
+class ProveedorIconos;
+enum class Pestana;
 
 class VentanaLemon : public QWidget {
     Q_OBJECT
@@ -29,7 +39,9 @@ class VentanaLemon : public QWidget {
                    WRITE establecerOpacidadContenido)
 
 public:
-    explicit VentanaLemon(QWidget* padre = nullptr);
+    // Sin proveedor de iconos la ventana funciona igual: las filas enseñan la
+    // inicial en vez del icono. Las pruebas la construyen así.
+    explicit VentanaLemon(ProveedorIconos* iconos = nullptr, QWidget* padre = nullptr);
     ~VentanaLemon() override;
 
     // Muestra la ventana en el monitor donde esté el cursor y le da el foco.
@@ -40,6 +52,16 @@ public:
 
     void aplicarTema(const Tema& tema);
     const Tema& tema() const { return m_tema; }
+
+    // Lo que hay escrito ahora mismo.
+    QString consulta() const;
+    // Enseña unos resultados y actualiza pestañas y pie.
+    void mostrarResultados(const Resultados& resultados);
+    // El texto del estado del índice, sin jerga.
+    void establecerEstadoDelIndice(const QString& texto, bool trabajando);
+
+    Pestana pestanaActiva() const;
+    ListaResultados* lista() const { return m_lista; }
 
     qreal apertura() const { return m_apertura; }
     qreal anchoBarra() const { return m_anchoBarra; }
@@ -53,6 +75,12 @@ public:
 
 signals:
     void cerrada();
+    void consultaCambio(const QString& texto);
+    void pestanaCambio(lemon::Pestana p);
+    void abrirPedido(const lemon::Resultado& r);
+    void abrirLaWebPedido(const QString& texto);
+    void favoritoAlternado(const lemon::Resultado& r);
+    void configuracionPedida();
 
 protected:
     void paintEvent(QPaintEvent* e) override;
@@ -64,6 +92,10 @@ private:
     void colocarEnPantalla();
     void descartarSesion();
 
+    void crearContenido(ProveedorIconos* iconos);
+    void recolocarContenido();
+    void actualizarPie();
+
     void prepararAnimaciones();
     void arrancarApertura();
     void pararTodo();
@@ -73,7 +105,9 @@ private:
     // interpolada por el estado de la animación.
     QRectF areaEscenario() const;
     QRectF areaBarra() const;
+    QRectF areaBarraCompleta() const;  // como si ya estuviera abierta
     QRectF areaPanel() const;
+    QRectF areaPanelCompleto() const;
     QRectF areaRodaja() const;
     QRect areaRodajaConHalo() const;
 
@@ -87,6 +121,16 @@ private:
     qreal m_opacidadContenido = 0.0;
 
     bool m_cerrando = false;
+
+    QWidget* m_cajaBarra = nullptr;
+    QWidget* m_cajaPanel = nullptr;
+    QGraphicsOpacityEffect* m_opacidadBarra = nullptr;
+    QGraphicsOpacityEffect* m_opacidadPanel = nullptr;
+
+    CampoBusqueda* m_campo = nullptr;
+    BarraPestanas* m_pestanas = nullptr;
+    ListaResultados* m_lista = nullptr;
+    PieVentana* m_pie = nullptr;
 
     QParallelAnimationGroup* m_animApertura = nullptr;
     QTimer* m_latido = nullptr;

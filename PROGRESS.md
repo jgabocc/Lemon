@@ -318,3 +318,53 @@ recorre igual sin él, y quien necesite el diario tendrá que pedirlo antes.
 Se quedan fuera 130 001 entradas, todas de `C:\WINDOWS`. Una prueba lo
 comprueba sobre el disco de verdad: recorre el índice entero y verifica que no
 se coló ni una. Las búsquedas siguen entre 11,6 y 26,2 ms.
+
+---
+
+## Fase 5 — Lista de resultados e interacción por teclado
+
+**Hecho**
+
+- Filas con el icono real de Windows, el nombre con la coincidencia resaltada
+  en pulpa y subrayada, la ruta debajo, la aplicación que abre el archivo, el
+  tamaño con su fecha, y la estrella de favorito.
+- `ProveedorIconos`: iconos de verdad del sistema, con caché en memoria y en
+  disco. Los archivos corrientes comparten el icono de su tipo —una carpeta con
+  mil fotos usa uno solo— y solo los ejecutables y los accesos directos, que
+  llevan icono propio, se piden uno a uno.
+- Cabeceras de grupo con su contador, y en modo patrón con el total de
+  coincidencias y lo que pesan sumado.
+- Pestañas Todo · Apps · Archivos · Favoritos con contadores en vivo, y a la
+  derecha el estado del índice sin jerga: "al día · 625 869 elementos".
+- Al abrir no hay nada elegido. `↑` y `↓` recorren **saltando las cabeceras**, y
+  al pasarse del final se vuelve a "nada elegido" en vez de quedarse en el
+  borde.
+- `Enter` sin selección busca en la web; con selección abre. Un clic elige,
+  doble clic abre, y la estrella tiene su propia zona de clic.
+- El pie dice en todo momento qué hará `Enter`: "busca en la web", "abre la
+  carpeta", "abre notas.txt".
+- La ventana pasa de pintarlo todo a alojar widgets de verdad dentro de dos
+  cajas que se recortan al crecer, así que durante la apertura el contenido
+  asoma igual que en la maqueta.
+- El escaneo corre en su propio hilo: leer los dos discos no congela nada.
+- 150 pruebas, todas pasan.
+
+**Probado en vivo**
+
+Con el ejecutable de distribución sobre los discos de verdad: 625 869 elementos
+indexados; escribir "lemon" da 1503 resultados y "notepad" 281, con Notepad
+saliendo como aplicación con su icono real; dos flechas abajo eligen la segunda
+fila saltando las cabeceras y el pie cambia a "Enter abre la carpeta".
+
+**Decisiones propias**
+
+- *La lista es un `QListView` de verdad, no pintura a mano.* Desplazamiento,
+  selección y comprobación de dónde se hizo clic salen gratis, y las cabeceras
+  se modelan como filas que no se pueden elegir.
+- *El foco vive siempre en el campo de texto.* La lista no lo coge nunca: las
+  flechas llegan al campo, que las reenvía. Así se puede seguir escribiendo sin
+  perder la selección, que es lo que se espera de un buscador.
+- *El controlador pasó a llamarse `AplicacionLemon`.* Chocaba con la estructura
+  `Aplicacion` de la fase 3, que describe una aplicación instalada.
+- *El icono se pide por tipo salvo cuando es propio.* Preguntarle al sistema por
+  cada archivo cuesta milisegundos, y la lista pinta veinte filas por tecla.

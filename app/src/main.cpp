@@ -1,7 +1,7 @@
 #include <QApplication>
 #include <QMessageBox>
 
-#include "Aplicacion.h"
+#include "AplicacionLemon.h"
 #include "Fuentes.h"
 
 int main(int argc, char** argv) {
@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
 
     lemon::Fuentes::registrar();
 
-    lemon::Aplicacion lemonApp;
+    lemon::AplicacionLemon lemonApp;
     if (!lemonApp.arrancar()) {
         QMessageBox::critical(
             nullptr, QStringLiteral("Lemon"),

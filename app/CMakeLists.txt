@@ -1,7 +1,7 @@
 # lemon.exe — la ventana, la bandeja y el atajo global.
 # Casi todo vive en lemon-app para que las pruebas puedan enlazarlo.
 add_library(lemon-app STATIC
-  src/Aplicacion.h      src/Aplicacion.cpp
+  src/AplicacionLemon.h src/AplicacionLemon.cpp
   src/VentanaLemon.h    src/VentanaLemon.cpp
   src/IconoBandeja.h    src/IconoBandeja.cpp
   src/Fuentes.h         src/Fuentes.cpp
@@ -9,6 +9,14 @@ add_library(lemon-app STATIC
   src/Desenfoque.h      src/Desenfoque.cpp
   src/Rodaja.h          src/Rodaja.cpp
   src/Recursos.h        src/Recursos.cpp
+  src/Acciones.h        src/Acciones.cpp
+  src/ProveedorIconos.h src/ProveedorIconos.cpp
+  src/ModeloResultados.h src/ModeloResultados.cpp
+  src/DelegadoResultado.h src/DelegadoResultado.cpp
+  src/ListaResultados.h src/ListaResultados.cpp
+  src/BarraPestanas.h   src/BarraPestanas.cpp
+  src/PieVentana.h      src/PieVentana.cpp
+  src/CampoBusqueda.h   src/CampoBusqueda.cpp
   resources/lemon.qrc
 )
 target_include_directories(lemon-app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

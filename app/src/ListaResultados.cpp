@@ -1,0 +1,159 @@
+#include "ListaResultados.h"
+
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QScrollBar>
+
+#include "DelegadoResultado.h"
+#include "ModeloResultados.h"
+#include "ProveedorIconos.h"
+
+namespace lemon {
+
+ListaResultados::ListaResultados(ProveedorIconos* iconos, QWidget* padre)
+    : QListView(padre) {
+    m_modelo = new ModeloResultados(this);
+    m_delegado = new DelegadoResultado(iconos, this);
+
+    setModel(m_modelo);
+    setItemDelegate(m_delegado);
+
+    setFrameShape(QFrame::NoFrame);
+    setAttribute(Qt::WA_TranslucentBackground);
+    viewport()->setAutoFillBackground(false);
+    setSelectionMode(QAbstractItemView::SingleSelection);
+    setSelectionBehavior(QAbstractItemView::SelectRows);
+    setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setMouseTracking(true);
+    setUniformItemSizes(false);
+    setFocusPolicy(Qt::NoFocus);  // el foco vive siempre en el campo de texto
+
+    connect(selectionModel(), &QItemSelectionModel::selectionChanged, this,
+            &ListaResultados::seleccionCambio);
+}
+
+void ListaResultados::aplicarTema(const Tema& tema) {
+    m_tema = tema;
+    m_delegado->aplicarTema(tema);
+
+    // La barra de desplazamiento, discreta, como en la maqueta.
+    const QString hoja = QStringLiteral(R"(
+QScrollBar:vertical { background: transparent; width: 9px; margin: 0; }
+QScrollBar::handle:vertical { background: %1; border-radius: 4px; min-height: 28px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+)").arg(tema.membrana.name(QColor::HexArgb));
+    verticalScrollBar()->setStyleSheet(hoja);
+    viewport()->update();
+}
+
+void ListaResultados::mostrar(const Resultados& resultados, const QString& consulta) {
+    m_modelo->establecer(resultados, consulta);
+    // Al cambiar lo que se busca no queda nada elegido: es la regla de la
+    // sección 2.2.
+    quitarSeleccion();
+    scrollToTop();
+}
+
+bool ListaResultados::hayFilas() const { return m_modelo->hayResultados(); }
+
+int ListaResultados::filaElegida() const {
+    const QModelIndexList elegidas = selectionModel()->selectedIndexes();
+    return elegidas.isEmpty() ? -1 : elegidas.first().row();
+}
+
+bool ListaResultados::haySeleccion() const { return filaElegida() >= 0; }
+
+void ListaResultados::quitarSeleccion() {
+    selectionModel()->clearSelection();
+    setCurrentIndex(QModelIndex());
+    emit seleccionCambio();
+}
+
+const Resultado* ListaResultados::elegido() const {
+    const int n = filaElegida();
+    if (n < 0) return nullptr;
+    const ModeloResultados::Fila& f = m_modelo->filaEn(n);
+    if (f.tipo != ModeloResultados::TipoFila::Resultado) return nullptr;
+    return &f.resultado;
+}
+
+bool ListaResultados::laWebEstaElegida() const {
+    const int n = filaElegida();
+    return n >= 0 && m_modelo->filaEn(n).tipo == ModeloResultados::TipoFila::Web;
+}
+
+void ListaResultados::elegirFila(int n) {
+    if (n < 0) {
+        quitarSeleccion();
+        return;
+    }
+    const QModelIndex indice = m_modelo->index(n, 0);
+    selectionModel()->select(indice, QItemSelectionModel::ClearAndSelect);
+    setCurrentIndex(indice);
+    scrollTo(indice, QAbstractItemView::EnsureVisible);
+    emit seleccionCambio();
+}
+
+void ListaResultados::bajar() {
+    const int actual = filaElegida();
+    // Sin nada elegido se empieza por la primera; al pasar de la última se
+    // vuelve a no tener nada elegido, que es lo que devuelve el Enter a la web.
+    const int siguiente =
+        actual < 0 ? m_modelo->primeraElegible() : m_modelo->siguienteElegible(actual);
+    elegirFila(siguiente);
+}
+
+void ListaResultados::subir() {
+    const int actual = filaElegida();
+    const int anterior =
+        actual < 0 ? m_modelo->ultimaElegible() : m_modelo->anteriorElegible(actual);
+    elegirFila(anterior);
+}
+
+// ── ratón ───────────────────────────────────────────────────────────────────
+
+void ListaResultados::mousePressEvent(QMouseEvent* e) {
+    const QModelIndex indice = indexAt(e->pos());
+    if (!indice.isValid() || !m_modelo->sePuedeElegir(indice.row())) {
+        QListView::mousePressEvent(e);
+        return;
+    }
+
+    // La estrella tiene su propia zona: pulsarla no elige la fila.
+    const ModeloResultados::Fila& f = m_modelo->filaEn(indice.row());
+    if (f.tipo == ModeloResultados::TipoFila::Resultado
+        && DelegadoResultado::areaDeLaEstrella(visualRect(indice)).contains(e->pos())) {
+        emit favoritoAlternado(f.resultado);
+        e->accept();
+        return;
+    }
+
+    // Un clic elige y enseña los detalles.
+    elegirFila(indice.row());
+    e->accept();
+}
+
+void ListaResultados::mouseDoubleClickEvent(QMouseEvent* e) {
+    const QModelIndex indice = indexAt(e->pos());
+    if (!indice.isValid() || !m_modelo->sePuedeElegir(indice.row())) {
+        QListView::mouseDoubleClickEvent(e);
+        return;
+    }
+
+    // Doble clic abre.
+    const ModeloResultados::Fila& f = m_modelo->filaEn(indice.row());
+    if (f.tipo == ModeloResultados::TipoFila::Web)
+        emit abrirLaWebPedido();
+    else
+        emit abrirPedido(f.resultado);
+    e->accept();
+}
+
+void ListaResultados::keyPressEvent(QKeyEvent* e) {
+    // El teclado lo lleva la ventana: aquí no se queda nada.
+    e->ignore();
+}
+
+}  // namespace lemon

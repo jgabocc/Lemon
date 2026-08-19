@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QCursor>
+#include <QGraphicsOpacityEffect>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -13,7 +14,12 @@
 #include <QTimer>
 #include <QtMath>
 
+#include "BarraPestanas.h"
+#include "CampoBusqueda.h"
 #include "Fuentes.h"
+#include "ListaResultados.h"
+#include "ModeloResultados.h"
+#include "PieVentana.h"
 #include "PintorSombra.h"
 #include "Rodaja.h"
 
@@ -43,41 +49,175 @@ qreal mezcla(qreal desde, qreal hasta, qreal t) { return desde + (hasta - desde)
 
 }  // namespace
 
-VentanaLemon::VentanaLemon(QWidget* padre)
+VentanaLemon::VentanaLemon(ProveedorIconos* iconos, QWidget* padre)
     : QWidget(padre, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint
                          | Qt::NoDropShadowWindowHint) {
     setAttribute(Qt::WA_TranslucentBackground);
-    setAttribute(Qt::WA_ShowWithoutActivating, false);
     setFocusPolicy(Qt::StrongFocus);
     setFixedSize(medida::ventanaAncho, medida::ventanaAlto);
     setMouseTracking(true);
 
+    crearContenido(iconos);
     prepararAnimaciones();
+    recolocarContenido();
 }
 
 VentanaLemon::~VentanaLemon() = default;
 
+// ── contenido ───────────────────────────────────────────────────────────────
+
+void VentanaLemon::crearContenido(ProveedorIconos* iconos) {
+    // Dos cajas que recortan lo que hay dentro: al crecer la barra y el panel,
+    // el contenido asoma en vez de salirse, igual que en la maqueta.
+    m_cajaBarra = new QWidget(this);
+    m_cajaBarra->setAttribute(Qt::WA_TranslucentBackground);
+    m_opacidadBarra = new QGraphicsOpacityEffect(m_cajaBarra);
+    m_opacidadBarra->setOpacity(0.0);
+    m_cajaBarra->setGraphicsEffect(m_opacidadBarra);
+
+    m_cajaPanel = new QWidget(this);
+    m_cajaPanel->setAttribute(Qt::WA_TranslucentBackground);
+    m_opacidadPanel = new QGraphicsOpacityEffect(m_cajaPanel);
+    m_opacidadPanel->setOpacity(0.0);
+    m_cajaPanel->setGraphicsEffect(m_opacidadPanel);
+
+    m_campo = new CampoBusqueda(m_cajaBarra);
+    m_pestanas = new BarraPestanas(m_cajaPanel);
+    m_lista = new ListaResultados(iconos, m_cajaPanel);
+    m_pie = new PieVentana(m_cajaPanel);
+
+    connect(m_campo, &CampoBusqueda::textEdited, this, [this](const QString& t) {
+        emit consultaCambio(t);
+    });
+    connect(m_campo, &CampoBusqueda::bajarPedido, this, [this] {
+        m_lista->bajar();
+        actualizarPie();
+    });
+    connect(m_campo, &CampoBusqueda::subirPedido, this, [this] {
+        m_lista->subir();
+        actualizarPie();
+    });
+    connect(m_campo, &CampoBusqueda::cerrarPedido, this, &VentanaLemon::ocultar);
+    connect(m_campo, &CampoBusqueda::aceptarPedido, this, [this] {
+        // Enter sin selección busca en la web; con selección, abre.
+        if (const Resultado* r = m_lista->elegido()) {
+            emit abrirPedido(*r);
+            return;
+        }
+        const QString texto = consulta().trimmed();
+        if (!texto.isEmpty()) emit abrirLaWebPedido(texto);
+    });
+
+    connect(m_lista, &ListaResultados::seleccionCambio, this, &VentanaLemon::actualizarPie);
+    connect(m_lista, &ListaResultados::abrirPedido, this, &VentanaLemon::abrirPedido);
+    connect(m_lista, &ListaResultados::abrirLaWebPedido, this, [this] {
+        emit abrirLaWebPedido(consulta().trimmed());
+    });
+    connect(m_lista, &ListaResultados::favoritoAlternado, this,
+            &VentanaLemon::favoritoAlternado);
+    connect(m_pestanas, &BarraPestanas::elegida, this, &VentanaLemon::pestanaCambio);
+}
+
+void VentanaLemon::recolocarContenido() {
+    const QRect barra = areaBarraCompleta().toAlignedRect();
+    const QRect panel = areaPanelCompleto().toAlignedRect();
+
+    // La caja de la barra se recorta al ancho que tenga ahora mismo.
+    const QRect barraAhora = areaBarra().toAlignedRect();
+    m_cajaBarra->setGeometry(barraAhora);
+    m_campo->setGeometry(medida::barraRellenoIzquierda, medida::barraRellenoArriba,
+                         qMax(10, barra.width() - medida::barraRellenoIzquierda
+                                      - medida::barraRellenoDerecha),
+                         qRound(tipo::campoBusquedaInterlinea));
+
+    // Y la del panel, al alto que tenga.
+    const QRect panelAhora = areaPanel().toAlignedRect();
+    m_cajaPanel->setGeometry(panelAhora);
+
+    const int anchoDentro = panel.width() - 2;
+    m_pestanas->setGeometry(1, 1, anchoDentro, medida::pestanasAlto);
+    m_pie->setGeometry(1, panel.height() - medida::pieAlto - 1, anchoDentro,
+                       medida::pieAlto);
+    m_lista->setGeometry(1, 1 + medida::pestanasAlto, anchoDentro,
+                         qMax(10, panel.height() - medida::pestanasAlto
+                                      - medida::pieAlto - 2));
+}
+
+void VentanaLemon::actualizarPie() {
+    QList<QPair<QString, QString>> atajos;
+    atajos.append({QStringLiteral("↑↓"), QStringLiteral("elegir")});
+
+    QString queHaceEnter;
+    if (m_lista->laWebEstaElegida()) {
+        queHaceEnter = QStringLiteral("busca en la web");
+    } else if (const Resultado* r = m_lista->elegido()) {
+        if (r->esAplicacion)
+            queHaceEnter = QStringLiteral("abre %1").arg(r->app.nombre);
+        else if (r->entrada.esCarpeta())
+            queHaceEnter = QStringLiteral("abre la carpeta");
+        else
+            queHaceEnter = QStringLiteral("abre %1").arg(r->entrada.nombre);
+    } else {
+        queHaceEnter = QStringLiteral("busca en la web");
+    }
+    if (queHaceEnter.size() > 34) queHaceEnter = queHaceEnter.left(31) + QStringLiteral("…");
+
+    atajos.append({QStringLiteral("Enter"), queHaceEnter});
+    atajos.append({QStringLiteral("Clic"), QStringLiteral("detalles")});
+    atajos.append({QStringLiteral("Doble clic"), QStringLiteral("abrir")});
+    m_pie->establecerAtajos(atajos);
+}
+
+QString VentanaLemon::consulta() const { return m_campo->text(); }
+
+Pestana VentanaLemon::pestanaActiva() const { return m_pestanas->activa(); }
+
+void VentanaLemon::mostrarResultados(const Resultados& resultados) {
+    m_lista->mostrar(resultados, consulta().trimmed());
+    m_pestanas->establecerContadores(resultados.total(), resultados.totalAplicaciones,
+                                     resultados.totalCarpetas + resultados.totalArchivos,
+                                     resultados.totalFavoritos);
+
+    const int cuantos = resultados.total();
+    m_pie->establecerResumen(cuantos == 1 ? QStringLiteral("1 resultado")
+                                          : QStringLiteral("%1 resultados")
+                                                .arg(comoNumero(cuantos)));
+    actualizarPie();
+}
+
+void VentanaLemon::establecerEstadoDelIndice(const QString& texto, bool trabajando) {
+    m_pestanas->establecerEstado(texto, trabajando);
+}
+
 // ── geometría ───────────────────────────────────────────────────────────────
 
 QRectF VentanaLemon::areaEscenario() const {
-    return QRectF(medida::margenLateral, medida::margenSuperior,
-                  medida::escenarioAncho, medida::escenarioAlto);
+    return QRectF(medida::margenLateral, medida::margenSuperior, medida::escenarioAncho,
+                  medida::escenarioAlto);
+}
+
+QRectF VentanaLemon::areaBarraCompleta() const {
+    const QRectF e = areaEscenario();
+    return QRectF(e.x() + medida::barraX, e.y() + medida::barraY, medida::barraAncho,
+                  medida::barraAltoMinimo);
 }
 
 QRectF VentanaLemon::areaBarra() const {
-    const QRectF e = areaEscenario();
+    const QRectF b = areaBarraCompleta();
     // Crece hacia la derecha desde su borde izquierdo, que no se mueve.
-    return QRectF(e.x() + medida::barraX, e.y() + medida::barraY,
-                  medida::barraAncho * m_anchoBarra, medida::barraAltoMinimo);
+    return QRectF(b.x(), b.y(), b.width() * m_anchoBarra, b.height());
+}
+
+QRectF VentanaLemon::areaPanelCompleto() const {
+    const QRectF b = areaBarraCompleta();
+    return QRectF(b.x(), b.bottom() + medida::panelSeparacion, medida::panelAncho,
+                  medida::panelAlto);
 }
 
 QRectF VentanaLemon::areaPanel() const {
-    const QRectF e = areaEscenario();
-    const qreal arriba =
-        e.y() + medida::barraY + medida::barraAltoMinimo + medida::panelSeparacion;
+    const QRectF p = areaPanelCompleto();
     // Crece hacia abajo: su borde superior tampoco se mueve.
-    return QRectF(e.x() + medida::barraX, arriba, medida::panelAncho,
-                  medida::panelAlto * m_altoPanel);
+    return QRectF(p.x(), p.y(), p.width(), p.height() * m_altoPanel);
 }
 
 QRectF VentanaLemon::areaRodaja() const {
@@ -125,15 +265,13 @@ void VentanaLemon::prepararAnimaciones() {
         propiedad("anchoBarra", movimiento::barraMs, movimiento::curvaCrecer(), 0));
     // El panel crece en alto, con 60 ms de retardo.
     m_animApertura->addAnimation(propiedad("altoPanel", movimiento::panelMs,
-                                            movimiento::curvaCrecer(),
-                                            movimiento::panelRetardoMs));
+                                           movimiento::curvaCrecer(),
+                                           movimiento::panelRetardoMs));
     // El contenido de la barra aparece con 160 ms de retardo.
     m_animApertura->addAnimation(propiedad("opacidadContenido", movimiento::contenidoMs,
-                                            QEasingCurve(QEasingCurve::Linear),
-                                            movimiento::contenidoRetardoMs));
+                                           QEasingCurve(QEasingCurve::Linear),
+                                           movimiento::contenidoRetardoMs));
 
-    // El latido pinta la respiración de la rodaja y el giro del halo, que son
-    // continuos, y de paso refresca la apertura mientras dura.
     m_latido = new QTimer(this);
     m_latido->setTimerType(Qt::PreciseTimer);
     m_latido->setInterval(kMsPorFotograma);
@@ -146,11 +284,17 @@ void VentanaLemon::arrancarApertura() {
     if (movimiento::movimientoReducido()) {
         // Sin transiciones: todo salta a su sitio de golpe.
         m_apertura = m_anchoBarra = m_altoPanel = m_opacidadContenido = 1.0;
+        m_opacidadBarra->setOpacity(1.0);
+        m_opacidadPanel->setOpacity(1.0);
+        recolocarContenido();
         update();
         return;
     }
 
     m_apertura = m_anchoBarra = m_altoPanel = m_opacidadContenido = 0.0;
+    m_opacidadBarra->setOpacity(0.0);
+    m_opacidadPanel->setOpacity(0.0);
+    recolocarContenido();
     m_reloj.restart();
     m_animApertura->start();
     m_latido->start();
@@ -163,11 +307,14 @@ void VentanaLemon::pararTodo() {
 }
 
 void VentanaLemon::latido() {
-    // Mientras la apertura corre cambia todo; cuando termina solo se mueven la
-    // rodaja y su halo, así que basta con repintar ese trozo.
-    if (m_animApertura->state() == QAbstractAnimation::Running) {
+    const bool corriendo = m_animApertura->state() == QAbstractAnimation::Running;
+    if (corriendo) {
+        m_opacidadBarra->setOpacity(m_opacidadContenido);
+        m_opacidadPanel->setOpacity(m_opacidadContenido);
+        recolocarContenido();
         update();
     } else {
+        // Ya abierta solo se mueven la rodaja y su halo.
         update(areaRodajaConHalo());
     }
 }
@@ -195,14 +342,15 @@ void VentanaLemon::colocarEnPantalla() {
 void VentanaLemon::mostrar() {
     if (isVisible()) return;
     colocarEnPantalla();
-    // El estado de la animación se deja en cero antes de mostrar, para que el
-    // primer fotograma sea el de reposo y no se vea nada a medio camino.
     m_apertura = m_anchoBarra = m_altoPanel = m_opacidadContenido = 0.0;
     show();
     raise();
     activateWindow();
-    setFocus(Qt::ActiveWindowFocusReason);
+    // El foco va al campo de texto, y la lista arranca sin nada elegido.
+    m_campo->setFocus(Qt::ActiveWindowFocusReason);
+    m_lista->quitarSeleccion();
     arrancarApertura();
+    actualizarPie();
 }
 
 void VentanaLemon::ocultar() {
@@ -217,24 +365,28 @@ void VentanaLemon::ocultar() {
     emit cerrada();
 }
 
-void VentanaLemon::alternar() {
-    isVisible() ? ocultar() : mostrar();
-}
+void VentanaLemon::alternar() { isVisible() ? ocultar() : mostrar(); }
 
 void VentanaLemon::descartarSesion() {
     // Al cerrar no queda nada: ni texto, ni selección, ni pestaña elegida.
-    // En esta fase la ventana todavía no guarda ninguno de esos estados.
+    m_campo->clear();
+    m_lista->quitarSeleccion();
+    m_pestanas->establecerActiva(Pestana::Todo);
+    emit consultaCambio(QString());
 }
 
 void VentanaLemon::aplicarTema(const Tema& tema) {
     m_tema = tema;
+    m_campo->aplicarTema(tema);
+    m_pestanas->aplicarTema(tema);
+    m_lista->aplicarTema(tema);
+    m_pie->aplicarTema(tema);
     update();
 }
 
 // ── eventos ─────────────────────────────────────────────────────────────────
 
 void VentanaLemon::keyPressEvent(QKeyEvent* e) {
-    // Esc cierra, haya o no texto escrito.
     if (e->key() == Qt::Key_Escape) {
         e->accept();
         ocultar();
@@ -254,11 +406,10 @@ void VentanaLemon::changeEvent(QEvent* e) {
 
 namespace {
 
-void pintarVidrio(QPainter& p, const QRectF& area, const Tema& t,
-                  qreal si, qreal sd, qreal id, qreal ii) {
+void pintarVidrio(QPainter& p, const QRectF& area, const Tema& t, qreal si, qreal sd,
+                  qreal id, qreal ii) {
     if (area.width() < 1.0 || area.height() < 1.0) return;
 
-    // Las dos capas de sombra van primero, por debajo del panel.
     for (const Sombra& s : {t.sombraLejana, t.sombraCercana})
         PintorSombra::pintar(p, area, si, sd, id, ii, s);
 
@@ -277,12 +428,11 @@ void VentanaLemon::pintarRodaja(QPainter& p) const {
     const QPointF centro = r.center();
     const qreal densidad = devicePixelRatioF();
 
-    // El halo gira despacio por debajo, y en reposo respira con la rodaja.
-    const qreal segundos =
-        m_reloj.isValid() ? m_reloj.elapsed() / 1000.0 : 0.0;
-    const qreal giro = movimiento::movimientoReducido()
-                           ? 0.0
-                           : std::fmod(segundos / (movimiento::haloGiroMs / 1000.0), 1.0) * 360.0;
+    const qreal segundos = m_reloj.isValid() ? m_reloj.elapsed() / 1000.0 : 0.0;
+    const qreal giro =
+        movimiento::movimientoReducido()
+            ? 0.0
+            : std::fmod(segundos / (movimiento::haloGiroMs / 1000.0), 1.0) * 360.0;
 
     QColor verde = m_tema.cascara;
     verde.setAlphaF(0.5f);
@@ -300,12 +450,9 @@ void VentanaLemon::pintarRodaja(QPainter& p) const {
         p.restore();
     }
 
-    // La rodaja respira en reposo; la respiración se apaga a medida que abre,
-    // que es cuando toma su giro de −14°.
     qreal escala = 1.0;
     if (!movimiento::movimientoReducido()) {
         const qreal fase = std::fmod(segundos / (movimiento::respiracionMs / 1000.0), 1.0);
-        // Una onda suave que va de 1 a 1,03 y vuelve, como el keyframe de la maqueta.
         const qreal onda = (1.0 - std::cos(fase * 2.0 * M_PI)) / 2.0;
         const qreal amplitud = (medida::rodajaRespiracion - 1.0) * (1.0 - m_apertura);
         escala = 1.0 + amplitud * onda;
@@ -330,36 +477,23 @@ void VentanaLemon::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::TextAntialiasing, true);
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
-    const QRectF barra = areaBarra();
-    const QRectF panel = areaPanel();
-
     // La barra no enseña su borde izquierdo: ahí se solapa la rodaja.
-    pintarVidrio(p, barra, m_tema, 0, medida::barraRadio, medida::barraRadio, 0);
-    pintarVidrio(p, panel, m_tema, medida::panelRadio, medida::panelRadio,
+    pintarVidrio(p, areaBarra(), m_tema, 0, medida::barraRadio, medida::barraRadio, 0);
+    pintarVidrio(p, areaPanel(), m_tema, medida::panelRadio, medida::panelRadio,
                  medida::panelRadio, medida::panelRadio);
 
-    // El contenido aparece más tarde que su envoltorio, y recortado por él.
-    if (m_opacidadContenido > 0.01 && barra.width() > 1.0) {
+    // La lupa, a la izquierda del campo de texto.
+    if (m_opacidadContenido > 0.01 && m_anchoBarra > 0.5) {
+        const QRectF barra = areaBarraCompleta();
         p.save();
+        p.setClipRect(areaBarra());
         p.setOpacity(m_opacidadContenido);
-        p.setClipRect(barra);
-        p.setFont(Fuentes::display(tipo::campoBusqueda));
-        p.setPen(m_tema.textoTenue);
-        const QRectF texto = barra.adjusted(medida::barraRellenoIzquierda,
-                                            medida::barraRellenoArriba,
-                                            -medida::barraRellenoDerecha,
-                                            -medida::barraRellenoAbajo);
-        p.drawText(texto, Qt::AlignLeft | Qt::AlignVCenter, tr("Buscar en el equipo"));
+        p.setPen(QPen(m_tema.cascara, 2.0));
+        p.setBrush(Qt::NoBrush);
+        const QPointF centro(barra.left() + 22, barra.top() + 32);
+        p.drawEllipse(centro, 6.0, 6.0);
+        p.drawLine(centro + QPointF(4.4, 4.4), centro + QPointF(8.4, 8.4));
         p.restore();
-    }
-
-    // La línea del pie separa la lista de la barra de estado.
-    if (panel.height() > medida::pieAlto + 4) {
-        p.setOpacity(m_opacidadContenido);
-        p.setPen(QPen(m_tema.membrana, 1.0));
-        const qreal pie = panel.bottom() - medida::pieAlto;
-        p.drawLine(QPointF(panel.left() + 1, pie), QPointF(panel.right() - 1, pie));
-        p.setOpacity(1.0);
     }
 
     pintarRodaja(p);
