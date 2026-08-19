@@ -123,6 +123,11 @@ inline constexpr int barraRellenoAbajo = 19;
 inline constexpr int barraRellenoIzquierda = 36;
 inline constexpr int barraSolape = 24;  // lo que la rodaja tapa de la barra
 
+// La lupa va después del relleno izquierdo, no antes: los primeros 24 px de la
+// barra los tapa la rodaja, y ahí no se puede poner nada que haya que ver.
+inline constexpr int lupaLado = 17;
+inline constexpr int lupaHueco = 10;  // entre la lupa y el texto
+
 inline constexpr int panelAncho = 568;
 inline constexpr int panelAlto = 352;
 inline constexpr int panelRadio = 18;

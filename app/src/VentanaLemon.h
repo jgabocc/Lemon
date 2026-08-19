@@ -16,12 +16,16 @@
 
 class QGraphicsOpacityEffect;
 class QParallelAnimationGroup;
+class QPropertyAnimation;
 class QTimer;
 
 namespace lemon {
 
 class BarraPestanas;
 class CampoBusqueda;
+class Indice;
+class Miniaturas;
+class PanelDetalles;
 class ListaResultados;
 class PieVentana;
 class ProveedorIconos;
@@ -37,11 +41,14 @@ class VentanaLemon : public QWidget {
     Q_PROPERTY(qreal altoPanel READ altoPanel WRITE establecerAltoPanel)
     Q_PROPERTY(qreal opacidadContenido READ opacidadContenido
                    WRITE establecerOpacidadContenido)
+    // El panel lateral se despliega de 0 a 214 en 320 ms.
+    Q_PROPERTY(qreal anchoDetalles READ anchoDetalles WRITE establecerAnchoDetalles)
 
 public:
     // Sin proveedor de iconos la ventana funciona igual: las filas enseñan la
     // inicial en vez del icono. Las pruebas la construyen así.
-    explicit VentanaLemon(ProveedorIconos* iconos = nullptr, QWidget* padre = nullptr);
+    VentanaLemon(Indice* indice = nullptr, ProveedorIconos* iconos = nullptr,
+                 Miniaturas* miniaturas = nullptr, QWidget* padre = nullptr);
     ~VentanaLemon() override;
 
     // Muestra la ventana en el monitor donde esté el cursor y le da el foco.
@@ -67,11 +74,13 @@ public:
     qreal anchoBarra() const { return m_anchoBarra; }
     qreal altoPanel() const { return m_altoPanel; }
     qreal opacidadContenido() const { return m_opacidadContenido; }
+    qreal anchoDetalles() const { return m_anchoDetalles; }
 
     void establecerApertura(qreal v);
     void establecerAnchoBarra(qreal v);
     void establecerAltoPanel(qreal v);
     void establecerOpacidadContenido(qreal v);
+    void establecerAnchoDetalles(qreal v);
 
 signals:
     void cerrada();
@@ -81,6 +90,9 @@ signals:
     void abrirLaWebPedido(const QString& texto);
     void favoritoAlternado(const lemon::Resultado& r);
     void configuracionPedida();
+    // Algo dejó de existir: hay que volver a buscar.
+    void algoDesaparecio(const QString& ruta);
+    void avisoPedido(const QString& texto);
 
 protected:
     void paintEvent(QPaintEvent* e) override;
@@ -92,7 +104,8 @@ private:
     void colocarEnPantalla();
     void descartarSesion();
 
-    void crearContenido(ProveedorIconos* iconos);
+    void crearContenido(Indice* indice, ProveedorIconos* iconos, Miniaturas* miniaturas);
+    void abrirODerrarLosDetalles();
     void recolocarContenido();
     void actualizarPie();
 
@@ -119,6 +132,7 @@ private:
     qreal m_anchoBarra = 0.0;
     qreal m_altoPanel = 0.0;
     qreal m_opacidadContenido = 0.0;
+    qreal m_anchoDetalles = 0.0;
 
     bool m_cerrando = false;
 
@@ -131,8 +145,10 @@ private:
     BarraPestanas* m_pestanas = nullptr;
     ListaResultados* m_lista = nullptr;
     PieVentana* m_pie = nullptr;
+    PanelDetalles* m_detalles = nullptr;
 
     QParallelAnimationGroup* m_animApertura = nullptr;
+    QPropertyAnimation* m_animDetalles = nullptr;
     QTimer* m_latido = nullptr;
     QElapsedTimer m_reloj;
 };

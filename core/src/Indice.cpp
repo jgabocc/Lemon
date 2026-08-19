@@ -12,7 +12,7 @@ namespace {
 
 // Versión del esquema. Si sube, el índice se descarta y se vuelve a escanear:
 // reconstruirlo cuesta segundos y migrar cuesta errores.
-constexpr int kVersionEsquema = 2;
+constexpr int kVersionEsquema = 3;
 
 QString textoDe(sqlite3_stmt* s, int col) {
     const auto* t = sqlite3_column_text(s, col);
@@ -142,6 +142,7 @@ bool Indice::crearEsquema() {
                 "DROP TABLE IF EXISTS usos;"
                 "DROP TABLE IF EXISTS favoritos;"
                 "DROP TABLE IF EXISTS contenido;"
+                "DROP TABLE IF EXISTS asociaciones;"
                 "DROP TABLE IF EXISTS meta;")))
             return false;
     }
@@ -202,6 +203,12 @@ CREATE TABLE IF NOT EXISTS usos (
   ultima INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_usos_ultima ON usos(ultima DESC);
+
+-- Con que abre Lemon cada extension, cuando manda Lemon y no Windows.
+CREATE TABLE IF NOT EXISTS asociaciones (
+  extension   TEXT PRIMARY KEY,
+  aplicacion  TEXT NOT NULL
+);
 
 -- Favoritos, con su orden manual.
 CREATE TABLE IF NOT EXISTS favoritos (

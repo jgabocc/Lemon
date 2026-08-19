@@ -274,9 +274,13 @@ QString ProveedorIconos::aplicacionQueAbre(const QString& ruta) {
     QString nombre;
 #ifdef Q_OS_WIN
     nombre = nombreDeLaAppAsociada(extension);
-    // Windows devuelve esto cuando no hay nada asociado de verdad.
-    if (nombre.compare(QLatin1String("Elegir una aplicación"), Qt::CaseInsensitive) == 0
-        || nombre.compare(QLatin1String("Choose an app"), Qt::CaseInsensitive) == 0)
+    // Cuando no hay nada asociado, Windows contesta con el texto de su propio
+    // dialogo. Eso no es el nombre de ninguna aplicacion.
+    for (const char* excusa : {"Elegir una aplicacion", "Choose an app", "Pick an app",
+                               "Buscar una aplicacion", "Look for an app"})
+        if (nombre.compare(QLatin1String(excusa), Qt::CaseInsensitive) == 0) nombre.clear();
+    if (nombre.startsWith(QLatin1String("Elegir una aplicaci"), Qt::CaseInsensitive)
+        || nombre.startsWith(QLatin1String("Buscar una aplicaci"), Qt::CaseInsensitive))
         nombre.clear();
 #endif
     m_nombresDeApp.insert(extension, nombre);

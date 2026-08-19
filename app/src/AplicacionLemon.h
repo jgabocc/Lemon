@@ -21,6 +21,7 @@ class QThread;
 namespace lemon {
 
 class IconoBandeja;
+class Miniaturas;
 class ProveedorIconos;
 class VentanaLemon;
 enum class Pestana;
@@ -73,6 +74,7 @@ private:
     std::unique_ptr<Volumenes> m_volumenes;
     std::unique_ptr<Buscador> m_buscador;
     std::unique_ptr<ProveedorIconos> m_iconos;
+    std::unique_ptr<Miniaturas> m_miniaturas;
 
     // El escaneo corre en su propio hilo: leer un disco entero no puede
     // congelar la ventana.

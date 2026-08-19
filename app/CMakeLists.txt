@@ -17,10 +17,14 @@ add_library(lemon-app STATIC
   src/BarraPestanas.h   src/BarraPestanas.cpp
   src/PieVentana.h      src/PieVentana.cpp
   src/CampoBusqueda.h   src/CampoBusqueda.cpp
+  src/Miniaturas.h      src/Miniaturas.cpp
+  src/ReproductorAudio.h src/ReproductorAudio.cpp
+  src/PanelDetalles.h   src/PanelDetalles.cpp
   resources/lemon.qrc
 )
 target_include_directories(lemon-app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(lemon-app PUBLIC lemon-core Qt6::Widgets Qt6::Svg PRIVATE lemon-avisos)
+target_link_libraries(lemon-app PUBLIC lemon-core Qt6::Widgets Qt6::Svg
+                      Qt6::Multimedia Qt6::Concurrent PRIVATE lemon-avisos)
 target_compile_definitions(lemon-app PUBLIC LEMON_VERSION="${PROJECT_VERSION}")
 
 set(LEMON_FUENTES_APP src/main.cpp)

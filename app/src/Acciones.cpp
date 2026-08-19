@@ -1,8 +1,10 @@
 #include "Acciones.h"
 
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -10,6 +12,10 @@
 #include <windows.h>
 
 #include <shellapi.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+
+#include <vector>
 #endif
 
 namespace lemon {
@@ -17,14 +23,16 @@ namespace lemon {
 namespace {
 
 #ifdef Q_OS_WIN
+
 // Abre algo con el shell, que es lo mismo que hacer doble clic en el
 // Explorador: respeta las asociaciones del usuario y no ejecuta nada por su
 // cuenta.
-bool conElShell(const QString& que, const QString& argumentos = QString()) {
+bool conElShell(const QString& que, const QString& argumentos = QString(),
+                const wchar_t* verbo = L"open") {
     SHELLEXECUTEINFOW info{};
     info.cbSize = sizeof(info);
     info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-    info.lpVerb = L"open";
+    info.lpVerb = verbo;
     info.lpFile = reinterpret_cast<const wchar_t*>(que.utf16());
     info.lpParameters =
         argumentos.isEmpty() ? nullptr
@@ -32,18 +40,72 @@ bool conElShell(const QString& que, const QString& argumentos = QString()) {
     info.nShow = SW_SHOWNORMAL;
     return ::ShellExecuteExW(&info) != FALSE;
 }
-#endif
+
+// Inicia y cierra COM en el hilo que toque, pase lo que pase.
+class ComEnEsteHilo {
+public:
+    ComEnEsteHilo() { m_nuestro = SUCCEEDED(::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)); }
+    ~ComEnEsteHilo() {
+        if (m_nuestro) ::CoUninitialize();
+    }
+
+private:
+    bool m_nuestro = false;
+};
+
+// Manda algo a la papelera o lo borra. La diferencia es una sola bandera, y
+// por eso está en un único sitio: para que no se pueda confundir una con otra.
+bool operacionDeArchivo(const QString& ruta, bool aLaPapelera) {
+    const QString nativa = QDir::toNativeSeparators(ruta);
+    // SHFileOperation quiere la lista terminada en dos ceros.
+    std::vector<wchar_t> destino(nativa.size() + 2, L'\0');
+    nativa.toWCharArray(destino.data());
+
+    SHFILEOPSTRUCTW op{};
+    op.wFunc = FO_DELETE;
+    op.pFrom = destino.data();
+    op.fFlags = FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
+    // FOF_ALLOWUNDO es lo único que separa la papelera del borrado definitivo.
+    if (aLaPapelera) op.fFlags |= FOF_ALLOWUNDO;
+
+    const int r = ::SHFileOperationW(&op);
+    return r == 0 && !op.fAnyOperationsAborted;
+}
+
+QString deCoTaskMem(PWSTR texto) {
+    if (!texto) return {};
+    const QString r = QString::fromWCharArray(texto);
+    ::CoTaskMemFree(texto);
+    return r;
+}
+
+#endif  // Q_OS_WIN
 
 }  // namespace
 
 bool Acciones::abrir(const QString& ruta) {
     if (ruta.isEmpty()) return false;
-    const QFileInfo info(ruta);
-    if (!info.exists()) return false;
+    if (!QFileInfo::exists(ruta)) return false;
 
 #ifdef Q_OS_WIN
     return conElShell(QDir::toNativeSeparators(ruta));
 #else
+    return QDesktopServices::openUrl(QUrl::fromLocalFile(ruta));
+#endif
+}
+
+bool Acciones::abrirCon(const QString& ruta, const QString& aplicacion) {
+    if (ruta.isEmpty() || aplicacion.isEmpty()) return abrir(ruta);
+    if (!QFileInfo::exists(ruta)) return false;
+
+#ifdef Q_OS_WIN
+    // La aplicación se lanza con el archivo como argumento, entrecomillado por
+    // si la ruta lleva espacios.
+    const QString argumentos =
+        QLatin1Char('"') + QDir::toNativeSeparators(ruta) + QLatin1Char('"');
+    return conElShell(QDir::toNativeSeparators(aplicacion), argumentos);
+#else
+    Q_UNUSED(aplicacion);
     return QDesktopServices::openUrl(QUrl::fromLocalFile(ruta));
 #endif
 }
@@ -60,6 +122,98 @@ bool Acciones::abrirAplicacion(const QString& lanzador) {
 #else
     return QDesktopServices::openUrl(QUrl::fromLocalFile(lanzador));
 #endif
+}
+
+bool Acciones::verLaCarpetaQueLoContiene(const QString& ruta) {
+    if (ruta.isEmpty()) return false;
+    const QFileInfo info(ruta);
+    if (!info.exists()) return false;
+
+#ifdef Q_OS_WIN
+    ComEnEsteHilo com;
+    const QString nativa = QDir::toNativeSeparators(ruta);
+    PIDLIST_ABSOLUTE id = ::ILCreateFromPathW(
+        reinterpret_cast<const wchar_t*>(nativa.utf16()));
+    if (id) {
+        // Abre la carpeta y deja el archivo seleccionado dentro.
+        const HRESULT hr = ::SHOpenFolderAndSelectItems(id, 0, nullptr, 0);
+        ::ILFree(id);
+        if (SUCCEEDED(hr)) return true;
+    }
+    // Si no se pudo, al menos se abre la carpeta.
+    return conElShell(QDir::toNativeSeparators(info.absolutePath()));
+#else
+    return QDesktopServices::openUrl(QUrl::fromLocalFile(info.absolutePath()));
+#endif
+}
+
+bool Acciones::copiarLaRuta(const QString& ruta) {
+    if (ruta.isEmpty()) return false;
+    QClipboard* portapapeles = QGuiApplication::clipboard();
+    if (!portapapeles) return false;
+    portapapeles->setText(QDir::toNativeSeparators(ruta));
+    return true;
+}
+
+bool Acciones::aLaPapelera(const QString& ruta) {
+    if (ruta.isEmpty() || !QFileInfo::exists(ruta)) return false;
+#ifdef Q_OS_WIN
+    return operacionDeArchivo(ruta, /*aLaPapelera=*/true);
+#else
+    return QFile::moveToTrash(ruta);
+#endif
+}
+
+bool Acciones::borrarDelDisco(const QString& ruta) {
+    if (ruta.isEmpty() || !QFileInfo::exists(ruta)) return false;
+#ifdef Q_OS_WIN
+    return operacionDeArchivo(ruta, /*aLaPapelera=*/false);
+#else
+    const QFileInfo info(ruta);
+    return info.isDir() ? QDir(ruta).removeRecursively() : QFile::remove(ruta);
+#endif
+}
+
+QList<AppQueAbre> Acciones::aplicacionesQueAbren(const QString& ruta) {
+    QList<AppQueAbre> lista;
+    const QString extension = QFileInfo(ruta).suffix().toLower();
+    if (extension.isEmpty()) return lista;
+
+#ifdef Q_OS_WIN
+    ComEnEsteHilo com;
+    const QString punto = QLatin1Char('.') + extension;
+
+    IEnumAssocHandlers* enumerador = nullptr;
+    if (FAILED(::SHAssocEnumHandlers(reinterpret_cast<const wchar_t*>(punto.utf16()),
+                                     ASSOC_FILTER_RECOMMENDED, &enumerador))
+        || !enumerador)
+        return lista;
+
+    for (;;) {
+        IAssocHandler* manejador = nullptr;
+        ULONG traidos = 0;
+        if (enumerador->Next(1, &manejador, &traidos) != S_OK || traidos == 0) break;
+
+        AppQueAbre app;
+        PWSTR texto = nullptr;
+        if (SUCCEEDED(manejador->GetUIName(&texto))) app.nombre = deCoTaskMem(texto);
+        if (SUCCEEDED(manejador->GetName(&texto))) app.comando = deCoTaskMem(texto);
+
+        PWSTR iconoRuta = nullptr;
+        int iconoIndice = 0;
+        if (SUCCEEDED(manejador->GetIconLocation(&iconoRuta, &iconoIndice)))
+            app.icono = QStringLiteral("%1,%2").arg(deCoTaskMem(iconoRuta))
+                            .arg(iconoIndice);
+
+        app.esLaDeSiempre = manejador->IsRecommended() == S_OK && lista.isEmpty();
+        manejador->Release();
+
+        if (!app.nombre.isEmpty()) lista.append(app);
+        if (lista.size() >= 12) break;  // más de una docena no le sirve a nadie
+    }
+    enumerador->Release();
+#endif
+    return lista;
 }
 
 bool Acciones::buscarEnLaWeb(const QString& texto) {

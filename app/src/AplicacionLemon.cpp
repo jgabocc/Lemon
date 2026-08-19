@@ -10,6 +10,7 @@
 #include "IconoBandeja.h"
 #include "ListaResultados.h"
 #include "ModeloResultados.h"
+#include "Miniaturas.h"
 #include "ProveedorIconos.h"
 #include "VentanaLemon.h"
 #include "lemon/Aplicaciones.h"
@@ -36,7 +37,9 @@ bool AplicacionLemon::arrancar() {
             [this](bool) { recalcularTema(); });
 
     m_iconos = std::make_unique<ProveedorIconos>();
-    m_ventana = std::make_unique<VentanaLemon>(m_iconos.get());
+    m_miniaturas = std::make_unique<Miniaturas>();
+    m_ventana = std::make_unique<VentanaLemon>(&m_indice, m_iconos.get(),
+                                               m_miniaturas.get());
     m_bandeja = std::make_unique<IconoBandeja>();
 
     if (!m_bandeja->disponible()) return false;
@@ -60,6 +63,15 @@ bool AplicacionLemon::arrancar() {
             });
     connect(m_ventana.get(), &VentanaLemon::favoritoAlternado, this,
             &AplicacionLemon::alAlternarFavorito);
+    connect(m_ventana.get(), &VentanaLemon::algoDesaparecio, this,
+            [this](const QString&) {
+                // Lo que se borra deja de estar: se quita del índice y de la
+                // lista sin tener que revisar el disco entero.
+                if (m_buscador) m_buscador->recargar();
+                volverABuscar();
+            });
+    connect(m_ventana.get(), &VentanaLemon::avisoPedido, this,
+            [this](const QString& texto) { m_bandeja->avisar(tr("Lemon"), texto); });
 
     m_atajo = crearAtajoGlobal(this);
     connect(m_atajo.get(), &AtajoGlobal::activado, this,

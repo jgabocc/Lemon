@@ -26,6 +26,22 @@ bool validarAtajo(QVariant& v) {
     return true;
 }
 
+bool validarBooleano(QVariant& v) {
+    if (v.typeId() == QMetaType::Bool) return true;
+    const QString texto = v.toString().trimmed().toLower();
+    if (texto == QLatin1String("true") || texto == QLatin1String("1")
+        || texto == QLatin1String("si") || texto == QString::fromUtf8("sí")) {
+        v = true;
+        return true;
+    }
+    if (texto == QLatin1String("false") || texto == QLatin1String("0")
+        || texto == QLatin1String("no")) {
+        v = false;
+        return true;
+    }
+    return false;
+}
+
 bool validarTema(QVariant& v) {
     ModoTema m;
     if (!modoDesdeNombre(v.toString(), &m)) return false;
@@ -39,6 +55,9 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
     // Fase 1: solo lo que hace falta para abrir la ventana.
     declarar(QStringLiteral("theme"), QStringLiteral("dark"), validarTema);
     declarar(QStringLiteral("hotkey.open"), QStringLiteral("Alt+Space"), validarAtajo);
+    // Quién manda al abrir un archivo: Windows o las asociaciones que el
+    // usuario haya definido dentro de Lemon.
+    declarar(QStringLiteral("windows.respectAssoc"), true, validarBooleano);
 
     for (const QString& c : m_orden) m_valores[c] = m_def[c].porDefecto;
 }

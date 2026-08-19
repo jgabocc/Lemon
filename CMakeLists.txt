@@ -28,7 +28,7 @@ else()
   target_compile_options(lemon-avisos INTERFACE -Wall -Wextra)
 endif()
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Svg Test)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Svg Test Multimedia Concurrent)
 
 enable_testing()
 

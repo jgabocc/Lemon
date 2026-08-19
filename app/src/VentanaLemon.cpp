@@ -19,6 +19,7 @@
 #include "Fuentes.h"
 #include "ListaResultados.h"
 #include "ModeloResultados.h"
+#include "PanelDetalles.h"
 #include "PieVentana.h"
 #include "PintorSombra.h"
 #include "Rodaja.h"
@@ -49,7 +50,8 @@ qreal mezcla(qreal desde, qreal hasta, qreal t) { return desde + (hasta - desde)
 
 }  // namespace
 
-VentanaLemon::VentanaLemon(ProveedorIconos* iconos, QWidget* padre)
+VentanaLemon::VentanaLemon(Indice* indice, ProveedorIconos* iconos,
+                           Miniaturas* miniaturas, QWidget* padre)
     : QWidget(padre, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint
                          | Qt::NoDropShadowWindowHint) {
     setAttribute(Qt::WA_TranslucentBackground);
@@ -57,7 +59,7 @@ VentanaLemon::VentanaLemon(ProveedorIconos* iconos, QWidget* padre)
     setFixedSize(medida::ventanaAncho, medida::ventanaAlto);
     setMouseTracking(true);
 
-    crearContenido(iconos);
+    crearContenido(indice, iconos, miniaturas);
     prepararAnimaciones();
     recolocarContenido();
 }
@@ -66,7 +68,8 @@ VentanaLemon::~VentanaLemon() = default;
 
 // ── contenido ───────────────────────────────────────────────────────────────
 
-void VentanaLemon::crearContenido(ProveedorIconos* iconos) {
+void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
+                                  Miniaturas* miniaturas) {
     // Dos cajas que recortan lo que hay dentro: al crecer la barra y el panel,
     // el contenido asoma en vez de salirse, igual que en la maqueta.
     m_cajaBarra = new QWidget(this);
@@ -85,6 +88,16 @@ void VentanaLemon::crearContenido(ProveedorIconos* iconos) {
     m_pestanas = new BarraPestanas(m_cajaPanel);
     m_lista = new ListaResultados(iconos, m_cajaPanel);
     m_pie = new PieVentana(m_cajaPanel);
+    // El panel de detalles solo existe si hay índice del que sacar los datos.
+    if (indice) {
+        m_detalles = new PanelDetalles(*indice, iconos, miniaturas, m_cajaPanel);
+        connect(m_detalles, &PanelDetalles::abrirPedido, this, &VentanaLemon::abrirPedido);
+        connect(m_detalles, &PanelDetalles::favoritoAlternado, this,
+                &VentanaLemon::favoritoAlternado);
+        connect(m_detalles, &PanelDetalles::desaparecio, this,
+                &VentanaLemon::algoDesaparecio);
+        connect(m_detalles, &PanelDetalles::aviso, this, &VentanaLemon::avisoPedido);
+    }
 
     connect(m_campo, &CampoBusqueda::textEdited, this, [this](const QString& t) {
         emit consultaCambio(t);
@@ -108,7 +121,10 @@ void VentanaLemon::crearContenido(ProveedorIconos* iconos) {
         if (!texto.isEmpty()) emit abrirLaWebPedido(texto);
     });
 
-    connect(m_lista, &ListaResultados::seleccionCambio, this, &VentanaLemon::actualizarPie);
+    connect(m_lista, &ListaResultados::seleccionCambio, this, [this] {
+        actualizarPie();
+        abrirODerrarLosDetalles();
+    });
     connect(m_lista, &ListaResultados::abrirPedido, this, &VentanaLemon::abrirPedido);
     connect(m_lista, &ListaResultados::abrirLaWebPedido, this, [this] {
         emit abrirLaWebPedido(consulta().trimmed());
@@ -125,9 +141,12 @@ void VentanaLemon::recolocarContenido() {
     // La caja de la barra se recorta al ancho que tenga ahora mismo.
     const QRect barraAhora = areaBarra().toAlignedRect();
     m_cajaBarra->setGeometry(barraAhora);
-    m_campo->setGeometry(medida::barraRellenoIzquierda, medida::barraRellenoArriba,
-                         qMax(10, barra.width() - medida::barraRellenoIzquierda
-                                      - medida::barraRellenoDerecha),
+    // El texto empieza después de la lupa, que a su vez empieza después del
+    // relleno: los primeros 24 px de la barra los tapa la rodaja.
+    const int textoX =
+        medida::barraRellenoIzquierda + medida::lupaLado + medida::lupaHueco;
+    m_campo->setGeometry(textoX, medida::barraRellenoArriba,
+                         qMax(10, barra.width() - textoX - medida::barraRellenoDerecha),
                          qRound(tipo::campoBusquedaInterlinea));
 
     // Y la del panel, al alto que tenga.
@@ -138,9 +157,18 @@ void VentanaLemon::recolocarContenido() {
     m_pestanas->setGeometry(1, 1, anchoDentro, medida::pestanasAlto);
     m_pie->setGeometry(1, panel.height() - medida::pieAlto - 1, anchoDentro,
                        medida::pieAlto);
-    m_lista->setGeometry(1, 1 + medida::pestanasAlto, anchoDentro,
-                         qMax(10, panel.height() - medida::pestanasAlto
-                                      - medida::pieAlto - 2));
+    // El panel de detalles se come parte del ancho al desplegarse.
+    const int anchoDetalles = qRound(medida::detallesAncho * m_anchoDetalles);
+    const int altoDentro =
+        qMax(10, panel.height() - medida::pestanasAlto - medida::pieAlto - 2);
+    m_lista->setGeometry(1, 1 + medida::pestanasAlto,
+                         qMax(10, anchoDentro - anchoDetalles), altoDentro);
+    if (m_detalles) {
+        m_detalles->setGeometry(1 + anchoDentro - anchoDetalles,
+                                1 + medida::pestanasAlto, medida::detallesAncho,
+                                altoDentro);
+        m_detalles->setVisible(anchoDetalles > 0);
+    }
 }
 
 void VentanaLemon::actualizarPie() {
@@ -272,6 +300,13 @@ void VentanaLemon::prepararAnimaciones() {
                                            QEasingCurve(QEasingCurve::Linear),
                                            movimiento::contenidoRetardoMs));
 
+    // El panel lateral se despliega de 0 a 214 en 320 ms.
+    m_animDetalles = new QPropertyAnimation(this, "anchoDetalles", this);
+    m_animDetalles->setDuration(movimiento::duracion(movimiento::detallesMs));
+    m_animDetalles->setEasingCurve(movimiento::curvaCrecer());
+    connect(m_animDetalles, &QPropertyAnimation::valueChanged, this,
+            [this] { recolocarContenido(); });
+
     m_latido = new QTimer(this);
     m_latido->setTimerType(Qt::PreciseTimer);
     m_latido->setInterval(kMsPorFotograma);
@@ -292,6 +327,8 @@ void VentanaLemon::arrancarApertura() {
     }
 
     m_apertura = m_anchoBarra = m_altoPanel = m_opacidadContenido = 0.0;
+    m_anchoDetalles = 0.0;
+    if (m_detalles) m_detalles->vaciar();
     m_opacidadBarra->setOpacity(0.0);
     m_opacidadPanel->setOpacity(0.0);
     recolocarContenido();
@@ -302,8 +339,10 @@ void VentanaLemon::arrancarApertura() {
 
 void VentanaLemon::pararTodo() {
     m_animApertura->stop();
+    m_animDetalles->stop();
     m_latido->stop();
     m_apertura = m_anchoBarra = m_altoPanel = m_opacidadContenido = 0.0;
+    m_anchoDetalles = 0.0;
 }
 
 void VentanaLemon::latido() {
@@ -323,6 +362,26 @@ void VentanaLemon::establecerApertura(qreal v) { m_apertura = v; }
 void VentanaLemon::establecerAnchoBarra(qreal v) { m_anchoBarra = v; }
 void VentanaLemon::establecerAltoPanel(qreal v) { m_altoPanel = v; }
 void VentanaLemon::establecerOpacidadContenido(qreal v) { m_opacidadContenido = v; }
+void VentanaLemon::establecerAnchoDetalles(qreal v) { m_anchoDetalles = v; }
+
+void VentanaLemon::abrirODerrarLosDetalles() {
+    if (!m_detalles) return;
+
+    // Un clic muestra los detalles; sin nada elegido, se recogen.
+    const Resultado* r = m_lista->elegido();
+    if (r)
+        m_detalles->mostrar(*r);
+    else if (m_anchoDetalles <= 0.01)
+        m_detalles->vaciar();
+
+    const qreal destino = r ? 1.0 : 0.0;
+    if (qFuzzyCompare(m_anchoDetalles + 1.0, destino + 1.0)) return;
+
+    m_animDetalles->stop();
+    m_animDetalles->setStartValue(m_anchoDetalles);
+    m_animDetalles->setEndValue(destino);
+    m_animDetalles->start();
+}
 
 // ── ciclo de vida ───────────────────────────────────────────────────────────
 
@@ -371,6 +430,7 @@ void VentanaLemon::descartarSesion() {
     // Al cerrar no queda nada: ni texto, ni selección, ni pestaña elegida.
     m_campo->clear();
     m_lista->quitarSeleccion();
+    if (m_detalles) m_detalles->vaciar();
     m_pestanas->establecerActiva(Pestana::Todo);
     emit consultaCambio(QString());
 }
@@ -381,6 +441,7 @@ void VentanaLemon::aplicarTema(const Tema& tema) {
     m_pestanas->aplicarTema(tema);
     m_lista->aplicarTema(tema);
     m_pie->aplicarTema(tema);
+    if (m_detalles) m_detalles->aplicarTema(tema);
     update();
 }
 
@@ -490,7 +551,9 @@ void VentanaLemon::paintEvent(QPaintEvent*) {
         p.setOpacity(m_opacidadContenido);
         p.setPen(QPen(m_tema.cascara, 2.0));
         p.setBrush(Qt::NoBrush);
-        const QPointF centro(barra.left() + 22, barra.top() + 32);
+        const QPointF centro(barra.left() + medida::barraRellenoIzquierda
+                                 + medida::lupaLado / 2.0,
+                             barra.top() + medida::barraAltoMinimo / 2.0);
         p.drawEllipse(centro, 6.0, 6.0);
         p.drawLine(centro + QPointF(4.4, 4.4), centro + QPointF(8.4, 8.4));
         p.restore();

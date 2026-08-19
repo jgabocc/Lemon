@@ -368,3 +368,56 @@ fila saltando las cabeceras y el pie cambia a "Enter abre la carpeta".
   `Aplicacion` de la fase 3, que describe una aplicación instalada.
 - *El icono se pide por tipo salvo cuando es propio.* Preguntarle al sistema por
   cada archivo cuesta milisegundos, y la lista pinta veinte filas por tecla.
+
+---
+
+## Fase 6 — Detalles y acciones sobre archivos
+
+**Hecho**
+
+- Panel lateral que se despliega de 0 a 214 px en 320 ms al elegir una fila, y
+  se recoge al dejar de haber selección.
+- Vista previa según el tipo: **miniatura de verdad** —la misma que enseña el
+  Explorador, pedida al shell y sacada en otro hilo—, reproductor si es audio,
+  e icono grande en el resto.
+- Datos: tipo, tamaño (o contenido y número de archivos en las carpetas) y
+  fecha de modificación.
+- Acciones: Abrir · Ver la carpeta que lo contiene · Copiar la ruta ·
+  Favorito · Enviar a la papelera · Eliminar del disco.
+- **Abrir con**: la lista de aplicaciones que Windows dice que saben abrir ese
+  archivo, con la opción de fijar la asociación *dentro de Lemon*, guardada en
+  su propia tabla, y el interruptor global `windows.respectAssoc` que decide
+  quién manda.
+- Reproductor de audio que no bloquea nada, con la onda que se mueve mientras
+  suena y salto al pinchar en ella.
+- Las carpetas se abren en el Explorador y también se pueden marcar como
+  favoritas.
+- 163 pruebas, todas pasan, incluidas la papelera y el borrado sobre archivos
+  de verdad creados para la ocasión.
+
+**Decisiones propias**
+
+- *Las dos formas de borrar están separadas de arriba abajo.* Comparten una
+  sola función, y la única diferencia es la bandera `FOF_ALLOWUNDO`: así no se
+  pueden confundir. Cada una pide su confirmación por su cuenta, la del
+  borrado avisa de que no se puede deshacer, y en las dos el botón que **no**
+  borra es el que está elegido de entrada.
+- *Una aplicación instalada no se borra desde Lemon.* Desinstalar es cosa de
+  Windows; en las aplicaciones no salen ni la papelera ni el borrado.
+- *La miniatura se le pide al sistema, no se calcula.* Windows ya las tiene
+  hechas y guardadas; abrir un RAW de cuarenta megas para encogerlo sería más
+  lento y saldría peor. Y se pide en otro hilo, porque aun así puede tardar.
+- *El panel se desplaza.* Con la vista previa, los datos, "abrir con" y las
+  seis acciones, el contenido no cabe en los 287 px de alto disponibles: sin
+  desplazamiento los botones salían aplastados.
+- *La onda del reproductor es decorativa, como en la maqueta.* Dibujar la onda
+  real exige descodificar el audio entero; la maqueta anima barras con un
+  perfil fijo, y eso es lo que se hace.
+
+**Arreglado por el camino**
+
+- *La lupa estaba detrás de la rodaja.* Iba a 22 px del borde de la barra, y
+  los primeros 24 los tapa la rodaja. Ahora va después del relleno izquierdo,
+  como en la maqueta, y el texto empieza detrás de ella.
+- *"Pick an app" no es el nombre de una aplicación.* Es lo que contesta Windows
+  cuando no hay ninguna asociada, y se estaba enseñando como si lo fuera.

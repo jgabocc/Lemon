@@ -292,6 +292,80 @@ QStringList Indice::buscarEnContenido(const QString& texto, int limite) const {
     return r;
 }
 
+// ── asociaciones propias ────────────────────────────────────────────────────
+
+namespace {
+// Siempre en minúsculas y sin el punto: ".JPG", "jpg" y ".jpg" son lo mismo.
+QString normalizarExtension(const QString& extension) {
+    QString e = extension.trimmed().toLower();
+    while (e.startsWith(QLatin1Char('.'))) e.remove(0, 1);
+    return e;
+}
+}  // namespace
+
+bool Indice::establecerAsociacion(const QString& extension, const QString& aplicacion) {
+    const QString e = normalizarExtension(extension);
+    if (!m_db || e.isEmpty() || aplicacion.trimmed().isEmpty()) return false;
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "INSERT OR REPLACE INTO asociaciones (extension, aplicacion)"
+                           " VALUES (?, ?)",
+                           -1, &s, nullptr) != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    ligarTexto(s, 1, e);
+    ligarTexto(s, 2, aplicacion.trimmed());
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    sqlite3_finalize(s);
+    return ok;
+}
+
+QString Indice::asociacion(const QString& extension) const {
+    const QString e = normalizarExtension(extension);
+    if (!m_db || e.isEmpty()) return {};
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "SELECT aplicacion FROM asociaciones WHERE extension = ?",
+                           -1, &s, nullptr) != SQLITE_OK)
+        return {};
+    ligarTexto(s, 1, e);
+    QString r;
+    if (sqlite3_step(s) == SQLITE_ROW) r = textoDe(s, 0);
+    sqlite3_finalize(s);
+    return r;
+}
+
+bool Indice::olvidarAsociacion(const QString& extension) {
+    const QString e = normalizarExtension(extension);
+    if (!m_db || e.isEmpty()) return false;
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "DELETE FROM asociaciones WHERE extension = ?", -1, &s,
+                           nullptr) != SQLITE_OK)
+        return false;
+    ligarTexto(s, 1, e);
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    const int cambios = sqlite3_changes(m_db);
+    sqlite3_finalize(s);
+    return ok && cambios > 0;
+}
+
+QList<QPair<QString, QString>> Indice::asociaciones() const {
+    QList<QPair<QString, QString>> r;
+    if (!m_db) return r;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "SELECT extension, aplicacion FROM asociaciones"
+                           " ORDER BY extension",
+                           -1, &s, nullptr) != SQLITE_OK)
+        return r;
+    while (sqlite3_step(s) == SQLITE_ROW) r.append({textoDe(s, 0), textoDe(s, 1)});
+    sqlite3_finalize(s);
+    return r;
+}
+
 // ── búsqueda por nombre en la propia base ───────────────────────────────────
 
 QList<Entrada> Indice::porPatronDeNombre(const QString& patron, int limite) const {

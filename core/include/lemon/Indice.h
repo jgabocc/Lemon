@@ -132,6 +132,14 @@ public:
     // y las pruebas comprueban que las dos dan lo mismo.
     QList<Entrada> porPatronDeNombre(const QString& patron, int limite) const;
 
+    // ── asociaciones propias ────────────────────────────────────────────
+    // Con qué abre Lemon cada extensión, cuando el usuario decide que mande
+    // Lemon en vez de Windows.
+    bool establecerAsociacion(const QString& extension, const QString& aplicacion);
+    QString asociacion(const QString& extension) const;
+    bool olvidarAsociacion(const QString& extension);
+    QList<QPair<QString, QString>> asociaciones() const;
+
     // ── exclusiones ─────────────────────────────────────────────────────
     bool reemplazarExclusiones(const QList<Exclusion>& reglas);
     QList<Exclusion> exclusiones() const;
