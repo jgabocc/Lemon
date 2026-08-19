@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QKeySequence>
 #include <QThread>
+#include <QMessageBox>
 #include <QTimer>
 
 #include "Acciones.h"
@@ -13,12 +14,23 @@
 #include "Miniaturas.h"
 #include "ProveedorIconos.h"
 #include "VentanaLemon.h"
+#include "VistaComandos.h"
 #include "lemon/Aplicaciones.h"
 #include "lemon/Exclusiones.h"
 #include "lemon/LectorDeContenido.h"
+#include "lemon/ProgresoDeTexto.h"
 #include "lemon/Vigilante.h"
 
 namespace lemon {
+
+namespace {
+
+// El numero de la barra que Lemon inventa para el progreso que reconoce en el
+// texto de las herramientas de fuera. Negativo a proposito: los que reparte
+// PowerShell nunca lo son, asi que no puede chocar con ninguno suyo.
+constexpr int kBarraDeTexto = -2;
+
+}  // namespace
 
 AplicacionLemon::AplicacionLemon(QObject* padre) : QObject(padre) {}
 
@@ -75,6 +87,12 @@ bool AplicacionLemon::arrancar() {
             });
     connect(m_ventana.get(), &VentanaLemon::favoritoAlternado, this,
             &AplicacionLemon::alAlternarFavorito);
+    connect(m_ventana.get(), &VentanaLemon::comandoPedido, this,
+            &AplicacionLemon::alPedirComando);
+    connect(m_ventana.get(), &VentanaLemon::salirDeLaSesionPedido, this,
+            &AplicacionLemon::alSalirDeLaSesion);
+    connect(m_ventana.get(), &VentanaLemon::comandoAnteriorPedido, this,
+            &AplicacionLemon::alPedirComandoAnterior);
     connect(m_ventana.get(), &VentanaLemon::revisionIndicePedida, this,
             &AplicacionLemon::revisarElIndice);
     connect(m_ventana.get(), &VentanaLemon::ajusteCambiado, this,
@@ -347,9 +365,209 @@ void AplicacionLemon::actualizarEstadoDelIndice() {
 
 // ── búsqueda ────────────────────────────────────────────────────────────────
 
-void AplicacionLemon::alEscribir(const QString&) { volverABuscar(); }
+QString AplicacionLemon::prefijoDeComandos() const {
+    return m_ajustes.texto(QStringLiteral("ps.prefix"));
+}
+
+bool AplicacionLemon::esUnComando(const QString& texto, QString* comandoFuera) const {
+    if (!m_ajustes.activo(QStringLiteral("ps.enabled"))) return false;
+
+    const QString prefijo = prefijoDeComandos();
+    if (prefijo.isEmpty()) return false;
+
+    const QString limpio = texto.trimmed();
+    // El prefijo se reconoce sin distinguir mayusculas: nadie tiene por que
+    // acordarse de como se escribia.
+    if (limpio.left(prefijo.size()).compare(prefijo, Qt::CaseInsensitive) != 0)
+        return false;
+
+    if (comandoFuera) {
+        QString resto = limpio.mid(prefijo.size());
+        // Un espacio pegado al prefijo es de separacion, no del comando.
+        if (resto.startsWith(QLatin1Char(' '))) resto.remove(0, 1);
+        *comandoFuera = resto;
+    }
+    return true;
+}
+
+void AplicacionLemon::alEscribir(const QString& texto) {
+    if (!m_ventana) return;
+
+    // Con la sesion abierta todo lo que se escribe es comando: no se busca.
+    if (m_ventana->modo() == VentanaLemon::Modo::EnSesion) return;
+
+    QString comando;
+    if (esUnComando(texto, &comando)) {
+        m_ventana->establecerModo(VentanaLemon::Modo::VistaPrevia);
+        m_ventana->comandos()->mostrarVistaPrevia(comando);
+        return;
+    }
+
+    m_ventana->establecerModo(VentanaLemon::Modo::Buscando);
+    volverABuscar();
+}
 
 void AplicacionLemon::alCambiarPestana(Pestana) { volverABuscar(); }
+
+// -- la sesion de comandos --------------------------------------------------
+
+void AplicacionLemon::asegurarElPuente() {
+    if (m_puente) return;
+
+    m_puente = std::make_unique<PuentePowerShell>();
+    m_puente->establecerGuardarHistorial(m_ajustes.activo(QStringLiteral("ps.history")));
+
+    connect(m_puente.get(), &PuentePowerShell::linea, this,
+            [this](qint64 id, Flujo f, const QString& t) {
+                if (!m_ventana) return;
+
+                // Lo que una herramienta reescribe encima de su linea anterior
+                // puede ser una barra de progreso disfrazada de texto.
+                if (f == Flujo::Reescrito) {
+                    const ProgresoLeido leido = leerProgreso(t, m_herramientaEnCurso);
+                    if (leido) {
+                        Barra b;
+                        b.id = kBarraDeTexto;
+                        b.actividad = leido.actividad;
+                        b.estado = leido.estado;
+                        b.porcentaje = leido.porcentaje;
+                        b.segundos = leido.segundos;
+                        m_ventana->comandos()->actualizarProgreso(id, b, false);
+                        return;
+                    }
+                }
+                m_ventana->comandos()->anadirLinea(id, f, t);
+            });
+
+    connect(m_puente.get(), &PuentePowerShell::progreso, this,
+            [this](qint64 id, const Barra& b, bool fin) {
+                if (m_ventana) m_ventana->comandos()->actualizarProgreso(id, b, fin);
+            });
+
+    connect(m_puente.get(), &PuentePowerShell::termino, this,
+            [this](qint64 id, int codigo, qint64 ms, bool cancelado) {
+                if (!m_ventana) return;
+                // La barra que sobrara de una herramienta de texto se retira.
+                Barra fuera;
+                fuera.id = kBarraDeTexto;
+                m_ventana->comandos()->actualizarProgreso(id, fuera, true);
+                m_ventana->comandos()->acabarComando(id, codigo, ms, cancelado);
+            });
+
+    connect(m_puente.get(), &PuentePowerShell::averia, this,
+            [this](const QString& t) { m_bandeja->avisar(tr("Lemon"), t); });
+
+    m_puente->arrancar();
+}
+
+void AplicacionLemon::lanzarElComando(const QString& comando) {
+    if (!m_puente || !m_ventana) return;
+
+    m_herramientaEnCurso = herramientaDe(comando);
+    if (m_ajustes.activo(QStringLiteral("ps.history"))) m_puente->recordar(comando);
+    m_dondeDelHistorial = -1;
+
+    const qint64 id = m_puente->ejecutar(comando);
+    if (id == 0) {
+        m_bandeja->avisar(tr("Lemon"),
+                          tr("La sesion de comandos todavia no esta lista."));
+        return;
+    }
+    m_ventana->comandos()->empezarComando(id, comando);
+    m_ventana->establecerModo(VentanaLemon::Modo::EnSesion);
+}
+
+void AplicacionLemon::alPedirComando(const QString& texto) {
+    if (!m_ventana) return;
+
+    QString comando = texto;
+    if (m_ventana->modo() == VentanaLemon::Modo::VistaPrevia)
+        esUnComando(texto, &comando);
+    comando = comando.trimmed();
+
+    asegurarElPuente();
+
+    // Enter sin nada escrito abre la sesion y la deja abierta.
+    if (comando.isEmpty()) {
+        m_ventana->establecerModo(VentanaLemon::Modo::EnSesion);
+        m_ventana->comandos()->mostrarSesion();
+        m_ventana->limpiarConsulta();
+        return;
+    }
+
+    // `clear` es lo que todo el mundo escribe para vaciar una consola.
+    const QString primera = comando.toLower();
+    if (primera == QLatin1String("clear") || primera == QLatin1String("cls")) {
+        m_ventana->comandos()->limpiar();
+        m_ventana->establecerModo(VentanaLemon::Modo::EnSesion);
+        m_ventana->comandos()->mostrarSesion();
+        m_ventana->limpiarConsulta();
+        return;
+    }
+
+    if (m_ajustes.activo(QStringLiteral("ps.confirm"))) {
+        const auto respuesta = QMessageBox::question(
+            m_ventana.get(), tr("Ejecutar este comando"), comando,
+            QMessageBox::Cancel | QMessageBox::Ok, QMessageBox::Ok);
+        if (respuesta != QMessageBox::Ok) return;
+    }
+
+    if (!m_puente->listo()) {
+        // Todavia levantandose: se espera a que este y se lanza.
+        const QString aLanzar = comando;
+        auto* espera = new QTimer(this);
+        espera->setInterval(120);
+        connect(espera, &QTimer::timeout, this, [this, espera, aLanzar] {
+            if (!m_puente || !m_puente->listo()) return;
+            espera->stop();
+            espera->deleteLater();
+            lanzarElComando(aLanzar);
+        });
+        espera->start();
+        m_ventana->establecerModo(VentanaLemon::Modo::EnSesion);
+        m_ventana->comandos()->mostrarSesion();
+        m_ventana->limpiarConsulta();
+        return;
+    }
+
+    lanzarElComando(comando);
+    m_ventana->limpiarConsulta();
+}
+
+void AplicacionLemon::alSalirDeLaSesion() {
+    if (!m_ventana) return;
+
+    // Con algo corriendo, Escape lo corta y la sesion se queda abierta.
+    if (m_puente && m_puente->hayAlgoCorriendo()) {
+        m_puente->cancelar(m_puente->loQueCorre());
+        return;
+    }
+
+    // Si no, se cierra la sesion y Lemon vuelve a buscar, sin cerrarse. El
+    // siguiente Escape ya cierra Lemon, que es lo que hace al buscar.
+    m_ventana->establecerModo(VentanaLemon::Modo::Buscando);
+    m_ventana->limpiarConsulta();
+    volverABuscar();
+}
+
+void AplicacionLemon::alPedirComandoAnterior(int haciaAtras) {
+    if (!m_puente || !m_ventana) return;
+
+    const QStringList historial = m_puente->historial();
+    if (historial.isEmpty()) return;
+
+    // Al empezar a recorrerlo se guarda lo que habia escrito, para poder
+    // volver a ello bajando del todo.
+    if (m_dondeDelHistorial < 0 && haciaAtras > 0)
+        m_loQueEstabaEscribiendo = m_ventana->consulta();
+
+    m_dondeDelHistorial = qBound(-1, m_dondeDelHistorial + haciaAtras,
+                                 static_cast<int>(historial.size()) - 1);
+
+    m_ventana->establecerConsulta(m_dondeDelHistorial < 0
+                                      ? m_loQueEstabaEscribiendo
+                                      : historial.at(m_dondeDelHistorial));
+}
 
 void AplicacionLemon::volverABuscar() {
     if (!m_buscador || !m_ventana) return;

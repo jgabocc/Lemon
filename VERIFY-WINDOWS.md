@@ -153,7 +153,53 @@ verdad, y dejan cada clave como estaba al terminar.
 
 ---
 
-## 4. Instalación (fase 10)
+## 4. La sesión de comandos (fase 9) — **comprobado**
+
+> Comprobado el 19/08/2026: una descarga de 60 MB servida desde el propio
+> equipo, en 11,7 s, dibujó 12 barras y ni una línea de texto de consola.
+
+Con Lemon abierto, escribe `PWSLL:` y un comando. La barra se pone azul y la
+lupa deja sitio a un `❯`: eso quiere decir que lo que escribas ya no busca, se
+ejecuta. Antes de pulsar nada se ve el comando numerado y coloreado.
+
+Para comprobar que la sesión **recuerda**, que es lo que la hace una sesión:
+
+```
+PWSLL: $x = 5
+$x + 37          → 42
+```
+
+Y que las barras funcionan, sin salir a internet:
+
+```powershell
+# En una consola aparte, sirve un archivo despacio
+$l = [System.Net.HttpListener]::new()
+$l.Prefixes.Add('http://127.0.0.1:8759/')
+$l.Start(); $c = $l.GetContext()
+$c.Response.ContentLength64 = 60MB
+$t = New-Object byte[] 65536; $n = 0
+while ($n -lt 960) { $c.Response.OutputStream.Write($t, 0, $t.Length); $n++
+  if ($n % 8 -eq 0) { Start-Sleep -Milliseconds 90 } }
+$c.Response.OutputStream.Close(); $l.Stop()
+```
+
+Y en Lemon:
+
+```
+PWSLL: Invoke-WebRequest http://127.0.0.1:8759/ -OutFile $env:TEMP\prueba.bin
+```
+
+Tiene que verse una barra avanzando, con los megas y el porcentaje, sin ninguna
+línea de texto de consola. `Esc` la corta; `Esc` otra vez cierra la sesión y
+deja el buscador; `Esc` una tercera vez cierra Lemon.
+
+Las pruebas `PruebaPuente` levantan el puente de verdad y comprueban todo esto
+solas; `PruebaProgreso` cubre el progreso en texto de `curl`, `git`, `winget`,
+`pip`, `npm` y `robocopy`.
+
+---
+
+## 5. Instalación (fase 10)
 
 *Pendiente de escribir cuando la fase esté hecha.*
 

@@ -4,6 +4,8 @@
 #include <QCursor>
 #include <QGraphicsOpacityEffect>
 #include <QKeyEvent>
+#include <QSignalBlocker>
+#include <QTextCursor>
 #include <QPainter>
 #include <QPainterPath>
 #include <QParallelAnimationGroup>
@@ -22,6 +24,7 @@
 #include "PanelDetalles.h"
 #include "BotonBarra.h"
 #include "PieVentana.h"
+#include "VistaComandos.h"
 #include "VistaConfiguracion.h"
 #include "PintorSombra.h"
 #include "Rodaja.h"
@@ -96,6 +99,10 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     m_pestanas = new BarraPestanas(m_cajaPanel);
     m_lista = new ListaResultados(iconos, m_cajaPanel);
     m_pie = new PieVentana(m_cajaPanel);
+    m_comandos = new VistaComandos(m_cajaPanel);
+    m_comandos->hide();
+    connect(m_comandos, &VistaComandos::ejecutarPedido, this,
+            [this] { emit comandoPedido(consulta()); });
     // El panel de detalles solo existe si hay índice del que sacar los datos.
     if (indice) {
         m_detalles = new PanelDetalles(*indice, iconos, miniaturas, m_cajaPanel);
@@ -110,16 +117,43 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     connect(m_campo, &CampoBusqueda::textEdited, this, [this](const QString& t) {
         emit consultaCambio(t);
     });
+    // Con varias líneas la barra crece, igual que en la maqueta.
+    connect(m_campo, &CampoBusqueda::altoCambio, this, [this] {
+        recolocarContenido();
+        update();
+    });
     connect(m_campo, &CampoBusqueda::bajarPedido, this, [this] {
+        // Dentro de la sesión, las flechas recorren el historial.
+        if (m_modo == Modo::EnSesion) {
+            emit comandoAnteriorPedido(-1);
+            return;
+        }
         m_lista->bajar();
         actualizarPie();
     });
     connect(m_campo, &CampoBusqueda::subirPedido, this, [this] {
+        if (m_modo == Modo::EnSesion) {
+            emit comandoAnteriorPedido(1);
+            return;
+        }
         m_lista->subir();
         actualizarPie();
     });
-    connect(m_campo, &CampoBusqueda::cerrarPedido, this, &VentanaLemon::ocultar);
+    connect(m_campo, &CampoBusqueda::cerrarPedido, this, [this] {
+        // Escape depende de dónde se esté: con la sesión de comandos abierta
+        // corta lo que corra o la cierra, y solo entonces cierra Lemon.
+        if (m_modo != Modo::Buscando) {
+            emit salirDeLaSesionPedido();
+            return;
+        }
+        ocultar();
+    });
     connect(m_campo, &CampoBusqueda::aceptarPedido, this, [this] {
+        // Con la sesión abierta, o con el prefijo escrito, Enter ejecuta.
+        if (m_modo != Modo::Buscando) {
+            emit comandoPedido(consulta());
+            return;
+        }
         // Enter sin selección busca en la web; con selección, abre.
         if (const Resultado* r = m_lista->elegido()) {
             emit abrirPedido(*r);
@@ -165,9 +199,11 @@ void VentanaLemon::recolocarContenido() {
                                  (barra.height() - s.height()) / 2, s.width(), s.height());
         textoDerecha += s.width() + medida::lupaHueco;
     }
+    const int altoDelTexto =
+        m_campo ? qMax(qRound(tipo::campoBusquedaInterlinea), m_campo->altoQueNecesita())
+                : qRound(tipo::campoBusquedaInterlinea);
     m_campo->setGeometry(textoX, medida::barraRellenoArriba,
-                         qMax(10, barra.width() - textoX - textoDerecha),
-                         qRound(tipo::campoBusquedaInterlinea));
+                         qMax(10, barra.width() - textoX - textoDerecha), altoDelTexto);
 
     // Y la del panel, al alto que tenga.
     const QRect panelAhora = areaPanel().toAlignedRect();
@@ -188,6 +224,13 @@ void VentanaLemon::recolocarContenido() {
                                 1 + medida::pestanasAlto, medida::detallesAncho,
                                 altoDentro);
         m_detalles->setVisible(anchoDetalles > 0);
+    }
+
+    // La sesión de comandos ocupa el mismo hueco que la lista de resultados.
+    if (m_comandos) {
+        m_comandos->setGeometry(1, 1 + medida::pestanasAlto, anchoDentro, altoDentro);
+        m_comandos->setVisible(m_modo != Modo::Buscando);
+        m_lista->setVisible(m_modo == Modo::Buscando);
     }
 
     // La configuración tapa el panel entero, pestañas y pie incluidos.
@@ -218,6 +261,21 @@ void VentanaLemon::prepararConfiguracion(Ajustes* ajustes) {
     recolocarContenido();
 }
 
+void VentanaLemon::establecerModo(Modo modo) {
+    if (m_modo == modo) return;
+    m_modo = modo;
+
+    if (m_modo == Modo::Buscando && m_comandos) m_comandos->limpiar();
+    recolocarContenido();
+    actualizarPie();
+    update();
+}
+
+void VentanaLemon::establecerPistaDeComandos(const QString& pista) {
+    Q_UNUSED(pista);
+    actualizarPie();
+}
+
 void VentanaLemon::abrirConfiguracion() {
     if (!m_config) return;
     if (m_config->estaDentro()) {
@@ -229,6 +287,26 @@ void VentanaLemon::abrirConfiguracion() {
 }
 
 void VentanaLemon::actualizarPie() {
+    if (m_modo == Modo::EnSesion) {
+        m_pie->establecerAtajos({
+            {QStringLiteral("Enter"), QStringLiteral("ejecuta")},
+            {QStringLiteral("Shift+Enter"), QStringLiteral("nueva línea")},
+            {QStringLiteral("↑"), QStringLiteral("comando anterior")},
+            {QStringLiteral("Esc"), QStringLiteral("salir de la sesión")},
+        });
+        m_pie->establecerResumen(QStringLiteral("sesión activa"));
+        return;
+    }
+    if (m_modo == Modo::VistaPrevia) {
+        m_pie->establecerAtajos({
+            {QStringLiteral("Enter"), QStringLiteral("abre la sesión y ejecuta")},
+            {QStringLiteral("Shift+Enter"), QStringLiteral("nueva línea")},
+            {QStringLiteral("Esc"), QStringLiteral("vuelve a buscar")},
+        });
+        m_pie->establecerResumen(QStringLiteral("PWSLL"));
+        return;
+    }
+
     QList<QPair<QString, QString>> atajos;
     atajos.append({QStringLiteral("↑↓"), QStringLiteral("elegir")});
 
@@ -254,6 +332,20 @@ void VentanaLemon::actualizarPie() {
 }
 
 QString VentanaLemon::consulta() const { return m_campo->text(); }
+
+void VentanaLemon::establecerConsulta(const QString& texto) {
+    m_campo->setText(texto);
+    m_campo->moveCursor(QTextCursor::End);
+}
+
+void VentanaLemon::limpiarConsulta() {
+    // Se limpia sin avisar de que cambió: dentro de la sesión, vaciar el campo
+    // después de ejecutar no significa "vuelve a buscar".
+    const QSignalBlocker sordo(m_campo);
+    m_campo->clear();
+    recolocarContenido();
+    update();
+}
 
 Pestana VentanaLemon::pestanaActiva() const { return m_pestanas->activa(); }
 
@@ -599,9 +691,11 @@ void VentanaLemon::pintarRodaja(QPainter& p) const {
             ? 0.0
             : std::fmod(segundos / (movimiento::haloGiroMs / 1000.0), 1.0) * 360.0;
 
-    QColor verde = m_tema.cascara;
+    // Con la sesión abierta el halo pasa de verde a azul: se ve de reojo que
+    // Lemon ya no está buscando.
+    QColor verde = m_modo == Modo::Buscando ? m_tema.cascara : m_tema.ps;
     verde.setAlphaF(0.5f);
-    QColor amarillo = m_tema.pulpa;
+    QColor amarillo = m_modo == Modo::Buscando ? m_tema.pulpa : m_tema.ps.lighter(140);
     amarillo.setAlphaF(0.42f);
 
     const QPixmap halo = Rodaja::halo(medida::haloTamano, densidad, verde, amarillo);
@@ -642,8 +736,16 @@ void VentanaLemon::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::TextAntialiasing, true);
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
-    // La barra no enseña su borde izquierdo: ahí se solapa la rodaja.
-    pintarVidrio(p, areaBarra(), m_tema, 0, medida::barraRadio, medida::barraRadio, 0,
+    // La barra no enseña su borde izquierdo: ahí se solapa la rodaja. Con la
+    // sesión de comandos su borde se vuelve azul, que es la señal de que lo
+    // que se escriba ya no busca: se ejecuta.
+    Tema deLaBarra = m_tema;
+    if (m_modo != Modo::Buscando) {
+        QColor azul = m_tema.ps;
+        azul.setAlphaF(0.42f);
+        deLaBarra.filo = azul;
+    }
+    pintarVidrio(p, areaBarra(), deLaBarra, 0, medida::barraRadio, medida::barraRadio, 0,
                  m_transparencia);
     pintarVidrio(p, areaPanel(), m_tema, medida::panelRadio, medida::panelRadio,
                  medida::panelRadio, medida::panelRadio, m_transparencia);
@@ -654,13 +756,24 @@ void VentanaLemon::paintEvent(QPaintEvent*) {
         p.save();
         p.setClipRect(areaBarra());
         p.setOpacity(m_opacidadContenido);
-        p.setPen(QPen(m_tema.cascara, 2.0));
-        p.setBrush(Qt::NoBrush);
         const QPointF centro(barra.left() + medida::barraRellenoIzquierda
                                  + medida::lupaLado / 2.0,
                              barra.top() + medida::barraAltoMinimo / 2.0);
-        p.drawEllipse(centro, 6.0, 6.0);
-        p.drawLine(centro + QPointF(4.4, 4.4), centro + QPointF(8.4, 8.4));
+
+        if (m_modo == Modo::Buscando) {
+            p.setPen(QPen(m_tema.cascara, 2.0));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(centro, 6.0, 6.0);
+            p.drawLine(centro + QPointF(4.4, 4.4), centro + QPointF(8.4, 8.4));
+        } else {
+            // En vez de la lupa, el signo de que esto es una consola.
+            p.setPen(m_tema.ps);
+            p.setFont(Fuentes::datos(11.0));
+            p.drawText(QRectF(centro.x() - medida::lupaLado / 2.0,
+                              centro.y() - medida::lupaLado / 2.0, medida::lupaLado,
+                              medida::lupaLado),
+                       Qt::AlignCenter, QStringLiteral("❯"));
+        }
         p.restore();
     }
 

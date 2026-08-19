@@ -63,4 +63,34 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw "Fallaron las pruebas" }
   } finally { Pop-Location }
 }
+# --- el puente de comandos ---
+#
+# Es un programa aparte, en .NET, y no lo compila CMake. Se publica una sola vez
+# en build\psbridge: desde ahi lo encuentran tanto Debug como Release.
+if (-not $SinPuente) {
+  $puente = Join-Path $root 'build\psbridge\lemon-psbridge.exe'
+  $fuentes = Get-ChildItem (Join-Path $root 'psbridge') -File -Recurse -Include *.cs,*.csproj -ErrorAction SilentlyContinue
+  $masNuevo = ($fuentes | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime
+  $hayQue = -not (Test-Path $puente)
+  if (-not $hayQue -and $masNuevo) {
+    $hayQue = $masNuevo -gt (Get-Item $puente).LastWriteTime
+  }
+
+  if ($hayQue) {
+    $dotnet = 'dotnet'
+    if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+      $suyo = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe'
+      if (Test-Path $suyo) { $dotnet = $suyo }
+    }
+    if (Get-Command $dotnet -ErrorAction SilentlyContinue) {
+      Write-Host "Publicando el puente de comandos..."
+      & $dotnet publish (Join-Path $root 'psbridge\lemon-psbridge.csproj') `
+        -c Release -o (Join-Path $root 'build\psbridge') --nologo -v quiet
+      if ($LASTEXITCODE -ne 0) { throw "Fallo la publicacion del puente de comandos" }
+    } else {
+      Write-Warning "Sin .NET 8: Lemon compila igual, pero sin sesion de comandos."
+    }
+  }
+}
+
 Write-Host "OK -> $build"

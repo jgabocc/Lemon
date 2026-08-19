@@ -12,6 +12,8 @@ add_library(lemon-core STATIC
   include/lemon/Vigilante.h
   include/lemon/Aplicaciones.h
   include/lemon/LectorDeContenido.h
+  include/lemon/ProgresoDeTexto.h
+  include/lemon/PuentePowerShell.h
   include/lemon/plataforma/AtajoGlobal.h
   include/lemon/plataforma/TemaSistema.h
   include/lemon/plataforma/Volumenes.h
@@ -27,6 +29,8 @@ add_library(lemon-core STATIC
   src/Vigilante.cpp
   src/Aplicaciones.cpp
   src/LectorDeContenido.cpp
+  src/ProgresoDeTexto.cpp
+  src/PuentePowerShell.cpp
   src/plataforma/AtajoGlobal.cpp
   src/plataforma/AtajoGlobalWin.cpp
   src/plataforma/TemaSistema.cpp

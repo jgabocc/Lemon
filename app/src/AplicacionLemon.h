@@ -12,6 +12,7 @@
 #include "lemon/Escaner.h"
 #include "lemon/Indice.h"
 #include "lemon/LectorDeContenido.h"
+#include "lemon/PuentePowerShell.h"
 #include "lemon/Vigilante.h"
 #include "lemon/Theme.h"
 #include "lemon/plataforma/AtajoGlobal.h"
@@ -55,6 +56,11 @@ public:
 
 private slots:
     void alCambiarAjuste(const QString& clave, const QVariant& valor);
+
+    // ── la sesión de comandos ───────────────────────────────────────────
+    void alPedirComando(const QString& texto);
+    void alSalirDeLaSesion();
+    void alPedirComandoAnterior(int haciaAtras);
     void alEscribir(const QString& texto);
     void alCambiarPestana(lemon::Pestana p);
     void alAbrir(const lemon::Resultado& r);
@@ -70,6 +76,12 @@ private:
     void lanzarElEscaneo(bool desdeCero);
     void arrancarElVigilante();
     void arrancarElLectorDeContenido();
+    // El prefijo de los comandos, tal como esté configurado.
+    QString prefijoDeComandos() const;
+    // ¿Lo escrito empieza por el prefijo? Devuelve lo que va después.
+    bool esUnComando(const QString& texto, QString* comandoFuera = nullptr) const;
+    void asegurarElPuente();
+    void lanzarElComando(const QString& comando);
     void pararElLectorDeContenido();
     void volverABuscar();
     void actualizarEstadoDelIndice();
@@ -98,6 +110,13 @@ private:
     Vigilante* m_vigilante = nullptr;
     QThread* m_hiloContenido = nullptr;
     LectorDeContenido* m_lectorContenido = nullptr;
+
+    std::unique_ptr<PuentePowerShell> m_puente;
+    // Por dónde va el usuario recorriendo el historial con las flechas.
+    int m_dondeDelHistorial = -1;
+    QString m_loQueEstabaEscribiendo;
+    // La primera palabra del comando en curso, para reconocer su progreso.
+    QString m_herramientaEnCurso;
     QTimer* m_relojDeCambios = nullptr;  // para volver de "detectando cambios…"
     QTimer* m_relojDeRecarga = nullptr;  // rehacer la copia en memoria sin molestar
 

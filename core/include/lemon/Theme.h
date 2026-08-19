@@ -174,6 +174,20 @@ inline constexpr int favFilaAlto = 34;
 inline constexpr int favMiniLado = 20;
 inline constexpr int cifrasRadio = 11;  // el recuadro con las tres cifras
 
+// La sesión de comandos.
+inline constexpr int terminalLateral = 14;
+inline constexpr int terminalArriba = 12;
+inline constexpr int terminalSangria = 20;   // lo que se aparta la salida
+inline constexpr int terminalHueco = 8;      // entre el prompt y el comando
+inline constexpr int terminalEntreBloques = 11;
+inline constexpr int codigoRadio = 10;       // el recuadro de la vista previa
+inline constexpr int codigoNumeroAncho = 14;
+inline constexpr int codigoRellenoH = 10;
+inline constexpr int codigoRellenoV = 4;
+inline constexpr int progresoAlto = 4;       // el grosor de la barra
+inline constexpr int progresoRadio = 2;
+inline constexpr int progresoSangria = 14;   // lo que se aparta una barra anidada
+
 }  // namespace medida
 
 // ── § 1.2 Tipografía ────────────────────────────────────────────────────────
@@ -206,6 +220,13 @@ inline constexpr double chapa = 10.0;
 inline constexpr double favNombre = 12.0;
 inline constexpr double cifra = 13.0;
 inline constexpr double cifraEtiqueta = 9.5;
+
+// La sesión de comandos.
+inline constexpr double terminal = 11.5;
+inline constexpr double terminalInterlinea = 1.55;  // veces el tamaño
+inline constexpr double terminalDetalle = 10.5;
+inline constexpr double etiquetaPs = 9.5;
+inline constexpr double etiquetaPsEspaciado = 0.1;  // em
 
 }  // namespace tipo
 

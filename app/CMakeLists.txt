@@ -24,6 +24,8 @@ add_library(lemon-app STATIC
   src/ControlesConfig.h src/ControlesConfig.cpp
   src/PiezasConfig.h    src/PiezasConfig.cpp
   src/VistaConfiguracion.h src/VistaConfiguracion.cpp
+  src/PiezasComandos.h  src/PiezasComandos.cpp
+  src/VistaComandos.h   src/VistaComandos.cpp
   resources/lemon.qrc
 )
 target_include_directories(lemon-app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

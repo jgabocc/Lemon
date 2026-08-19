@@ -30,6 +30,7 @@ class Miniaturas;
 class PanelDetalles;
 class ListaResultados;
 class PieVentana;
+class VistaComandos;
 class VistaConfiguracion;
 class ProveedorIconos;
 enum class Pestana;
@@ -66,6 +67,18 @@ public:
     VistaConfiguracion* configuracion() const { return m_config; }
     void abrirConfiguracion();
 
+    // ── la sesión de comandos ───────────────────────────────────────────
+    //
+    // Tres estados: buscando, mirando lo que se va a ejecutar, y con la
+    // sesión abierta. La barra se vuelve azul en los dos últimos.
+    enum class Modo { Buscando, VistaPrevia, EnSesion };
+
+    void establecerModo(Modo modo);
+    Modo modo() const { return m_modo; }
+    VistaComandos* comandos() const { return m_comandos; }
+    // El texto del pie cambia con el modo.
+    void establecerPistaDeComandos(const QString& pista);
+
     // Sin transparencia el vidrio se pinta opaco: es lo que pide quien nota
     // tirones al abrir Lemon sobre un juego.
     void establecerTransparencia(bool con);
@@ -77,6 +90,8 @@ public:
 
     // Lo que hay escrito ahora mismo.
     QString consulta() const;
+    void establecerConsulta(const QString& texto);
+    void limpiarConsulta();
     // Enseña unos resultados y actualiza pestañas y pie.
     void mostrarResultados(const Resultados& resultados);
     // El texto del estado del índice, sin jerga.
@@ -110,6 +125,11 @@ signals:
     // Algo dejó de existir: hay que volver a buscar.
     void algoDesaparecio(const QString& ruta);
     void avisoPedido(const QString& texto);
+    // Enter con la sesión abierta o con el prefijo escrito.
+    void comandoPedido(const QString& texto);
+    // Escape dentro de la sesión: cortar lo que corre, o cerrarla.
+    void salirDeLaSesionPedido();
+    void comandoAnteriorPedido(int haciaAtras);
 
 protected:
     void paintEvent(QPaintEvent* e) override;
@@ -167,7 +187,9 @@ private:
     PieVentana* m_pie = nullptr;
     PanelDetalles* m_detalles = nullptr;
     BotonBarra* m_engranaje = nullptr;
+    VistaComandos* m_comandos = nullptr;
     VistaConfiguracion* m_config = nullptr;
+    Modo m_modo = Modo::Buscando;
     Ajustes* m_ajustes = nullptr;
     Indice* m_indice = nullptr;
     ProveedorIconos* m_iconos = nullptr;

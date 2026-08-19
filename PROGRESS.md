@@ -547,3 +547,85 @@ fila saltando las cabeceras y el pie cambia a "Enter abre la carpeta".
 
 - El teclado todavía no llega al engranaje: se abre con el ratón o desde el
   menú de la bandeja. Queda para el repaso final.
+
+---
+
+## Fase 9 — La sesión de comandos, con salida en vivo y barras de progreso
+
+**Hecho**
+
+- **`lemon-psbridge`**: un programa aparte, en .NET 8 y autocontenido, con su
+  propio anfitrión de PowerShell. Se habla con él por la entrada y la salida
+  estándar, una línea de JSON por mensaje. Vive aparte a propósito: si se
+  atasca o se cae, Lemon sigue buscando como si nada.
+- **Una sola sesión, viva de principio a fin.** Es la razón de que el puente
+  exista: `$x = 5` y luego `$x + 37` da 42, y las funciones, los módulos y la
+  carpeta actual siguen ahí en el comando siguiente.
+- **Salida en vivo, por flujos.** Lo normal, los errores, los avisos, los
+  detalles y las depuraciones llegan según se producen, cada uno con su color.
+  Los objetos se enseñan formateados como en una consola, con sus tablas
+  alineadas.
+- **Barras de progreso** a partir de lo que cuenta PowerShell: actividad,
+  estado, porcentaje, tiempo restante y barras que cuelgan de otras.
+- **El progreso que las herramientas de fuera dibujan con texto** —`curl`,
+  `winget`, `git`, `pip`, `npm`, `robocopy`— se reconoce y se convierte en la
+  misma barra. Lo que no encaja con ningún patrón se enseña tal cual.
+- **Historial de los últimos 50**, recuperable con ↑ y ↓, sin copias repetidas,
+  y que sobrevive al cierre.
+- **Cancelar** corta el comando en curso y deja la sesión viva.
+- Confirmación previa opcional, y `clear` para vaciar la sesión.
+- La interfaz: la barra y el halo se vuelven azules, la lupa deja sitio al `❯`,
+  el campo acepta varias líneas con Shift+Enter y la barra crece con el texto.
+  Mientras se escribe se ve lo que se va a ejecutar, numerado y coloreado, con
+  su botón de ejecutar.
+- 30 pruebas nuevas. Las 209 pasan, en Dev y en Release.
+
+**Medido**
+
+- `Invoke-WebRequest` de un archivo de 60 MB servido desde el propio equipo, en
+  11,7 s: **12 barras**, con "Downloaded: 5.5 MB of 60.0 MB" y su porcentaje,
+  y ni una línea de texto de consola. El mismo archivo sin frenar tarda 813 ms
+  y no da ninguna barra, que es lo correcto: no hay nada que enseñar.
+- Cortar un `Start-Sleep -Seconds 60` y volver a tener sesión: menos de 20 s,
+  contando el arranque.
+
+**Decisiones propias**
+
+- *El reconocimiento del progreso en texto vive en Lemon, no en el puente.* El
+  puente se ocupa de PowerShell y ya tiene bastante; reconocer cómo dibuja
+  `curl` su barra es presentación, y aquí se puede probar de verdad. Las
+  pruebas cubren los seis programas que pide la especificación y, sobre todo,
+  que una línea normal **nunca** se confunda con una barra: esconder salida que
+  el usuario necesita leer es peor que no dibujar ninguna barra.
+- *Un retorno de carro suelto no es un salto de línea.* Es un programa
+  reescribiendo encima de lo que acaba de poner. El puente lo manda como un
+  flujo aparte, y Lemon sustituye la línea en vez de acumularla: si no, una
+  descarga dejaría miles de líneas casi iguales.
+- *Del flujo de información no se escucha nada.* Lo que `Write-Host` enseñaría
+  en una consola ya pasa por el anfitrión, y escuchar además su flujo pintaba
+  cada línea dos veces. Lo mismo con los avisos y los errores, que llegan por
+  sus flujos con más detalle —de qué línea salió el error— que por el
+  anfitrión.
+- *El código de salida no se pregunta con `HadErrors`.* Los errores se van
+  sacando de su flujo según llegan, y al vaciarlo esa cuenta se queda a cero:
+  un comando que fallaba decía que había ido bien.
+- *Las preguntas interactivas se rechazan en vez de esperar.* Aquí no hay nadie
+  a quien preguntar, y esperar una respuesta que no va a llegar dejaría la
+  sesión colgada para siempre.
+- *La sesión arranca sin el perfil del usuario.* Que un perfil cambiara el
+  comportamiento de Lemon sería una sorpresa desagradable.
+- *Escape hace tres cosas distintas, según dónde se esté*: con algo corriendo
+  lo corta; con la sesión abierta y quieta, la cierra y deja el buscador; y
+  buscando, cierra Lemon. Es lo que pide la especificación, más la cancelación.
+- *El campo de búsqueda pasó a aceptar varias líneas.* Un comando puede
+  tenerlas, y la maqueta usa un área de texto que crece. Buscando se comporta
+  igual que antes: las flechas navegan por la lista mientras haya una sola
+  línea.
+
+**Lo que no hace**
+
+- El puente **no** ejecuta programas externos con su salida sin bufear. Windows
+  entrega la salida de un programa de consola por líneas completas, así que una
+  herramienta que dibuje su progreso **solo** con retornos de carro y sin
+  ningún salto de línea no se ve avanzar hasta que suelta una línea entera.
+  `curl`, `git` y `winget` sí sueltan líneas, y por eso se reconocen.
