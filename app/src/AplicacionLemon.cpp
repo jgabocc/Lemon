@@ -387,7 +387,7 @@ void AplicacionLemon::arrancarElLectorDeContenido() {
     m_indexador = new QProcess(this);
     integracion::queNoSalgaConsola(m_indexador);
     m_indexador->setProgram(exe);
-    m_indexador->setArguments({QStringLiteral("--indice"), Indice::rutaPredeterminada()});
+    m_indexador->setArguments({QStringLiteral("--index"), Indice::rutaPredeterminada()});
     m_indexador->setProcessChannelMode(QProcess::SeparateChannels);
 
     connect(m_indexador, &QProcess::readyReadStandardOutput, this, [this] {

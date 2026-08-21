@@ -20,6 +20,7 @@
 #include "lemon/Exclusiones.h"
 #include "lemon/PuentePowerShell.h"
 #include "lemon/plataforma/IntegracionWindows.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -70,22 +71,22 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
 
     if (que == QLatin1String("show")) {
         m_ventana->mostrar();
-        return Respuesta::ok(QStringLiteral("Lemon está abierto."));
+        return Respuesta::ok(T(Txt::cli_abierto));
     }
     if (que == QLatin1String("hide")) {
         m_ventana->ocultar();
-        return Respuesta::ok(QStringLiteral("Lemon se escondió."));
+        return Respuesta::ok(T(Txt::cli_escondido));
     }
     if (que == QLatin1String("toggle")) {
         m_ventana->alternar();
         return Respuesta::ok(m_ventana->isVisible()
-                                 ? QStringLiteral("Lemon está abierto.")
-                                 : QStringLiteral("Lemon se escondió."));
+                                 ? T(Txt::cli_abierto)
+                                 : T(Txt::cli_escondido));
     }
     if (que == QLatin1String("quit")) {
         // Se contesta antes de irse, para que la consola no se quede colgada.
         QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
-        return Respuesta::ok(QStringLiteral("Lemon se cierra."));
+        return Respuesta::ok(T(Txt::cli_cerrando));
     }
 
     if (que == QLatin1String("search")) return atenderBusqueda(orden);
@@ -127,12 +128,15 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
         }
 
         if (salen.isEmpty())
-            return Respuesta::ok(QStringLiteral("No hay ninguna que se llame así."),
+            return Respuesta::ok(T(Txt::cli_ningunaAsi),
                                  lista);
 
         QString texto;
         for (const Herramienta& h : salen)
-            texto += QStringLiteral("%1  —  %2\n").arg(h.nombre, h.que);
+            texto += QString(F(Txt::cli_unaHerramienta)
+                                 .con(QStringLiteral("nombre"), h.nombre)
+                                 .con(QStringLiteral("que"), h.que))
+                      + QLatin1Char('\n');
         return Respuesta::ok(texto.trimmed(), lista);
     }
 
@@ -143,26 +147,27 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
                                  m_ajustes.texto(QStringLiteral("theme")));
         if (!m_ajustes.establecer(QStringLiteral("theme"), orden.argumentos.first()))
             return Respuesta::error(
-                QStringLiteral("El tema tiene que ser dark, light o auto."),
+                T(Txt::cli_temaNoVale),
                 salida::malEscrito);
         m_ajustes.guardar();
-        return Respuesta::ok(QStringLiteral("Tema: %1").arg(
-            m_ajustes.texto(QStringLiteral("theme"))));
+        return Respuesta::ok(F(Txt::cli_tema).con(QStringLiteral("que"),
+                             m_ajustes.texto(QStringLiteral("theme"))));
     }
 
     if (que == QLatin1String("hotkey")) {
         if (orden.argumentos.isEmpty() || orden.argumentos.first() != QLatin1String("set"))
-            return Respuesta::error(QStringLiteral("Se usa: lemon hotkey set \"Alt+Space\""),
+            return Respuesta::error(F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon hotkey set \"Alt+Space\"")),
                                     salida::malEscrito);
         if (orden.argumentos.size() < 2)
-            return Respuesta::error(QStringLiteral("Falta la combinación."),
+            return Respuesta::error(T(Txt::cli_faltaAtajo),
                                     salida::malEscrito);
         if (!m_ajustes.establecerAtajoAbrir(orden.argumentos.at(1)))
-            return Respuesta::error(QStringLiteral("Esa combinación no vale."),
+            return Respuesta::error(T(Txt::cli_atajoNoVale),
                                     salida::malEscrito);
         m_ajustes.guardar();
         return Respuesta::ok(
-            QStringLiteral("Lemon se abre con %1").arg(m_ajustes.atajoAbrir()));
+            F(Txt::cli_seAbreCon).con(QStringLiteral("que"), m_ajustes.atajoAbrir()));
     }
 
     if (que == QLatin1String("startup") || que == QLatin1String("context-menu")) {
@@ -173,8 +178,8 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
         if (orden.argumentos.isEmpty()) {
             const bool esta = esArranque ? integracion::arrancaConWindows()
                                          : integracion::hayEntradaEnElMenu();
-            return Respuesta::ok(esta ? QStringLiteral("Puesto.")
-                                      : QStringLiteral("Quitado."),
+            return Respuesta::ok(esta ? T(Txt::cli_puesto)
+                                      : T(Txt::cli_quitado),
                                  esta);
         }
 
@@ -186,35 +191,36 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
             encender = false;
         else
             return Respuesta::error(
-                esArranque ? QStringLiteral("Se usa: lemon startup on|off")
-                           : QStringLiteral("Se usa: lemon context-menu "
-                                            "install|uninstall"),
+                F(Txt::cli_seUsa)
+                    .con(QStringLiteral("como"),
+                         esArranque
+                             ? QStringLiteral("lemon startup on|off")
+                             : QStringLiteral("lemon context-menu install|uninstall")),
                 salida::malEscrito);
 
         const bool bien = esArranque
                               ? integracion::establecerArranqueConWindows(encender)
                               : integracion::establecerEntradaEnElMenu(encender);
-        if (!bien) return Respuesta::error(QStringLiteral("No se pudo cambiar."));
+        if (!bien) return Respuesta::error(T(Txt::cli_noSePudoCambiar));
 
         m_ajustes.establecer(clave, encender);
         m_ajustes.guardar();
-        return Respuesta::ok(encender ? QStringLiteral("Puesto.")
-                                      : QStringLiteral("Quitado."));
+        return Respuesta::ok(encender ? T(Txt::cli_puesto)
+                                      : T(Txt::cli_quitado));
     }
 
     if (que == QLatin1String("version"))
-        return Respuesta::ok(QStringLiteral("Lemon %1").arg(QStringLiteral(LEMON_VERSION)),
+        return Respuesta::ok(F(Txt::cli_version).con(QStringLiteral("que"), QStringLiteral(LEMON_VERSION)),
                              QStringLiteral(LEMON_VERSION));
 
-    return Respuesta::error(QStringLiteral("«%1» todavía no se puede hacer desde aquí.")
-                                .arg(que),
+    return Respuesta::error(F(Txt::cli_noSePuedeAqui).con(QStringLiteral("que"), que),
                             salida::malEscrito);
 }
 
 // ── buscar ──────────────────────────────────────────────────────────────────
 
 Respuesta AplicacionLemon::atenderBusqueda(const Peticion& orden) {
-    if (!m_buscador) return Respuesta::error(QStringLiteral("El índice no está abierto."));
+    if (!m_buscador) return Respuesta::error(T(Txt::cli_indiceCerrado));
 
     Consulta c;
     c.texto = orden.argumentos.value(0);
@@ -246,8 +252,7 @@ Respuesta AplicacionLemon::atenderBusqueda(const Peticion& orden) {
         else if (comoOrdenar == QLatin1String("relevance")) c.orden = lemon::Orden::Relevancia;
         else
             return Respuesta::error(
-                QStringLiteral("El orden tiene que ser name, size, modified o "
-                               "relevance."),
+                T(Txt::cli_ordenNoVale),
                 salida::malEscrito);
     }
 
@@ -271,7 +276,7 @@ Respuesta AplicacionLemon::atenderBusqueda(const Peticion& orden) {
     }
 
     if (m_ultimaBusqueda.isEmpty())
-        return Respuesta::ok(QStringLiteral("No hay nada que se llame así."),
+        return Respuesta::ok(T(Txt::cli_nadaAsi),
                              QJsonArray());
 
     texto += QStringLiteral("\n\n%1 %2")
@@ -290,15 +295,17 @@ QString AplicacionLemon::rutaDeLoPedido(const QString& queDijo, QString* errorFu
         const int n = queDijo.mid(1).toInt(&bien);
         if (!bien || n < 1) {
             if (errorFuera)
-                *errorFuera = QStringLiteral("«%1» no es una posición.").arg(queDijo);
+                *errorFuera = F(Txt::cli_noEsPosicion).con(QStringLiteral("que"), queDijo);
             return {};
         }
         if (n > m_ultimaBusqueda.size()) {
             if (errorFuera)
                 *errorFuera = m_ultimaBusqueda.isEmpty()
-                                  ? QStringLiteral("Todavía no se ha buscado nada.")
-                                  : QStringLiteral("La última búsqueda solo tenía %1.")
-                                        .arg(m_ultimaBusqueda.size());
+                                  ? T(Txt::cli_nadaBuscado)
+                                  : QString(F(Txt::cli_ultimaTenia,
+                                              int(m_ultimaBusqueda.size()))
+                                                .con(QStringLiteral("n"),
+                                                     int(m_ultimaBusqueda.size())));
             return {};
         }
         return m_ultimaBusqueda.at(n - 1).ruta();
@@ -316,55 +323,51 @@ Respuesta AplicacionLemon::atenderAccion(const Peticion& orden) {
     if (que == QLatin1String("copy-path")) {
         if (QClipboard* portapapeles = QGuiApplication::clipboard()) {
             portapapeles->setText(ruta);
-            return Respuesta::ok(QStringLiteral("Copiado: %1").arg(ruta), ruta);
+            return Respuesta::ok(F(Txt::cli_copiadoQue).con(QStringLiteral("que"), ruta), ruta);
         }
-        return Respuesta::error(QStringLiteral("No se pudo copiar."));
+        return Respuesta::error(T(Txt::cli_noSePudoCopiar));
     }
 
     if (!QFileInfo::exists(ruta))
-        return Respuesta::error(QStringLiteral("%1 ya no está donde estaba.").arg(ruta),
+        return Respuesta::error(F(Txt::cli_yaNoEsta).con(QStringLiteral("que"), ruta),
                                 salida::noEsta);
 
     if (que == QLatin1String("open")) {
         const QString conQue = orden.valor(QStringLiteral("with"));
         const bool bien = conQue.isEmpty() ? Acciones::abrir(ruta)
                                            : Acciones::abrirCon(ruta, conQue);
-        if (!bien) return Respuesta::error(QStringLiteral("No se pudo abrir %1.").arg(ruta));
+        if (!bien) return Respuesta::error(F(Txt::cli_noSeAbre).con(QStringLiteral("que"), ruta));
         m_indice.registrarApertura(ruta);
-        return Respuesta::ok(QStringLiteral("Abierto: %1").arg(ruta), ruta);
+        return Respuesta::ok(F(Txt::cli_abiertoQue).con(QStringLiteral("que"), ruta), ruta);
     }
 
     if (que == QLatin1String("reveal")) {
         if (!Acciones::verLaCarpetaQueLoContiene(ruta))
-            return Respuesta::error(QStringLiteral("No se pudo abrir la carpeta."));
-        return Respuesta::ok(QStringLiteral("En el Explorador: %1").arg(ruta), ruta);
+            return Respuesta::error(T(Txt::cli_noSeAbreCarpeta));
+        return Respuesta::ok(F(Txt::cli_enElExplorador).con(QStringLiteral("que"), ruta), ruta);
     }
 
     if (que == QLatin1String("trash")) {
         if (!orden.tiene(QStringLiteral("yes")))
             return Respuesta::error(
-                QStringLiteral("Esto manda %1 a la papelera. Añade --yes si es lo "
-                               "que quieres.")
-                    .arg(ruta),
+                F(Txt::cli_papeleraPideSi).con(QStringLiteral("que"), ruta),
                 salida::malEscrito);
         if (!Acciones::aLaPapelera(ruta))
-            return Respuesta::error(QStringLiteral("No se pudo mandar a la papelera."));
-        return Respuesta::ok(QStringLiteral("A la papelera: %1").arg(ruta), ruta);
+            return Respuesta::error(T(Txt::cli_noVaALaPapelera));
+        return Respuesta::ok(F(Txt::cli_aLaPapelera).con(QStringLiteral("que"), ruta), ruta);
     }
 
     if (que == QLatin1String("delete")) {
         if (!orden.tiene(QStringLiteral("yes")))
             return Respuesta::error(
-                QStringLiteral("Esto borra %1 del disco y no se puede deshacer. "
-                               "Hace falta --yes.")
-                    .arg(ruta),
+                F(Txt::cli_borrarPideSi).con(QStringLiteral("que"), ruta),
                 salida::malEscrito);
         if (!Acciones::borrarDelDisco(ruta))
-            return Respuesta::error(QStringLiteral("No se pudo borrar."));
-        return Respuesta::ok(QStringLiteral("Borrado: %1").arg(ruta), ruta);
+            return Respuesta::error(T(Txt::cli_noSeBorra));
+        return Respuesta::ok(F(Txt::cli_borrado).con(QStringLiteral("que"), ruta), ruta);
     }
 
-    return Respuesta::error(QStringLiteral("No se sabe hacer eso."), salida::malEscrito);
+    return Respuesta::error(T(Txt::cli_noSeSabe), salida::malEscrito);
 }
 
 // ── asociaciones ────────────────────────────────────────────────────────────
@@ -381,32 +384,37 @@ Respuesta AplicacionLemon::atenderAsociaciones(const Peticion& orden) {
             texto += QStringLiteral("%1  %2\n").arg(a.first, -12).arg(a.second);
         }
         if (todas.isEmpty())
-            texto = QStringLiteral("Todavía no hay ninguna: manda lo que diga Windows.");
+            texto = T(Txt::cli_sinAsociaciones);
         return Respuesta::ok(texto.trimmed(), datos);
     }
 
     if (que == QLatin1String("set")) {
         if (orden.argumentos.size() < 3)
             return Respuesta::error(
-                QStringLiteral("Se usa: lemon assoc set <extensión> <app>"),
+                F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon assoc set <extension> <app>")),
                 salida::malEscrito);
         const QString ext = orden.argumentos.at(1);
         const QString app = orden.argumentos.at(2);
         if (!m_indice.establecerAsociacion(ext, app))
-            return Respuesta::error(QStringLiteral("No se pudo guardar."));
-        return Respuesta::ok(QStringLiteral("%1 se abrirá con %2").arg(ext, app));
+            return Respuesta::error(T(Txt::cli_noSeGuarda));
+        return Respuesta::ok(F(Txt::cli_seAbriraCon)
+                                 .con(QStringLiteral("que"), ext)
+                                 .con(QStringLiteral("app"), app));
     }
 
     if (que == QLatin1String("clear")) {
         if (orden.argumentos.size() < 2)
-            return Respuesta::error(QStringLiteral("Se usa: lemon assoc clear <extensión>"),
+            return Respuesta::error(F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon assoc clear <extension>")),
                                     salida::malEscrito);
         m_indice.olvidarAsociacion(orden.argumentos.at(1));
-        return Respuesta::ok(QStringLiteral("%1 vuelve a abrirse con lo que diga Windows.")
-                                 .arg(orden.argumentos.at(1)));
+        return Respuesta::ok(F(Txt::cli_vuelveAWindows)
+                                 .con(QStringLiteral("que"), orden.argumentos.at(1)));
     }
 
-    return Respuesta::error(QStringLiteral("Se usa: lemon assoc set|list|clear"),
+    return Respuesta::error(F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon assoc set|list|clear")),
                             salida::malEscrito);
 }
 
@@ -439,40 +447,44 @@ Respuesta AplicacionLemon::atenderFavoritos(const Peticion& orden) {
                 texto += QStringLiteral("   [%1]").arg(sus.join(QStringLiteral(", ")));
             texto += QLatin1Char('\n');
         }
-        if (todos.isEmpty()) texto = QStringLiteral("Todavía no hay favoritos.");
+        if (todos.isEmpty()) texto = T(Txt::cli_sinFavoritos);
         return Respuesta::ok(texto.trimmed(), datos);
     }
 
     if (que == QLatin1String("order")) {
         if (orden.argumentos.size() < 2)
             return Respuesta::error(
-                QStringLiteral("Se usa: lemon fav order manual|used|alpha"),
+                F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon fav order manual|used|alpha")),
                 salida::malEscrito);
         if (!m_ajustes.establecer(QStringLiteral("favorites.order"),
                                   orden.argumentos.at(1)))
             return Respuesta::error(
-                QStringLiteral("El orden tiene que ser manual, used o alpha."),
+                T(Txt::cli_ordenFavNoVale),
                 salida::malEscrito);
         m_ajustes.guardar();
-        return Respuesta::ok(QStringLiteral("Orden: %1").arg(
-            m_ajustes.texto(QStringLiteral("favorites.order"))));
+        return Respuesta::ok(F(Txt::cli_orden).con(QStringLiteral("que"),
+                              m_ajustes.texto(QStringLiteral("favorites.order"))));
     }
 
     if (que == QLatin1String("unalias")) {
         if (orden.argumentos.size() < 2)
-            return Respuesta::error(QStringLiteral("Se usa: lemon fav unalias <alias>"),
+            return Respuesta::error(F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon fav unalias <alias>")),
                                     salida::malEscrito);
         if (!m_indice.quitarAlias(orden.argumentos.at(1)))
-            return Respuesta::error(QStringLiteral("Ese alias no existía."),
+            return Respuesta::error(T(Txt::cli_aliasNoExistia),
                                     salida::noEsta);
         return Respuesta::ok(
-            QStringLiteral("Quitado el alias «%1».").arg(orden.argumentos.at(1)));
+            F(Txt::cli_aliasQuitado)
+                .con(QStringLiteral("que"), orden.argumentos.at(1)));
     }
 
     if (orden.argumentos.size() < 2)
         return Respuesta::error(
-            QStringLiteral("Se usa: lemon fav add|remove|list|move|order|alias|unalias "
-                           "[...]"),
+            F(Txt::cli_seUsa).con(
+                QStringLiteral("como"),
+                QStringLiteral("lemon fav add|remove|list|move|order|alias|unalias")),
             salida::malEscrito);
 
     QString error;
@@ -481,50 +493,53 @@ Respuesta AplicacionLemon::atenderFavoritos(const Peticion& orden) {
 
     if (que == QLatin1String("add")) {
         if (!m_indice.anadirFavorito(ruta))
-            return Respuesta::error(QStringLiteral("No se pudo guardar."));
-        return Respuesta::ok(QStringLiteral("Guardado en favoritos: %1").arg(ruta));
+            return Respuesta::error(T(Txt::cli_noSeGuarda));
+        return Respuesta::ok(F(Txt::cli_guardadoEnFavoritos).con(QStringLiteral("que"), ruta));
     }
     if (que == QLatin1String("remove")) {
         if (!m_indice.quitarFavorito(ruta))
-            return Respuesta::error(QStringLiteral("Ese no estaba en favoritos."),
+            return Respuesta::error(T(Txt::cli_noEstabaEnFavoritos),
                                     salida::noEsta);
-        return Respuesta::ok(QStringLiteral("Fuera de favoritos: %1").arg(ruta));
+        return Respuesta::ok(F(Txt::cli_fueraDeFavoritos).con(QStringLiteral("que"), ruta));
     }
     if (que == QLatin1String("alias")) {
         if (orden.argumentos.size() < 3)
             return Respuesta::error(
-                QStringLiteral("Se usa: lemon fav alias <ruta> <alias>"),
+                F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon fav alias <path> <alias>")),
                 salida::malEscrito);
         if (!m_indice.esFavorito(ruta))
             return Respuesta::error(
-                QStringLiteral("%1 no está en favoritos. Los alias son para los "
-                               "favoritos.")
-                    .arg(ruta),
+                F(Txt::cli_aliasSoloFavoritos).con(QStringLiteral("que"), ruta),
                 salida::noEsta);
         const QString comoSeLlama = orden.argumentos.at(2).trimmed();
         if (!m_indice.ponerAlias(comoSeLlama, ruta))
-            return Respuesta::error(QStringLiteral("No se pudo guardar el alias."));
+            return Respuesta::error(T(Txt::cli_noSeGuardaAlias));
         return Respuesta::ok(
-            QStringLiteral("Escribiendo «%1» sale %2.").arg(comoSeLlama, ruta));
+            F(Txt::cli_aliasPuesto)
+                .con(QStringLiteral("que"), comoSeLlama)
+                .con(QStringLiteral("ruta"), ruta));
     }
 
     if (que == QLatin1String("move")) {
         if (orden.argumentos.size() < 3)
             return Respuesta::error(
-                QStringLiteral("Se usa: lemon fav move <ruta> <posición>"),
+                F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon fav move <path> <position>")),
                 salida::malEscrito);
         bool bien = false;
         const int donde = orden.argumentos.at(2).toInt(&bien);
         if (!bien || donde < 0)
-            return Respuesta::error(QStringLiteral("La posición es un número desde 0."),
+            return Respuesta::error(T(Txt::cli_posicionEsNumero),
                                     salida::malEscrito);
         if (!m_indice.moverFavorito(ruta, donde))
-            return Respuesta::error(QStringLiteral("Ese no está en favoritos."),
+            return Respuesta::error(T(Txt::cli_noEstaEnFavoritos),
                                     salida::noEsta);
-        return Respuesta::ok(QStringLiteral("Movido a la posición %1.").arg(donde));
+        return Respuesta::ok(F(Txt::cli_movidoA).con(QStringLiteral("n"), donde));
     }
 
-    return Respuesta::error(QStringLiteral("Se usa: lemon fav add|remove|list|move|order"),
+    return Respuesta::error(F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon fav add|remove|list|move|order")),
                             salida::malEscrito);
 }
 
@@ -563,31 +578,34 @@ Respuesta AplicacionLemon::atenderPortapapeles(const Peticion& orden) {
                               .arg(c.comoSeLee()));
         }
         if (lineas.isEmpty())
-            lineas.append(QStringLiteral("Todavia no has copiado nada."));
+            lineas.append(T(Txt::cli_nadaCopiado));
         return Respuesta::ok(lineas.join(QLatin1Char(0x0a)), lista);
     }
 
     if (que == QLatin1String("clear")) {
         m_portapapeles.vaciar();
-        return Respuesta::ok(QStringLiteral("Vaciado."));
+        return Respuesta::ok(T(Txt::cli_vaciado));
     }
 
     // Abre la ventana en el portapapeles, igual que el atajo.
     if (que == QLatin1String("show")) {
         abrirElPortapapeles();
-        return Respuesta::ok(QStringLiteral("%1 en la lista.").arg(todo.size()));
+        return Respuesta::ok(F(Txt::cli_enLaLista, int(todo.size()))
+                                 .con(QStringLiteral("n"), int(todo.size())));
     }
 
     const Copiado* c = cual(1);
     if (!c) {
         return Respuesta::error(
-            QStringLiteral("Di cual, con su numero: lemon clip %1 #1").arg(que),
+            F(Txt::cli_diCual)
+                .con(QStringLiteral("como"),
+                     QStringLiteral("lemon clip %1 #1").arg(que)),
             salida::malEscrito);
     }
 
     if (que == QLatin1String("copy")) {
         if (QClipboard* p = QGuiApplication::clipboard()) p->setText(c->texto);
-        return Respuesta::ok(QStringLiteral("Copiado."), c->texto);
+        return Respuesta::ok(T(Txt::cli_copiado), c->texto);
     }
     if (que == QLatin1String("pin") || que == QLatin1String("unpin")) {
         m_portapapeles.fijar(c->id, que == QLatin1String("pin"));
@@ -596,11 +614,11 @@ Respuesta AplicacionLemon::atenderPortapapeles(const Peticion& orden) {
     }
     if (que == QLatin1String("remove")) {
         m_portapapeles.quitar(c->id);
-        return Respuesta::ok(QStringLiteral("Quitado."));
+        return Respuesta::ok(T(Txt::cli_quitado));
     }
 
     return Respuesta::error(
-        QStringLiteral("No se entiende. Prueba: list, copy, pin, unpin, remove, clear."),
+        T(Txt::cli_clipNoSeEntiende),
         salida::malEscrito);
 }
 
@@ -644,35 +662,39 @@ Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {
         const qint64 conTexto = m_indice.archivosConContenido();
         datos.insert(QStringLiteral("withContent"), static_cast<double>(conTexto));
 
-        QString texto = QStringLiteral("%1 archivos · %2 carpetas · %3 aplicaciones\n"
-                                       "El índice ocupa %4")
-                            .arg(comoNumero(e.archivos), comoNumero(e.carpetas),
-                                 comoNumero(e.aplicaciones), comoTamano(e.bytesEnDisco));
+        QString texto = F(Txt::cli_cuantoHay)
+                            .con(QStringLiteral("archivos"), e.archivos)
+                            .con(QStringLiteral("carpetas"), e.carpetas)
+                            .con(QStringLiteral("apps"), e.aplicaciones);
+        texto += QLatin1Char('\n')
+                 + QString(F(Txt::cli_ocupa)
+                               .con(QStringLiteral("que"), comoTamano(e.bytesEnDisco)));
         if (conTexto > 0)
-            texto += QStringLiteral("\nDe %1 de ellos se guarda además lo que dicen "
-                                    "por dentro")
-                         .arg(comoNumero(conTexto));
+            texto += QLatin1Char('\n')
+                     + QString(F(Txt::cli_deEllosContenido, int(conTexto))
+                                   .con(QStringLiteral("n"), conTexto));
         if (e.ultimaRevision.isValid())
-            texto += QStringLiteral("\nÚltima revisión: %1")
-                         .arg(comoFecha(e.ultimaRevision));
-        if (m_escaneando) texto += QStringLiteral("\nRevisando ahora mismo…");
+            texto += QLatin1Char('\n')
+                     + QString(F(Txt::cli_ultimaRevision)
+                                   .con(QStringLiteral("que"),
+                                        comoFecha(e.ultimaRevision)));
+        if (m_escaneando) texto += QLatin1Char('\n') + T(Txt::cli_revisandoAhora);
         return Respuesta::ok(texto, datos);
     }
 
     if (que == QLatin1String("rebuild")) {
         if (m_escaneando)
-            return Respuesta::ok(QStringLiteral("Ya se está revisando."));
+            return Respuesta::ok(T(Txt::cli_yaRevisando));
         revisarElIndice();
-        return Respuesta::ok(QStringLiteral("Revisando el equipo entero…"));
+        return Respuesta::ok(T(Txt::cli_revisandoTodo));
     }
 
     if (que == QLatin1String("pause") || que == QLatin1String("resume")) {
         const bool seguir = que == QLatin1String("resume");
         m_ajustes.establecer(QStringLiteral("index.watch"), seguir);
         m_ajustes.guardar();
-        return Respuesta::ok(seguir
-                                 ? QStringLiteral("Los cambios se vuelven a detectar.")
-                                 : QStringLiteral("Los cambios dejan de detectarse."));
+        return Respuesta::ok(seguir ? T(Txt::cli_vuelvenLosCambios)
+                                    : T(Txt::cli_paranLosCambios));
     }
 
     if (que == QLatin1String("paths")) {
@@ -681,7 +703,7 @@ Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {
 
         QJsonObject datos;
         QJsonArray dentro;
-        QString texto = QStringLiteral("Se mira:\n");
+        QString texto = T(Txt::cli_seMira) + QLatin1Char('\n');
         if (m_volumenes) {
             const QList<InfoVolumen> lista = m_volumenes->listar();
             for (const InfoVolumen& v : lista) {
@@ -693,7 +715,7 @@ Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {
 
         QJsonArray fuera;
         const QList<Exclusion> todas = reglas.reglas();
-        if (!todas.isEmpty()) texto += QStringLiteral("Se deja fuera:\n");
+        if (!todas.isEmpty()) texto += T(Txt::cli_seDejaFuera) + QLatin1Char('\n');
         for (const Exclusion& r : todas) {
             fuera.append(r.valor);
             texto += QStringLiteral("  %1\n").arg(r.valor);
@@ -708,7 +730,9 @@ Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {
         || que == QLatin1String("add")) {
         if (orden.argumentos.size() < 2)
             return Respuesta::error(
-                QStringLiteral("Se usa: lemon index %1 <ruta o patrón>").arg(que),
+                F(Txt::cli_seUsa)
+                    .con(QStringLiteral("como"),
+                         QStringLiteral("lemon %1 <path or pattern>").arg(que)),
                 salida::malEscrito);
 
         const QString valor = orden.argumentos.at(1);
@@ -722,12 +746,10 @@ Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {
             const bool bien = esRuta ? reglas.anadirRuta(QDir::toNativeSeparators(valor))
                                      : reglas.anadirPatron(valor);
             if (!bien)
-                return Respuesta::ok(QStringLiteral("Eso ya estaba fuera."));
+                return Respuesta::ok(T(Txt::cli_yaEstabaFuera));
             reglas.guardar(m_indice);
             return Respuesta::ok(
-                QStringLiteral("%1 queda fuera. Usa «lemon index rebuild» para que "
-                               "deje de aparecer lo que ya estaba.")
-                    .arg(valor));
+                F(Txt::cli_quedaFuera).con(QStringLiteral("que"), valor));
         }
 
         // include y add: quitar la regla que lo dejaba fuera.
@@ -735,17 +757,17 @@ Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {
         regla.clase = esRuta ? ClaseExclusion::Ruta : ClaseExclusion::Patron;
         regla.valor = esRuta ? QDir::toNativeSeparators(valor) : valor;
         if (!reglas.quitar(regla))
-            return Respuesta::ok(QStringLiteral("Eso ya se estaba mirando."));
+            return Respuesta::ok(T(Txt::cli_yaSeMiraba));
         reglas.guardar(m_indice);
         return Respuesta::ok(
-            QStringLiteral("%1 vuelve a mirarse. Usa «lemon index rebuild» para que "
-                           "aparezca lo que hay dentro.")
-                .arg(valor));
+            F(Txt::cli_vuelveAMirarse).con(QStringLiteral("que"), valor));
     }
 
     return Respuesta::error(
-        QStringLiteral("Se usa: lemon index status|rebuild|pause|resume|add|exclude|"
-                       "include|paths"),
+        F(Txt::cli_seUsa)
+            .con(QStringLiteral("como"),
+                 QStringLiteral("lemon index status|rebuild|pause|resume|add|exclude|"
+                                "include|paths")),
         salida::malEscrito);
 }
 
@@ -761,37 +783,39 @@ Respuesta AplicacionLemon::atenderComandos(const Peticion& orden) {
             datos.insert(QStringLiteral("running"), viva);
             datos.insert(QStringLiteral("hasBridge"), PuentePowerShell::hayPuente());
             if (viva) datos.insert(QStringLiteral("folder"), m_puente->carpeta());
-            return Respuesta::ok(viva ? QStringLiteral("La sesión está abierta, en %1")
-                                            .arg(m_puente->carpeta())
-                                      : QStringLiteral("No hay sesión abierta."),
+            return Respuesta::ok(viva ? QString(F(Txt::cli_sesionAbiertaEn)
+                                                     .con(QStringLiteral("que"),
+                                                          m_puente->carpeta()))
+                                      : T(Txt::cli_sinSesion),
                                  datos);
         }
         if (que == QLatin1String("start")) {
             asegurarElPuente();
-            return Respuesta::ok(QStringLiteral("Abriendo la sesión…"));
+            return Respuesta::ok(T(Txt::cli_abriendoSesion));
         }
         if (que == QLatin1String("stop")) {
             if (m_puente) m_puente->parar();
-            return Respuesta::ok(QStringLiteral("Sesión cerrada."));
+            return Respuesta::ok(T(Txt::cli_sesionCerrada));
         }
-        return Respuesta::error(QStringLiteral("Se usa: lemon session start|stop|status"),
+        return Respuesta::error(F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon session start|stop|status")),
                                 salida::malEscrito);
     }
 
     // ── run ─────────────────────────────────────────────────────────────
     if (!m_ajustes.activo(QStringLiteral("ps.enabled")))
         return Respuesta::error(
-            QStringLiteral("Los comandos están apagados en la configuración."));
+            T(Txt::cli_comandosApagados));
 
     if (!PuentePowerShell::hayPuente())
         return Respuesta::error(
-            QStringLiteral("Los comandos no están disponibles en esta instalación."));
+            T(Txt::cli_sinPuente));
 
     asegurarElPuente();
 
     const QString comando = orden.argumentos.value(0);
     if (comando.trimmed().isEmpty())
-        return Respuesta::error(QStringLiteral("No se dijo qué ejecutar."),
+        return Respuesta::error(T(Txt::cli_faltaComando),
                                 salida::malEscrito);
 
     // Se espera aquí a que termine: quien llamó desde la consola espera la
@@ -823,7 +847,7 @@ Respuesta AplicacionLemon::atenderComandos(const Peticion& orden) {
     if (id == 0) {
         disconnect(c1);
         disconnect(c2);
-        return Respuesta::error(QStringLiteral("La sesión de comandos no está lista."));
+        return Respuesta::error(T(Txt::cli_sesionNoLista));
     }
     if (m_ajustes.activo(QStringLiteral("ps.history"))) m_puente->recordar(comando);
 
@@ -838,7 +862,7 @@ Respuesta AplicacionLemon::atenderComandos(const Peticion& orden) {
 
     if (!acabo) {
         m_puente->cancelar(id);
-        return Respuesta::error(QStringLiteral("El comando tardó demasiado y se cortó."));
+        return Respuesta::error(T(Txt::cli_comandoLargo));
     }
 
     QJsonObject datos;
@@ -878,13 +902,13 @@ Respuesta AplicacionLemon::atenderConfiguracion(const Peticion& orden) {
 
     if (que == QLatin1String("get")) {
         if (orden.argumentos.size() < 2)
-            return Respuesta::error(QStringLiteral("Se usa: lemon config get <clave>"),
+            return Respuesta::error(F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon config get <key>")),
                                     salida::malEscrito);
         const QString clave = orden.argumentos.at(1);
         const QVariant v = m_ajustes.valor(clave);
         if (!v.isValid())
-            return Respuesta::error(QStringLiteral("«%1» no es una preferencia de Lemon.")
-                                        .arg(clave),
+            return Respuesta::error(F(Txt::cli_noEsPreferencia).con(QStringLiteral("que"), clave),
                                     salida::noEsta);
         return Respuesta::ok(v.typeId() == QMetaType::Bool
                                  ? (v.toBool() ? QStringLiteral("sí") : QStringLiteral("no"))
@@ -895,39 +919,43 @@ Respuesta AplicacionLemon::atenderConfiguracion(const Peticion& orden) {
     if (que == QLatin1String("set")) {
         if (orden.argumentos.size() < 3)
             return Respuesta::error(
-                QStringLiteral("Se usa: lemon config set <clave> <valor>"),
+                F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon config set <key> <valor>")),
                 salida::malEscrito);
         const QString clave = orden.argumentos.at(1);
         if (!m_ajustes.valor(clave).isValid())
-            return Respuesta::error(QStringLiteral("«%1» no es una preferencia de Lemon.")
-                                        .arg(clave),
+            return Respuesta::error(F(Txt::cli_noEsPreferencia).con(QStringLiteral("que"), clave),
                                     salida::noEsta);
         if (!m_ajustes.establecer(clave, orden.argumentos.at(2)))
             return Respuesta::error(
-                QStringLiteral("«%1» no vale para %2.").arg(orden.argumentos.at(2), clave),
+                F(Txt::cli_valorNoVale)
+                    .con(QStringLiteral("valor"), orden.argumentos.at(2))
+                    .con(QStringLiteral("que"), clave),
                 salida::malEscrito);
         m_ajustes.guardar();
-        return Respuesta::ok(QStringLiteral("%1 = %2").arg(
-            clave, m_ajustes.valor(clave).toString()));
+        return Respuesta::ok(F(Txt::cli_claveIgualValor)
+            .con(QStringLiteral("que"), clave)
+            .con(QStringLiteral("valor"), m_ajustes.valor(clave).toString()));
     }
 
     if (que == QLatin1String("reset")) {
         if (orden.argumentos.size() < 2) {
             m_ajustes.restablecerTodo();
             m_ajustes.guardar();
-            return Respuesta::ok(QStringLiteral("Todo vuelve a estar como de fábrica."));
+            return Respuesta::ok(T(Txt::cli_deFabrica));
         }
         const QString clave = orden.argumentos.at(1);
         if (!m_ajustes.restablecer(clave))
-            return Respuesta::error(QStringLiteral("«%1» no es una preferencia de Lemon.")
-                                        .arg(clave),
+            return Respuesta::error(F(Txt::cli_noEsPreferencia).con(QStringLiteral("que"), clave),
                                     salida::noEsta);
         m_ajustes.guardar();
-        return Respuesta::ok(QStringLiteral("%1 = %2").arg(
-            clave, m_ajustes.valor(clave).toString()));
+        return Respuesta::ok(F(Txt::cli_claveIgualValor)
+            .con(QStringLiteral("que"), clave)
+            .con(QStringLiteral("valor"), m_ajustes.valor(clave).toString()));
     }
 
-    return Respuesta::error(QStringLiteral("Se usa: lemon config list|get|set|reset"),
+    return Respuesta::error(F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                          QStringLiteral("lemon config list|get|set|reset")),
                             salida::malEscrito);
 }
 
@@ -938,11 +966,18 @@ Respuesta AplicacionLemon::atenderRevision(const Peticion&) {
     QString texto;
     bool todoBien = true;
 
-    const auto apuntar = [&](const QString& que, bool bien, const QString& detalle) {
-        datos.insert(que, bien);
+    // La clave y la etiqueta son dos cosas distintas.
+    //
+    // La clave la lee un programa y va en inglés siempre; la etiqueta la lee
+    // una persona y va en su idioma. Estaban siendo la misma cadena, así que un
+    // script que mirase `datos["Permisos"]` dejaba de funcionar en cuanto
+    // alguien se ponía Lemon en inglés.
+    const auto apuntar = [&](const char* clave, const QString& etiqueta, bool bien,
+                             const QString& detalle) {
+        datos.insert(QString::fromLatin1(clave), bien);
         texto += QStringLiteral("%1 %2 · %3\n")
                      .arg(bien ? QStringLiteral("✓") : QStringLiteral("✗"))
-                     .arg(que, -22)
+                     .arg(etiqueta, -22)
                      .arg(detalle);
         if (!bien) todoBien = false;
     };
@@ -966,51 +1001,52 @@ Respuesta AplicacionLemon::atenderRevision(const Peticion&) {
         }
     }
     const bool puedeLeerDiscos = !conDiario.isEmpty();
-    apuntar(QStringLiteral("Permisos"), puedeLeerDiscos,
+    apuntar("permissions", T(Txt::revision_permisos), puedeLeerDiscos,
             puedeLeerDiscos
-                ? QStringLiteral("Lemon puede leer %1")
-                      .arg(conDiario.join(QStringLiteral(", ")))
-                : QStringLiteral("Lemon necesita permisos de administrador para "
-                                 "leer los discos"));
+                ? QString(F(Txt::revision_puedeLeer)
+                              .con(QStringLiteral("que"),
+                                   conDiario.join(QStringLiteral(", "))))
+                : T(Txt::revision_sinPermisos));
 
     // El índice. Mientras se revisa no se le pregunta a la base: está ocupada
     // escribiendo, y contar sus filas sería ponerse a la cola.
     if (m_escaneando) {
-        apuntar(QStringLiteral("Índice"), true,
-                QStringLiteral("Revisándose ahora mismo · %1 elementos hasta ahora")
-                    .arg(comoNumero(m_ultimoProgreso.guardados)));
+        apuntar("index", T(Txt::revision_indice), true,
+                F(Txt::revision_revisandose)
+                    .con(QStringLiteral("n"), m_ultimoProgreso.guardados));
     } else {
         const EstadoIndice e = m_indice.estado();
         const bool hayIndice = e.elementos() > 0;
-        apuntar(QStringLiteral("Índice"), hayIndice,
-                hayIndice
-                    ? QStringLiteral("%1 elementos, %2")
-                          .arg(comoNumero(e.elementos()), comoTamano(e.bytesEnDisco))
-                    : QStringLiteral("Todavía sin revisar. Usa «lemon index rebuild»"));
+        apuntar("index", T(Txt::revision_indice), hayIndice,
+                hayIndice ? QString(F(Txt::revision_cuantosYCuanto)
+                                        .con(QStringLiteral("n"), e.elementos())
+                                        .con(QStringLiteral("que"),
+                                             comoTamano(e.bytesEnDisco)))
+                          : T(Txt::revision_sinRevisar));
     }
 
     // El sitio que el índice tiene apartado y no usa.
     if (!m_escaneando) {
         const qint64 sobra = m_indice.espacioSinUsar();
-        apuntar(QStringLiteral("Sitio del índice"), sobra < 256 * 1024 * 1024,
+        apuntar("indexSpace", T(Txt::revision_sitio), sobra < 256 * 1024 * 1024,
                 sobra < 256 * 1024 * 1024
-                    ? QStringLiteral("Sin espacio desaprovechado")
-                    : QStringLiteral("%1 sin usar. «lemon index rebuild» lo devuelve")
-                          .arg(comoTamano(sobra)));
+                    ? T(Txt::revision_sinDesperdicio)
+                    : QString(F(Txt::revision_desperdicio)
+                                  .con(QStringLiteral("que"), comoTamano(sobra))));
     }
 
     // El atajo.
     const bool hayAtajo = m_atajo && !m_atajo->atajoActual().isEmpty();
-    apuntar(QStringLiteral("Atajo"), hayAtajo,
-            hayAtajo ? QStringLiteral("Lemon se abre con %1").arg(m_ajustes.atajoAbrir())
-                     : QStringLiteral("Otra aplicación usa %1")
-                           .arg(m_ajustes.atajoAbrir()));
+    apuntar("shortcut", T(Txt::revision_atajo), hayAtajo,
+            hayAtajo ? QString(F(Txt::cli_seAbreCon)
+                                   .con(QStringLiteral("que"), m_ajustes.atajoAbrir()))
+                     : QString(F(Txt::revision_otraAppUsaElAtajo)
+                                   .con(QStringLiteral("que"), m_ajustes.atajoAbrir())));
 
     // La sesión de comandos.
     const bool hayPuente = PuentePowerShell::hayPuente();
-    apuntar(QStringLiteral("Comandos"), hayPuente,
-            hayPuente ? QStringLiteral("Listos")
-                      : QStringLiteral("No están instalados"));
+    apuntar("commands", T(Txt::revision_comandos), hayPuente,
+            hayPuente ? T(Txt::revision_listos) : T(Txt::revision_noInstalados));
 
     // El PATH: que «lemon» se pueda escribir desde cualquier consola.
     //
@@ -1034,11 +1070,10 @@ Respuesta AplicacionLemon::atenderRevision(const Peticion&) {
         if (QDir::toNativeSeparators(QDir::cleanPath(t))
                 .compare(carpetaDeLemon, Qt::CaseInsensitive) == 0)
             enElPath = true;
-    apuntar(QStringLiteral("En el PATH"), enElPath,
+    apuntar("path", T(Txt::revision_path), enElPath,
             enElPath ? carpetaDeLemon
-                     : QStringLiteral("%1 no está en el PATH: «lemon» solo funciona "
-                                      "desde ahí")
-                           .arg(carpetaDeLemon));
+                     : QString(F(Txt::revision_fueraDelPath)
+                                   .con(QStringLiteral("que"), carpetaDeLemon)));
 
     // Los cambios en vivo. Sin permisos esto ya se dijo arriba, y repetirlo
     // solo hace ruido.
@@ -1046,18 +1081,19 @@ Respuesta AplicacionLemon::atenderRevision(const Peticion&) {
         QStringList sinDiario;
         for (const QString& d : discos)
             if (!conDiario.contains(d)) sinDiario.append(d);
-        apuntar(QStringLiteral("Cambios al instante"), sinDiario.isEmpty(),
+        apuntar("liveChanges", T(Txt::revision_cambios), sinDiario.isEmpty(),
                 sinDiario.isEmpty()
-                    ? QStringLiteral("Todos los discos avisan de sus cambios")
-                    : QStringLiteral("En %1 los cambios no se detectan solos")
-                          .arg(sinDiario.join(QStringLiteral(", "))));
+                    ? T(Txt::revision_todosAvisan)
+                    : QString(F(Txt::revision_sinAvisar)
+                                  .con(QStringLiteral("que"),
+                                       sinDiario.join(QStringLiteral(", ")))));
     }
 
     // El vigilante: que esté puesto, y que no se haya quedado atrás leyendo el
     // diario. Si se queda atrás, el disco no para y hay que verlo aquí.
     if (!m_vigilante) {
-        apuntar(QStringLiteral("Detectar cambios"), false,
-                QStringLiteral("No está en marcha"));
+        apuntar("watcher", T(Txt::revision_detectar), false,
+                T(Txt::revision_noEnMarcha));
     } else {
         const QHash<QString, qint64> falta = m_vigilante->loQueFaltaPorLeer();
         QStringList atrasados;
@@ -1065,16 +1101,17 @@ Respuesta AplicacionLemon::atenderRevision(const Peticion&) {
             if (it.value() > 1000000)
                 atrasados.append(
                     QStringLiteral("%1 (%2)").arg(it.key(), comoNumero(it.value())));
-        apuntar(QStringLiteral("Detectar cambios"), atrasados.isEmpty(),
+        apuntar("watcher", T(Txt::revision_detectar), atrasados.isEmpty(),
                 atrasados.isEmpty()
-                    ? QStringLiteral("En marcha y al día")
-                    : QStringLiteral("Se quedó atrás en %1")
-                          .arg(atrasados.join(QStringLiteral(", "))));
+                    ? T(Txt::revision_alDia)
+                    : QString(F(Txt::revision_seQuedoAtras)
+                                  .con(QStringLiteral("que"),
+                                       atrasados.join(QStringLiteral(", ")))));
     }
 
     texto += QLatin1Char('\n');
-    texto += todoBien ? QStringLiteral("Todo en orden.")
-                      : QStringLiteral("Hay cosas que arreglar, arriba.");
+    texto += todoBien ? T(Txt::revision_todoEnOrden)
+                      : T(Txt::revision_hayQueArreglar);
 
     Respuesta r;
     r.codigo = todoBien ? salida::bien : salida::fallo;

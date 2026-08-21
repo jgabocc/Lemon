@@ -63,19 +63,23 @@ int main(int argc, char** argv) {
     app.setApplicationVersion(QStringLiteral(LEMON_VERSION));
 
     QCommandLineParser opciones;
+    // En inglés y no en el catálogo: esto no lo ve un usuario. El programa lo
+    // lanza Lemon con la consola escondida, y esta ayuda solo la lee quien
+    // trabaja en el código.
     opciones.setApplicationDescription(
-        QStringLiteral("Lee lo que dicen los archivos por dentro y lo mete en el "
-                       "índice de Lemon."));
+        QStringLiteral("Reads what files say inside and puts it in Lemon's index."));
+    // Los nombres, en inglés y con su alias de siempre: este contrato es entre
+    // dos programas de Lemon, pero se escribe a mano al depurar.
     const QCommandLineOption cual(
-        QStringLiteral("indice"), QStringLiteral("Dónde está el índice."),
-        QStringLiteral("ruta"));
+        {QStringLiteral("index"), QStringLiteral("indice")},
+        QStringLiteral("Where the index is."), QStringLiteral("path"));
     const QCommandLineOption tanda(
-        QStringLiteral("tanda"),
-        QStringLiteral("Cuántos archivos por tanda (100 por omisión)."),
+        {QStringLiteral("batch"), QStringLiteral("tanda")},
+        QStringLiteral("How many files per batch (100 by default)."),
         QStringLiteral("n"));
     const QCommandLineOption descanso(
-        QStringLiteral("descanso"),
-        QStringLiteral("Milisegundos de respiro entre tandas (60 por omisión)."),
+        {QStringLiteral("rest"), QStringLiteral("descanso")},
+        QStringLiteral("Milliseconds of breathing room between batches (60 by default)."),
         QStringLiteral("ms"));
     opciones.addOption(cual);
     opciones.addOption(tanda);
@@ -91,7 +95,7 @@ int main(int argc, char** argv) {
     // delante, los dos pueden trabajar a la vez sin esperarse.
     Indice indice;
     if (!indice.abrir(ruta)) {
-        QTextStream(stderr) << QStringLiteral("No se pudo abrir el índice.\n");
+        QTextStream(stderr) << QStringLiteral("Could not open the index.\n");
         return 1;
     }
 

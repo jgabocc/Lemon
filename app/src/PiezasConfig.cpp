@@ -9,6 +9,7 @@
 #include "ModeloResultados.h"
 #include "ProveedorIconos.h"
 #include "lemon/Indice.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -378,7 +379,7 @@ void RecuadroCifras::paintEvent(QPaintEvent*) {
     const Celda celdas[3] = {
         {comoNumero(m_archivos), QStringLiteral("archivos")},
         {comoNumero(m_carpetas), QStringLiteral("carpetas")},
-        {comoTamano(m_bytes), QStringLiteral("ocupa el índice")},
+        {comoTamano(m_bytes), T(Txt::cifras_ocupa)},
     };
 
     const qreal ancho = marco.width() / 3.0;

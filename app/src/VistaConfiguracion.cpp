@@ -303,9 +303,7 @@ void VistaConfiguracion::construir() {
             reglas.guardar(*m_indice);
             refrescarLoIndexado();
             emit avisoPedido(
-                QStringLiteral("Ya se indexa %1. Usa «Revisar el índice» para que "
-                               "aparezca lo que hay dentro.")
-                    .arg(texto));
+                F(Txt::config_yaSeIndexa).con(QStringLiteral("que"), texto));
         }
     });
 
@@ -470,7 +468,7 @@ QString VistaConfiguracion::textoDeMonitor() const {
     const int n = v.toInt();
     const QList<QScreen*> pantallas = QGuiApplication::screens();
     if (n >= 0 && n < pantallas.size()) return pantallas.at(n)->name();
-    return QStringLiteral("Donde está el cursor");
+    return T(Txt::config_monitor_cursor);
 }
 
 QString VistaConfiguracion::textoDeNavegador() const {
@@ -487,8 +485,8 @@ QString VistaConfiguracion::textoDeNavegador() const {
 
 void VistaConfiguracion::elegirMonitor() {
     QMenu menu(this);
-    QAction* cursor = menu.addAction(QStringLiteral("Donde está el cursor"));
-    QAction* principal = menu.addAction(QStringLiteral("El principal"));
+    QAction* cursor = menu.addAction(T(Txt::config_monitor_cursor));
+    QAction* principal = menu.addAction(T(Txt::config_monitor_principal));
     menu.addSeparator();
 
     const QList<QScreen*> pantallas = QGuiApplication::screens();
@@ -544,7 +542,7 @@ void VistaConfiguracion::elegirAtajo(const QString& cual) {
         bool acepto = false;
         const QString escrito = QInputDialog::getText(
             this, QStringLiteral("Abrir Lemon"),
-            QStringLiteral("La combinación, por ejemplo Ctrl+Alt+L:"), QLineEdit::Normal,
+            T(Txt::config_escribeAtajo), QLineEdit::Normal,
             m_ajustes.atajoAbrir(), &acepto);
         if (!acepto) {
             // Se vuelve a marcar la que estaba, que no se ha cambiado nada.
@@ -555,7 +553,7 @@ void VistaConfiguracion::elegirAtajo(const QString& cual) {
     }
 
     if (!m_ajustes.establecer(QStringLiteral("hotkey.open"), nuevo)) {
-        emit avisoPedido(QStringLiteral("Esa combinación no vale. Prueba con otra."));
+        emit avisoPedido(T(Txt::config_atajoNoVale));
         m_atajo->elegir(loQueMarcaElAtajo(), /*avisando=*/false);
         return;
     }
@@ -576,10 +574,10 @@ QString VistaConfiguracion::loQueMarcaElAtajo() const {
 
 void VistaConfiguracion::elegirUnidades() {
     QMenu menu(this);
-    QAction* dejarFuera = menu.addAction(QStringLiteral("Dejar fuera una carpeta…"));
-    QAction* porNombre = menu.addAction(QStringLiteral("Dejar fuera por nombre…"));
+    QAction* dejarFuera = menu.addAction(T(Txt::config_dejarFueraCarpeta));
+    QAction* porNombre = menu.addAction(T(Txt::config_dejarFueraNombre));
     menu.addSeparator();
-    QAction* revisar = menu.addAction(QStringLiteral("Revisar el índice"));
+    QAction* revisar = menu.addAction(T(Txt::config_revisarIndice));
 
     QAction* elegida =
         menu.exec(m_unidades->mapToGlobal(QPoint(0, m_unidades->height() + 4)));
@@ -595,14 +593,14 @@ void VistaConfiguracion::elegirUnidades() {
 
     if (elegida == dejarFuera) {
         const QString carpeta = QFileDialog::getExistingDirectory(
-            this, QStringLiteral("La carpeta que quieres dejar fuera"));
+            this, T(Txt::config_queCarpetaFuera));
         if (carpeta.isEmpty()) return;
         if (!reglas.anadirRuta(QDir::toNativeSeparators(carpeta))) return;
     } else if (elegida == porNombre) {
         bool acepto = false;
         const QString patron = QInputDialog::getText(
-            this, QStringLiteral("Dejar fuera por nombre"),
-            QStringLiteral("Por ejemplo node_modules o *.tmp:"), QLineEdit::Normal,
+            this, T(Txt::config_porNombre),
+            T(Txt::config_porEjemplo), QLineEdit::Normal,
             QString(), &acepto);
         if (!acepto || patron.trimmed().isEmpty()) return;
         if (!reglas.anadirPatron(patron.trimmed())) return;
@@ -612,8 +610,7 @@ void VistaConfiguracion::elegirUnidades() {
 
     reglas.guardar(*m_indice);
     refrescarLoIndexado();
-    emit avisoPedido(QStringLiteral("Guardado. Usa «Revisar el índice» para que deje "
-                                    "de aparecer lo que ya estaba."));
+    emit avisoPedido(T(Txt::config_guardadoRevisa));
 }
 
 // ── pintura y sitio ─────────────────────────────────────────────────────────
@@ -690,7 +687,7 @@ void VistaConfiguracion::paintEvent(QPaintEvent*) {
     const QFontMetrics fmGrande = p.fontMetrics();
     p.drawText(QRect(medida::configLateral, medida::configCabeceraArriba,
                      width() - medida::configLateral * 2 - 30, fmGrande.height()),
-               Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("Configuración"));
+               Qt::AlignLeft | Qt::AlignVCenter, T(Txt::config_titulo));
 
     p.setFont(Fuentes::interfaz(tipo::configSubtitulo));
     p.setPen(m_tema.textoTenue);
@@ -698,7 +695,7 @@ void VistaConfiguracion::paintEvent(QPaintEvent*) {
                      medida::configCabeceraArriba + fmGrande.height() + 2,
                      width() - medida::configLateral * 2 - 30, p.fontMetrics().height()),
                Qt::AlignLeft | Qt::AlignVCenter,
-               QStringLiteral("Todo se aplica al instante."));
+               T(Txt::config_alInstante));
 
     // La cruz de volver.
     p.setFont(Fuentes::interfaz(13.0));

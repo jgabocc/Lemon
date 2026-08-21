@@ -19,6 +19,7 @@
 #include <QTextStream>
 
 #include "lemon/Ordenes.h"
+#include "lemon/Textos.h"
 
 using namespace lemon;
 
@@ -162,15 +163,15 @@ int main(int argc, char** argv) {
     if (!preguntarALemon(orden, &respuesta)) {
         if (!valeLevantarlo) {
             const QString ya = orden.nombre == QLatin1String("quit")
-                                   ? QStringLiteral("Lemon no estaba abierto.")
-                                   : QStringLiteral("Lemon ya estaba escondido.");
+                                   ? T(Txt::cli_noEstaba)
+                                   : T(Txt::cli_yaEscondido);
             salidaNormal() << ya << QLatin1Char('\n');
             salidaNormal().flush();
             return salida::bien;
         }
         if (!levantarLemon() || !preguntarALemon(orden, &respuesta)) {
             const QString queja =
-                QStringLiteral("No se pudo hablar con Lemon. Prueba a abrirlo.");
+                T(Txt::cli_sinLemon);
             if (enJson) {
                 QJsonObject o;
                 o.insert(QStringLiteral("code"), salida::sinLemon);

@@ -29,8 +29,14 @@ add_executable(lemon-tests
   tst_portapapeles.cpp
   tst_herramientas.cpp
   tst_atajos_favoritos.cpp
+  tst_idiomas.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app Qt6::Test lemon-avisos)
+
+# La prueba de idiomas lee el codigo fuente para comprobar que no queda ninguna
+# frase suelta dentro de una llamada de interfaz. Necesita saber donde esta.
+target_compile_definitions(lemon-tests PRIVATE
+  LEMON_FUENTES="${CMAKE_SOURCE_DIR}")
 add_test(NAME lemon-tests COMMAND lemon-tests)
 
 

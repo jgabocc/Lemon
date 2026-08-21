@@ -1,5 +1,7 @@
 #include "lemon/Ordenes.h"
 
+#include "lemon/Textos.h"
+
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -11,7 +13,7 @@ namespace {
 // La opción que llevan todas: pedir la salida en JSON.
 Opcion enJson() {
     return {QStringLiteral("json"), false,
-            QStringLiteral("La respuesta en JSON, para tratarla con un programa"), {}};
+            T(Txt::ayuda_json), {}};
 }
 
 Opcion conValor(const QString& nombre, const QString& queHace,
@@ -27,31 +29,31 @@ QList<DefinicionOrden> construirCatalogo() {
     QList<DefinicionOrden> c;
 
     // ── la ventana ──────────────────────────────────────────────────────
-    c.append({QStringLiteral("show"), QStringLiteral("Abre la ventana de Lemon"),
+    c.append({QStringLiteral("show"), T(Txt::ayuda_show),
               QStringLiteral("lemon show"), 0, 0, {enJson()}, {}});
-    c.append({QStringLiteral("hide"), QStringLiteral("Esconde la ventana"),
+    c.append({QStringLiteral("hide"), T(Txt::ayuda_hide),
               QStringLiteral("lemon hide"), 0, 0, {enJson()}, {}});
     c.append({QStringLiteral("toggle"),
-              QStringLiteral("Abre la ventana si está escondida, y al revés"),
+              T(Txt::ayuda_toggle),
               QStringLiteral("lemon toggle"), 0, 0, {enJson()}, {}});
-    c.append({QStringLiteral("quit"), QStringLiteral("Cierra Lemon del todo"),
+    c.append({QStringLiteral("quit"), T(Txt::ayuda_quit),
               QStringLiteral("lemon quit"), 0, 0, {enJson()}, {}});
 
     // ── buscar ──────────────────────────────────────────────────────────
     c.append({QStringLiteral("search"),
-              QStringLiteral("Busca en el equipo"),
-              QStringLiteral("lemon search <consulta> [opciones]"), 1, 1,
-              {sinValor(QStringLiteral("apps"), QStringLiteral("Solo aplicaciones")),
-               sinValor(QStringLiteral("files"), QStringLiteral("Solo archivos")),
-               sinValor(QStringLiteral("folders"), QStringLiteral("Solo carpetas")),
-               sinValor(QStringLiteral("favorites"), QStringLiteral("Solo favoritos")),
+              T(Txt::ayuda_search),
+              QStringLiteral("lemon search <query> [options]"), 1, 1,
+              {sinValor(QStringLiteral("apps"), T(Txt::ayuda_apps)),
+               sinValor(QStringLiteral("files"), T(Txt::ayuda_files)),
+               sinValor(QStringLiteral("folders"), T(Txt::ayuda_folders)),
+               sinValor(QStringLiteral("favorites"), T(Txt::ayuda_favorites)),
                sinValor(QStringLiteral("content"),
-                        QStringLiteral("Buscar también dentro de los archivos")),
+                        T(Txt::ayuda_content)),
                conValor(QStringLiteral("limit"),
-                        QStringLiteral("Cuántos resultados como mucho (20)"),
+                        T(Txt::ayuda_limit),
                         QStringLiteral("n")),
                conValor(QStringLiteral("sort"),
-                        QStringLiteral("name | size | modified | relevance"),
+                        T(Txt::ayuda_sort),
                         QStringLiteral("criterio")),
                enJson()},
               {QStringLiteral("lemon search \"*.jpg\" --limit 50"),
@@ -59,50 +61,50 @@ QList<DefinicionOrden> construirCatalogo() {
 
     // ── actuar ──────────────────────────────────────────────────────────
     c.append({QStringLiteral("open"),
-              QStringLiteral("Abre algo. #n es la posición en la última búsqueda"),
-              QStringLiteral("lemon open <ruta|#n> [--with <app>]"), 1, 1,
-              {conValor(QStringLiteral("with"), QStringLiteral("Con qué aplicación"),
+              T(Txt::ayuda_open),
+              QStringLiteral("lemon open <path|#n> [--with <app>]"), 1, 1,
+              {conValor(QStringLiteral("with"), T(Txt::ayuda_with),
                         QStringLiteral("app")),
                enJson()},
               {QStringLiteral("lemon open #1"),
-               QStringLiteral("lemon open D:\\notas.txt --with Notepad")}});
+               QStringLiteral("lemon open D:\\notes.txt --with Notepad")}});
     c.append({QStringLiteral("reveal"),
-              QStringLiteral("Abre la carpeta que lo contiene, con eso seleccionado"),
-              QStringLiteral("lemon reveal <ruta>"), 1, 1, {enJson()}, {}});
-    c.append({QStringLiteral("copy-path"), QStringLiteral("Copia la ruta al portapapeles"),
-              QStringLiteral("lemon copy-path <ruta>"), 1, 1, {enJson()}, {}});
-    c.append({QStringLiteral("trash"), QStringLiteral("Manda algo a la papelera"),
-              QStringLiteral("lemon trash <ruta> [--yes]"), 1, 1,
-              {sinValor(QStringLiteral("yes"), QStringLiteral("Sin preguntar")),
+              T(Txt::ayuda_reveal),
+              QStringLiteral("lemon reveal <path>"), 1, 1, {enJson()}, {}});
+    c.append({QStringLiteral("copy-path"), T(Txt::ayuda_copyPath),
+              QStringLiteral("lemon copy-path <path>"), 1, 1, {enJson()}, {}});
+    c.append({QStringLiteral("trash"), T(Txt::ayuda_trash),
+              QStringLiteral("lemon trash <path> [--yes]"), 1, 1,
+              {sinValor(QStringLiteral("yes"), T(Txt::ayuda_yes)),
                enJson()},
               {}});
     c.append({QStringLiteral("delete"),
-              QStringLiteral("Borra del disco, sin papelera y sin vuelta atrás"),
-              QStringLiteral("lemon delete <ruta> --yes"), 1, 1,
+              T(Txt::ayuda_delete),
+              QStringLiteral("lemon delete <path> --yes"), 1, 1,
               {sinValor(QStringLiteral("yes"),
-                        QStringLiteral("Obligatoria: esto no se puede deshacer")),
+                        T(Txt::ayuda_yesObligatoria)),
                enJson()},
               {}});
     c.append({QStringLiteral("assoc"),
-              QStringLiteral("Con qué abre Lemon cada tipo de archivo"),
-              QStringLiteral("lemon assoc set <extensión> <app> | list | clear <extensión>"),
+              T(Txt::ayuda_assoc),
+              QStringLiteral("lemon assoc set <extension> <app> | list | clear <extension>"),
               1, 3, {enJson()},
               {QStringLiteral("lemon assoc set .psd Photopea"),
                QStringLiteral("lemon assoc list")}});
 
     // ── favoritos ───────────────────────────────────────────────────────
-    c.append({QStringLiteral("fav"), QStringLiteral("Los favoritos"),
+    c.append({QStringLiteral("fav"), T(Txt::ayuda_fav),
               QStringLiteral("lemon fav add|remove|list|move|order|alias|unalias [...]"),
               1, 3, {enJson()},
-              {QStringLiteral("lemon fav add D:\\Proyectos"),
-               QStringLiteral("lemon fav move D:\\Proyectos 0"),
+              {QStringLiteral("lemon fav add D:\\Projects"),
+               QStringLiteral("lemon fav move D:\\Projects 0"),
                QStringLiteral("lemon fav order alpha"),
-               QStringLiteral("lemon fav alias D:\\Proyectos\\atsol tolls"),
+               QStringLiteral("lemon fav alias D:\\Projects\\atsol tolls"),
                QStringLiteral("lemon fav unalias tolls")}});
 
     // ── el portapapeles ──────────────────────────────────────
     c.append({QStringLiteral("clip"),
-              QString::fromUtf8("Lo que has copiado"),
+              T(Txt::ayuda_clip),
               QStringLiteral("lemon clip list|copy|pin|unpin|remove|clear [#n]"),
               0, 2, {enJson()},
               {QStringLiteral("lemon clip list"),
@@ -111,11 +113,11 @@ QList<DefinicionOrden> construirCatalogo() {
                QStringLiteral("lemon clip clear")}});
 
     // ── el índice ───────────────────────────────────────────────────────
-    c.append({QStringLiteral("index"), QStringLiteral("El índice de lo que hay en el equipo"),
+    c.append({QStringLiteral("index"), T(Txt::ayuda_index),
               QStringLiteral("lemon index status|rebuild|pause|resume|add|exclude|"
                              "include|paths [...]"),
               1, 2,
-              {conValor(QStringLiteral("drive"), QStringLiteral("Solo esa unidad"),
+              {conValor(QStringLiteral("drive"), T(Txt::ayuda_drive),
                         QStringLiteral("C:")),
                enJson()},
               {QStringLiteral("lemon index status --json"),
@@ -128,48 +130,48 @@ QList<DefinicionOrden> construirCatalogo() {
     // que se elija y se confirme ahí. Lo que toca el sistema lo pide siempre
     // una persona mirando.
     c.append({QStringLiteral("install"),
-              QStringLiteral("Las herramientas que Lemon sabe instalar"),
-              QStringLiteral("lemon install [qué] [--list]"), 0, 1,
+              T(Txt::ayuda_install),
+              QStringLiteral("lemon install [what] [--list]"), 0, 1,
               {sinValor(QStringLiteral("list"),
-                        QStringLiteral("Solo enseñarlas, sin abrir la ventana")),
+                        T(Txt::ayuda_list)),
                enJson()},
               {QStringLiteral("lemon install --list --json"),
                QStringLiteral("lemon install git")}});
 
     // ── comandos ────────────────────────────────────────────────────────
-    c.append({QStringLiteral("run"), QStringLiteral("Ejecuta un comando de PowerShell"),
-              QStringLiteral("lemon run \"<comando>\" [--stream]"), 1, 1,
+    c.append({QStringLiteral("run"), T(Txt::ayuda_run),
+              QStringLiteral("lemon run \"<command>\" [--stream]"), 1, 1,
               {sinValor(QStringLiteral("stream"),
-                        QStringLiteral("Enseña la salida según se produce")),
+                        T(Txt::ayuda_stream)),
                enJson()},
               {QStringLiteral("lemon run \"Get-Date\""),
                QStringLiteral("lemon run \"winget upgrade --all\" --stream")}});
-    c.append({QStringLiteral("session"), QStringLiteral("La sesión de comandos"),
+    c.append({QStringLiteral("session"), T(Txt::ayuda_session),
               QStringLiteral("lemon session start|stop|status"), 1, 1, {enJson()}, {}});
 
     // ── configuración ───────────────────────────────────────────────────
-    c.append({QStringLiteral("config"), QStringLiteral("Las preferencias"),
+    c.append({QStringLiteral("config"), T(Txt::ayuda_config),
               QStringLiteral("lemon config list|get|set|reset [...]"), 1, 3, {enJson()},
               {QStringLiteral("lemon config list --json"),
                QStringLiteral("lemon config set theme light"),
                QStringLiteral("lemon config reset hotkey.open")}});
 
     // ── sistema ─────────────────────────────────────────────────────────
-    c.append({QStringLiteral("theme"), QStringLiteral("El tema: dark, light o auto"),
+    c.append({QStringLiteral("theme"), T(Txt::ayuda_theme),
               QStringLiteral("lemon theme dark|light|auto"), 0, 1, {enJson()}, {}});
-    c.append({QStringLiteral("hotkey"), QStringLiteral("La combinación que abre Lemon"),
+    c.append({QStringLiteral("hotkey"), T(Txt::ayuda_hotkey),
               QStringLiteral("lemon hotkey set \"Ctrl+Shift+Space\""), 1, 2, {enJson()},
               {}});
-    c.append({QStringLiteral("startup"), QStringLiteral("Aparecer al encender el equipo"),
+    c.append({QStringLiteral("startup"), T(Txt::ayuda_startup),
               QStringLiteral("lemon startup on|off"), 0, 1, {enJson()}, {}});
     c.append({QStringLiteral("context-menu"),
-              QStringLiteral("La entrada del menú del clic derecho"),
+              T(Txt::ayuda_contextMenu),
               QStringLiteral("lemon context-menu install|uninstall"), 0, 1, {enJson()},
               {}});
     c.append({QStringLiteral("doctor"),
-              QStringLiteral("Revisa que todo esté en su sitio y dice qué falta"),
+              T(Txt::ayuda_doctor),
               QStringLiteral("lemon doctor"), 0, 0, {enJson()}, {}});
-    c.append({QStringLiteral("version"), QStringLiteral("Qué versión es esta"),
+    c.append({QStringLiteral("version"), T(Txt::ayuda_version),
               QStringLiteral("lemon version"), 0, 0, {enJson()}, {}});
 
     return c;
@@ -244,7 +246,15 @@ QList<DefinicionOrden> catalogoConAlias() {
 }  // namespace
 
 const QList<DefinicionOrden>& catalogoDeOrdenes() {
-    static const QList<DefinicionOrden> c = catalogoConAlias();
+    // Se guarda hecho, pero atado al idioma con el que se hizo: dentro de la
+    // ventana se puede cambiar de idioma sin reiniciar, y entonces esto se
+    // quedaría explicando las órdenes en el idioma de antes.
+    static QList<DefinicionOrden> c;
+    static QString suIdioma;
+    if (c.isEmpty() || suIdioma != Textos::idioma()) {
+        c = catalogoConAlias();
+        suIdioma = Textos::idioma();
+    }
     return c;
 }
 
@@ -272,14 +282,12 @@ bool analizarOrden(const QStringList& argumentos, Peticion* fuera, QString* erro
         return false;
     };
 
-    if (argumentos.isEmpty()) return fallar(QStringLiteral("No se pidió nada."));
+    if (argumentos.isEmpty()) return fallar(T(Txt::ayuda_nadaPedido));
 
     const QString nombre = argumentos.first();
     const DefinicionOrden* def = buscarOrden(nombre);
     if (!def)
-        return fallar(QStringLiteral("«%1» no es una orden de Lemon. Prueba con "
-                                     "«lemon --help».")
-                          .arg(nombre));
+        return fallar(F(Txt::ayuda_noEsOrden).con(QStringLiteral("que"), nombre));
 
     Peticion orden;
     // El nombre canónico, no el que se escribió: de aquí en adelante nadie más
@@ -313,28 +321,31 @@ bool analizarOrden(const QStringList& argumentos, Peticion* fuera, QString* erro
                 if (o.alias.contains(clave)) opcion = &o;
 
         if (!opcion)
-            return fallar(QStringLiteral("«%1» no admite la opción «--%2».")
-                              .arg(nombre, clave));
+            return fallar(F(Txt::ayuda_noAdmite)
+                              .con(QStringLiteral("orden"), nombre)
+                              .con(QStringLiteral("bandera"), clave));
 
         // También aquí: lo que se guarda es la bandera canónica.
         clave = opcion->nombre;
 
         if (opcion->llevaValor && !traeValor) {
             if (i + 1 >= argumentos.size())
-                return fallar(QStringLiteral("A «--%1» le falta el valor.").arg(clave));
+                return fallar(F(Txt::ayuda_faltaValor).con(QStringLiteral("bandera"), clave));
             valor = argumentos.at(++i);
         }
         if (!opcion->llevaValor && traeValor)
-            return fallar(QStringLiteral("«--%1» no lleva valor.").arg(clave));
+            return fallar(F(Txt::ayuda_sinValor).con(QStringLiteral("bandera"), clave));
 
         orden.opciones.insert(clave, valor);
     }
 
     const int cuantos = static_cast<int>(orden.argumentos.size());
     if (cuantos < def->argumentosMinimos)
-        return fallar(QStringLiteral("Faltan datos.\n  %1").arg(def->comoSeUsa));
+        return fallar(T(Txt::ayuda_faltanDatos) + QStringLiteral("\n  ")
+                      + def->comoSeUsa);
     if (def->argumentosMaximos >= 0 && cuantos > def->argumentosMaximos)
-        return fallar(QStringLiteral("Sobran datos.\n  %1").arg(def->comoSeUsa));
+        return fallar(T(Txt::ayuda_sobranDatos) + QStringLiteral("\n  ")
+                      + def->comoSeUsa);
 
     if (fuera) *fuera = orden;
     return true;
@@ -404,11 +415,14 @@ Respuesta Respuesta::error(const QString& texto, int codigo) {
 
 QString ayudaGeneral() {
     QString t;
-    t += QStringLiteral("Lemon — encuentra lo que hay en tu equipo.\n\n");
-    t += QStringLiteral("  lemon                      abre la ventana\n");
-    t += QStringLiteral("  lemon <orden> [datos] [--opciones]\n");
-    t += QStringLiteral("  lemon --help <orden>       lo que hace esa orden\n\n");
-    t += QStringLiteral("Órdenes:\n");
+    t += T(Txt::ayuda_cabecera) + QStringLiteral("\n\n");
+    t += QStringLiteral("  %1  %2\n").arg(QStringLiteral("lemon"), -34)
+             .arg(T(Txt::ayuda_abreVentana));
+    t += QStringLiteral("  %1\n").arg(T(Txt::ayuda_comoSeLlama));
+    t += QStringLiteral("  %1  %2\n\n")
+             .arg(QStringLiteral("lemon --help <command>"), -34)
+             .arg(T(Txt::ayuda_queHaceEsa));
+    t += T(Txt::ayuda_ordenes) + QLatin1Char('\n');
 
     int masLargo = 0;
     for (const DefinicionOrden& d : catalogoDeOrdenes())
@@ -419,23 +433,22 @@ QString ayudaGeneral() {
                  .arg(d.nombre, -masLargo)
                  .arg(d.queHace);
 
-    t += QStringLiteral("\nTodas admiten --json para que la respuesta se pueda tratar "
-                        "con un programa.\n");
+    t += QLatin1Char('\n') + T(Txt::ayuda_todasJson) + QLatin1Char('\n');
+    t += T(Txt::ayuda_tambienEspanol) + QLatin1Char('\n');
     return t;
 }
 
 QString ayudaDe(const QString& nombre) {
     const DefinicionOrden* d = buscarOrden(nombre);
     if (!d)
-        return QStringLiteral("«%1» no es una orden de Lemon. Prueba con "
-                              "«lemon --help».\n")
-            .arg(nombre);
+        return F(Txt::ayuda_noEsOrden).con(QStringLiteral("que"), nombre)
+               + QLatin1Char('\n');
 
     QString t;
     t += d->queHace + QStringLiteral("\n\n  ") + d->comoSeUsa + QStringLiteral("\n");
 
     if (!d->opciones.isEmpty()) {
-        t += QStringLiteral("\nOpciones:\n");
+        t += QLatin1Char('\n') + T(Txt::ayuda_opciones) + QLatin1Char('\n');
         int masLargo = 0;
         for (const Opcion& o : d->opciones) {
             const int largo = o.nombre.size()
@@ -451,7 +464,7 @@ QString ayudaDe(const QString& nombre) {
     }
 
     if (!d->ejemplos.isEmpty()) {
-        t += QStringLiteral("\nEjemplos:\n");
+        t += QLatin1Char('\n') + T(Txt::ayuda_ejemplos) + QLatin1Char('\n');
         for (const QString& e : d->ejemplos) t += QStringLiteral("  ") + e + QLatin1Char('\n');
     }
     return t;

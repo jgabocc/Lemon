@@ -90,18 +90,14 @@ void ModeloResultados::establecer(const Resultados& resultados, const QString& c
         Fila f;
         f.tipo = TipoFila::Vacio;
         f.titulo = resultados.modoPatron
-                       ? QStringLiteral("Ningún archivo coincide con %1. Los comodines "
-                                        "son * para varios caracteres y ? para uno solo.")
-                             .arg(resultados.patron)
-                       : QStringLiteral("Nada con ese nombre. Prueba con parte del "
-                                        "nombre, un comodín como *.pdf o algo del "
-                                        "contenido.");
+                       ? QString(F(Txt::lista_sinPatron)
+                                     .con(QStringLiteral("que"), resultados.patron))
+                       : T(Txt::lista_sinNada);
         m_filas.append(f);
     } else if (vacio && consulta.isEmpty()) {
         Fila f;
         f.tipo = TipoFila::Vacio;
-        f.titulo = QStringLiteral("Marca con la estrella las apps, archivos o carpetas "
-                                  "que uses a diario y aparecerán aquí al abrir Lemon.");
+        f.titulo = T(Txt::lista_sinFavoritos);
         m_filas.append(f);
     }
 
