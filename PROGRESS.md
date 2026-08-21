@@ -668,7 +668,7 @@ fila saltando las cabeceras y el pie cambia a "Enter abre la carpeta".
 
 **Decisiones propias**
 
-- *La línea de órdenes vive en `linea\`, una carpeta más adentro, y es esa la
+- *La línea de órdenes vive en `cli\`, una carpeta más adentro, y es esa la
   que entra en el PATH.* La ventana y la consola son dos programas distintos
   que se llaman igual, y en Windows no pueden estar juntos. Lo que se escribe
   es `lemon`, que es lo que importa.

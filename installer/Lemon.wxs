@@ -8,10 +8,14 @@
       Nunca se mezclan: al desinstalar se va lo primero y, si de verdad se está
       desinstalando y no actualizando, también lo segundo.
 
-    - `lemon` queda en el PATH del equipo. Apunta a la carpeta `linea`, no a la
+    - `lemon` queda en el PATH del equipo. Apunta a la carpeta `cli`, no a la
       de arriba: ahí dentro está la línea de órdenes, que es un programa de
       consola distinto del de la ventana y no puede llamarse igual estando los
       dos en el mismo sitio.
+
+      La carpeta se llama `cli` y no `linea` porque una ruta de instalación es
+      contrato: sale en el PATH, en los scripts de la gente y en la
+      documentación, y eso no puede depender del idioma de quien la escribió.
 
     - Pide permisos de administrador. Lemon los necesita de verdad: leer el
       diario de cambios de un disco y su tabla maestra no se puede sin ellos.
@@ -64,7 +68,7 @@
     <!-- ── dónde va cada cosa ────────────────────────────────────────────── -->
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Lemon">
-        <Directory Id="CARPETA_LINEA" Name="linea" />
+        <Directory Id="CARPETA_LINEA" Name="cli" />
       </Directory>
     </StandardDirectory>
 

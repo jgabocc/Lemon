@@ -9,5 +9,5 @@ aqtinstall.log
 *.log
 
 # Lo que sale del instalador: se construye, no se guarda.
-instalador/*.msi
-instalador/*.wixpdb
+installer/*.msi
+installer/*.wixpdb

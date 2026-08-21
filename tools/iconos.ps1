@@ -4,7 +4,7 @@
 #
 # Sale de aqui:
 #   app/resources/lemon.ico          el icono del programa y del instalador
-#   instalador/arte/banner.bmp       la tira de arriba del instalador
+#   installer/arte/banner.bmp        la tira de arriba del instalador
 #   instalador/arte/lateral.bmp      la imagen de la primera pantalla
 #
 # Es el mismo limon que dibuja `IconoBandeja::dibujarRodaja`, con las mismas
@@ -222,7 +222,7 @@ function Dibujar-Lateral {
 }
 
 $recursos = Join-Path $Raiz 'app\resources'
-$arte = Join-Path $Raiz 'instalador\arte'
+$arte = Join-Path $Raiz 'installer\arte'
 New-Item -ItemType Directory -Force $arte | Out-Null
 
 Guardar-Icono @(16, 24, 32, 48, 64, 128, 256) (Join-Path $recursos 'lemon.ico')

@@ -1,9 +1,22 @@
-# Compila Lemon. Uso:  .\build.ps1 [-Config Debug|Release] [-Target <nombre>] [-Clean] [-Test]
+# Compila Lemon, y si se pide arma tambien el instalador.
+#
+#   .\build.ps1 -Config Release              solo compilar
+#   .\build.ps1 -Config Release -Msi         compilar y sacar el MSI
+#   .\build.ps1 -Config Release -Msi -Desktop   el MSI, en el escritorio
+#
+# El instalador estaba antes en installer\construir.ps1. Eran dos scripts para
+# una sola cosa -sacar lo que se entrega- y obligaban a acordarse del orden.
 param(
   [string]$Config = 'Debug',
   [string]$Target = '',
   [switch]$Clean,
-  [switch]$Test
+  [switch]$Test,
+  # El paquete. Sale en installer\ salvo que se diga otra cosa.
+  [switch]$Msi,
+  [switch]$Desktop,
+  [string]$MsiOut = '',
+  # El idioma de las pantallas del instalador.
+  [string]$Culture = 'es-ES'
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -94,3 +107,79 @@ if (-not $SinPuente) {
 }
 
 Write-Host "OK -> $build"
+
+# ---------------------------------------------------------------------------
+# El instalador
+# ---------------------------------------------------------------------------
+if ($Msi) {
+  # WiX es una herramienta de .NET y ninguno de los dos suele estar en el PATH.
+  $dotnetRoot = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet'
+  if (Test-Path $dotnetRoot) {
+    $env:DOTNET_ROOT = $dotnetRoot
+    $env:PATH = "$dotnetRoot;$env:PATH"
+  }
+  $herramientas = Join-Path $env:USERPROFILE '.dotnet\tools'
+  if (Test-Path $herramientas) { $env:PATH = "$herramientas;$env:PATH" }
+  if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
+    throw "No se encuentra WiX. Instalalo con: dotnet tool install --global wix --version 5.0.2"
+  }
+
+  $instalador = Join-Path $root 'installer'
+  $bin    = Join-Path $build 'bin'
+  $puente = Join-Path $root 'build\psbridge'
+  $arte   = Join-Path $instalador 'arte'
+  $icono  = Join-Path $root 'app\resources\lemon.ico'
+
+  foreach ($sitio in @($bin, $puente, $arte, $icono)) {
+    if (-not (Test-Path $sitio)) { throw "Falta $sitio" }
+  }
+  foreach ($imprescindible in @('lemon.exe', 'lemon-indexador.exe', 'cli\lemon.exe')) {
+    if (-not (Test-Path (Join-Path $bin $imprescindible))) {
+      throw "Falta $imprescindible en $bin"
+    }
+  }
+
+  # La version sale del CMakeLists, para no tenerla escrita en dos sitios.
+  $listas = Get-Content (Join-Path $root 'CMakeLists.txt') -Raw
+  if ($listas -notmatch 'project\(Lemon\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)') {
+    throw 'No se pudo leer la version del CMakeLists.txt'
+  }
+  $version = $Matches[1]
+
+  if ($Desktop) { $MsiOut = [Environment]::GetFolderPath('Desktop') }
+  if (-not $MsiOut) { $MsiOut = $instalador }
+  if (-not (Test-Path $MsiOut)) { throw "No existe $MsiOut" }
+  $paquete = Join-Path $MsiOut "Lemon-$version.msi"
+
+  # El archivo de simbolos se queda en installer\, nunca junto al MSI.
+  #
+  # WiX lo deja al lado del paquete si no se le dice otra cosa, y entonces en el
+  # escritorio aparecen dos archivos donde solo tiene que haber uno. Se guarda
+  # porque sirve para generar parches sobre esta version, pero no es cosa de
+  # nadie mas.
+  $simbolos = Join-Path $instalador "Lemon-$version.wixpdb"
+
+  Write-Host "Lemon $version  ->  $paquete"
+
+  # `-arch x64` importa: sin eso el paquete sale de 32 bits y %ProgramFiles%
+  # apunta a la carpeta de los programas viejos.
+  & wix build `
+    (Join-Path $instalador 'Lemon.wxs') `
+    -arch x64 `
+    -ext WixToolset.Util.wixext `
+    -ext WixToolset.UI.wixext `
+    -d "Version=$version" `
+    -d "Bin=$bin" `
+    -d "Puente=$puente" `
+    -d "Arte=$arte" `
+    -d "Icono=$icono" `
+    -culture $Culture `
+    -pdb $simbolos `
+    -o $paquete
+  if ($LASTEXITCODE -ne 0) { throw 'Fallo la construccion del instalador' }
+
+  $mb = [math]::Round((Get-Item $paquete).Length / 1MB, 1)
+  Write-Host "OK  $paquete  ($mb MB)"
+  Write-Host "    (los simbolos, aparte: $simbolos)"
+}
+

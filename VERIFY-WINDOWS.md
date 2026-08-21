@@ -205,8 +205,8 @@ El paquete se arma con lo que haya compilado, y necesita el puente publicado:
 
 ```powershell
 .\build.ps1 -Config Release
-.\instalador\construir.ps1
-# -> instalador\Lemon-<version>.msi
+.\build.ps1 -Config Release -Msi
+# -> installer\Lemon-<version>.msi
 ```
 
 Instalar y desinstalar **piden administrador**: la instalación es del equipo
@@ -215,7 +215,7 @@ entero. Con `/qn` hay que lanzarlo ya elevado, o sale el error 1925.
 ```powershell
 # Instalar, con registro por si algo falla.
 Start-Process msiexec -Verb RunAs -Wait -ArgumentList `
-  '/i "D:\Lemon\instalador\Lemon-0.1.0.msi" /qn /l*v "C:\Temp\lemon.log"'
+  '/i "D:\Lemon\installer\Lemon-0.1.0.msi" /qn /l*v "C:\Temp\lemon.log"'
 
 # 1. Los programas donde toca, y sin las pruebas dentro.
 Test-Path "$env:ProgramFiles\Lemon\lemon.exe"                       # True

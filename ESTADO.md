@@ -116,7 +116,7 @@ lemon doctor
        │
        ├── lemon-indexador.exe   lee lo que dicen los archivos por dentro
        ├── lemon-psbridge.exe    la sesión de PowerShell (.NET 8)
-       └── lemon.exe (linea/)    la línea de órdenes, por tubería con nombre
+       └── lemon.exe (cli/)      la línea de órdenes, por tubería con nombre
 ```
 
 **Todo lo que puede tardar corre en otro proceso.** No es una preferencia de
@@ -124,7 +124,7 @@ estilo: es la regla que evita que la ventana se congele. Si el lector de
 contenido se atasca con un archivo de dos gigas, o el puente de comandos se cae,
 Lemon sigue buscando como si nada.
 
-La línea de órdenes vive en una carpeta aparte (`linea\`) porque la ventana y la
+La línea de órdenes vive en una carpeta aparte (`cli\`) porque la ventana y la
 consola son dos programas distintos que se llaman igual, y en Windows no pueden
 estar juntos. Lo que se escribe es `lemon`, que es lo que importa.
 
@@ -246,7 +246,7 @@ otro modo parecerían raras.
 ```powershell
 .\build.ps1 -Config Release          # compila y publica el puente
 .\run-tests.sh Release               # las 328 pruebas
-.\instalador\construir.ps1 -Escritorio   # el MSI, en el escritorio
+.\build.ps1 -Config Release -Msi -Desktop   # el MSI, en el escritorio
 ```
 
 **Instalar pide administrador**, y no es un capricho: leer la tabla maestra de un
