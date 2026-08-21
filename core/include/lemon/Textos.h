@@ -93,6 +93,13 @@ QString fechaYHora(const QDateTime& cuando);
 // España sigue queriendo ver sus fechas como las escribe.
 QString region();
 
+// Ponerla a mano. Con la cadena vacía se vuelve a la del sistema.
+//
+// Nadie lo hace desde la ventana: quien decide cómo se escribe un número aquí
+// es Windows. Está para poder probarlo desde otro país sin cambiar el equipo, y
+// para que una política de empresa pueda fijarla.
+void establecerRegion(const QString& etiqueta);
+
 // Recorta un texto a lo ancho que quepa, sin partir nada por la mitad.
 //
 // `left(31)` cuenta unidades de UTF-16, no letras: parte por dentro un emoji o

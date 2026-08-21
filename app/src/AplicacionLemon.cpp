@@ -33,6 +33,7 @@
 #include "lemon/ProgresoDeTexto.h"
 #include "lemon/Vigilante.h"
 #include "lemon/plataforma/IntegracionWindows.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -63,6 +64,9 @@ AplicacionLemon::~AplicacionLemon() {
 
 bool AplicacionLemon::arrancar() {
     m_ajustes.cargar();
+
+    // El idioma, antes que nada: lo que se construya después ya pide sus textos.
+    Textos::establecerIdioma(m_ajustes.texto(QStringLiteral("ui.language")));
     connect(&m_ajustes, &Ajustes::cambio, this, &AplicacionLemon::alCambiarAjuste);
 
     m_temaSistema = crearTemaSistema(this);
@@ -1187,6 +1191,12 @@ void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant& valo
                                  .arg(QKeySequence(m_ajustes.atajoAbrir(),
                                                    QKeySequence::PortableText)
                                           .toString(QKeySequence::NativeText)));
+    } else if (clave == QLatin1String("ui.language")) {
+        // La ventana se rehace entera: los textos se piden al construir cada
+        // pieza, y media pantalla en cada idioma sería peor que no cambiarlo.
+        Textos::establecerIdioma(valor.toString());
+        m_ventana->rehacerLaConfiguracion();
+        decirEnLaVentana(T(Txt::config_idioma_hecho));
     } else if (clave == QLatin1String("transparency")) {
         m_ventana->establecerTransparencia(valor.toBool());
     } else if (clave == QLatin1String("sound.enabled")) {

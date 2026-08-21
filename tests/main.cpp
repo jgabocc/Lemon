@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Fuentes.h"
+#include "lemon/Textos.h"
 #include "prueba.h"
 
 namespace pruebas {
@@ -29,6 +30,17 @@ int main(int argc, char** argv) {
     // Y las fuentes de Lemon, que van dentro del ejecutable: sin ellas lo que
     // se dibuje sale con cuadraditos en vez de letras.
     lemon::Fuentes::registrar();
+
+    // Idioma y pais fijos.
+    //
+    // Casi todo lo que se comprueba aqui son textos y numeros, y esos cambian
+    // con el idioma de la ventana y con las costumbres del pais. Sin fijarlos,
+    // las mismas pruebas salen verdes en un equipo y rojas en el de al lado.
+    //
+    // Se eligen los dos por separado a proposito, que son cosas distintas: una
+    // prueba que quiera ver el otro idioma lo pone y lo devuelve al salir.
+    lemon::Textos::establecerIdioma(QStringLiteral("es"));
+    lemon::Formato::establecerRegion(QStringLiteral("es-ES"));
 
     // Cada clase escribe su informe a un archivo y al final se juntan todos.
     // Asi el resultado queda legible aunque la consola no recoja la salida.

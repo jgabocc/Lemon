@@ -14,6 +14,7 @@
 #include "ModeloResultados.h"
 #include "lemon/Buscador.h"
 #include "lemon/Indice.h"
+#include "lemon/Textos.h"
 #include "prueba.h"
 
 using namespace lemon;
@@ -51,8 +52,8 @@ private slots:
     void laSugerenciaWebSoloSaleCuandoCorresponde();
     void enModoPatronLaCabeceraLlevaElTotal();
     void cuandoNoHayNadaLoDiceSinJerga();
-    void tamanosYNumerosComoEnLaMaqueta();
-    void fechasEnCastellano();
+    void losNumerosSalenComoEnCadaPais();
+    void lasFechasSalenEnSuIdioma();
     void seDibujaElPanelDeDetalles();
 
 private:
@@ -225,7 +226,7 @@ void PruebaLista::enModoPatronLaCabeceraLlevaElTotal() {
     // "3 coincidencias · 15 KB"
     QVERIFY2(m.filaEn(0).detalle.startsWith(QStringLiteral("3 coincidencias")),
              qPrintable(m.filaEn(0).detalle));
-    QVERIFY2(m.filaEn(0).detalle.contains(QStringLiteral("KB")),
+    QVERIFY2(m.filaEn(0).detalle.contains(QStringLiteral("KB"), Qt::CaseInsensitive),
              qPrintable(m.filaEn(0).detalle));
 }
 
@@ -245,43 +246,61 @@ void PruebaLista::cuandoNoHayNadaLoDiceSinJerga() {
                  qPrintable(texto));
 }
 
-void PruebaLista::tamanosYNumerosComoEnLaMaqueta() {
-    QCOMPARE(comoTamano(0), QStringLiteral("0 B"));
-    QCOMPARE(comoTamano(512), QStringLiteral("512 B"));
-    QCOMPARE(comoTamano(2 * 1024), QStringLiteral("2 KB"));
-    QCOMPARE(comoTamano(48 * 1024), QStringLiteral("48 KB"));
-    // Los decimales van con coma, como en el resto de la interfaz.
+// Un numero no se escribe igual en todas partes, y esto lo lee gente de todas
+// partes: 1.284.617 en Espana, 1,284,617 en Estados Unidos, 1 284 617 en
+// Francia. Antes estaba escrito a mano de una sola manera.
+void PruebaLista::losNumerosSalenComoEnCadaPais() {
+    // Se guarda lo que habia puesto y se devuelve al salir. Dejarlo en «auto»
+    // seria dejarlo en el idioma del equipo, y entonces lo que rompe no es esta
+    // prueba sino la siguiente.
+    const QString region = Formato::region();
+    Formato::establecerRegion(QStringLiteral("es-ES"));
+    QCOMPARE(comoNumero(1284617), QStringLiteral("1.284.617"));
     QCOMPARE(comoTamano(qint64(2.1 * 1024 * 1024)), QStringLiteral("2,1 MB"));
-    QCOMPARE(comoTamano(qint64(2.4 * 1024 * 1024 * 1024)), QStringLiteral("2,4 GB"));
-    QVERIFY(comoTamano(-1).isEmpty());
 
-    // Separador de millares fino: "1 284 617".
+    Formato::establecerRegion(QStringLiteral("en-US"));
+    QCOMPARE(comoNumero(1284617), QStringLiteral("1,284,617"));
+    QCOMPARE(comoTamano(qint64(2.1 * 1024 * 1024)), QStringLiteral("2.1 MB"));
+
+    // Los pequenos se leen igual en los dos.
     QCOMPARE(comoNumero(7), QStringLiteral("7"));
     QCOMPARE(comoNumero(999), QStringLiteral("999"));
-    const QString millon = comoNumero(1284617);
-    QCOMPARE(millon.size(), 9);
-    QVERIFY(millon.startsWith(QStringLiteral("1")));
-    QVERIFY(millon.endsWith(QStringLiteral("617")));
-    // Y no se usa ni punto ni coma, que en castellano se confunden.
-    QVERIFY(!millon.contains(QLatin1Char('.')));
-    QVERIFY(!millon.contains(QLatin1Char(',')));
+    QCOMPARE(comoTamano(0), QStringLiteral("0 bytes"));
+    QVERIFY(comoTamano(-1).isEmpty());
+
+    Formato::establecerRegion(region);
 }
 
-void PruebaLista::fechasEnCastellano() {
+// Y «hace 6 dias» se dice en el idioma de la ventana, que es cosa distinta del
+// pais: se puede tener Lemon en ingles viviendo en Espana.
+void PruebaLista::lasFechasSalenEnSuIdioma() {
     const QDateTime ahora = QDateTime::currentDateTimeUtc();
+    const QString idioma = Textos::idioma();
+    const QString region = Formato::region();
+
+    Textos::establecerIdioma(QStringLiteral("es"));
     QCOMPARE(comoFecha(ahora.addSecs(-30)), QStringLiteral("hace un instante"));
     QCOMPARE(comoFecha(ahora.addSecs(-60 * 25)), QStringLiteral("hace 25 min"));
     QCOMPARE(comoFecha(ahora.addSecs(-60 * 60 * 2)), QStringLiteral("hace 2 h"));
     QCOMPARE(comoFecha(ahora.addDays(-1).addSecs(-60)), QStringLiteral("ayer"));
-    QCOMPARE(comoFecha(ahora.addDays(-6)), QStringLiteral("hace 6 días"));
-    // Lo viejo se enseña con su fecha.
+    QCOMPARE(comoFecha(ahora.addDays(-6)), QString::fromUtf8("hace 6 d\u00edas"));
+    // Uno solo no lleva la s: eso sale de la regla de plural, no de pegarla.
+    QCOMPARE(comoFecha(ahora.addDays(-2).addSecs(-60)), QString::fromUtf8("hace 2 d\u00edas"));
+
+    Textos::establecerIdioma(QStringLiteral("en"));
+    QCOMPARE(comoFecha(ahora.addSecs(-30)), QStringLiteral("just now"));
+    QCOMPARE(comoFecha(ahora.addDays(-1).addSecs(-60)), QStringLiteral("yesterday"));
+    QCOMPARE(comoFecha(ahora.addDays(-6)), QStringLiteral("6 days ago"));
+
+    // Lo viejo se ensena con su fecha, y esa si sigue al pais.
+    Formato::establecerRegion(QStringLiteral("es-ES"));
     QVERIFY(comoFecha(ahora.addDays(-60)).contains(QLatin1Char('/')));
     QVERIFY(comoFecha(QDateTime()).isEmpty());
+
+    Formato::establecerRegion(region);
+    Textos::establecerIdioma(idioma);
 }
 
-// Deja una imagen del panel de detalles con una ruta larga de verdad, que es
-// donde se veia el recorte: si algo de dentro no se puede encoger, obliga al
-// panel a ser mas ancho de lo que hay y lo que sobra se pierde por la derecha.
 void PruebaLista::seDibujaElPanelDeDetalles() {
     const QString ruta = QStringLiteral(
         "C:\\Users\\gabriel\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe");

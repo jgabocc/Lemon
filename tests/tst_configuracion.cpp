@@ -82,7 +82,8 @@ void PruebaConfiguracion::estanTodasLasOpciones() {
     // Y una mas, pedida aparte: poder callar el sonido de aparecer.
     const QStringList anadidas = {QStringLiteral("sound.enabled"),
                                   QStringLiteral("hotkey.clipboard"),
-                                  QStringLiteral("hotkey.capture")};
+                                  QStringLiteral("hotkey.capture"),
+                                  QStringLiteral("ui.language")};
     for (const QString& c : esperadas)
         QVERIFY2(claves.contains(c), qPrintable(QStringLiteral("falta %1").arg(c)));
     for (const QString& c : anadidas)
@@ -124,6 +125,8 @@ void PruebaConfiguracion::cadaOpcionSeGuardaYSeRelee() {
                 nuevo = QStringLiteral("PS:");
             } else if (clave == QStringLiteral("browser")) {
                 nuevo = QStringLiteral("Firefox");
+            } else if (clave == QStringLiteral("ui.language")) {
+                nuevo = QStringLiteral("en");
             } else {
                 QFAIL(qPrintable(QStringLiteral("la clave %1 no se sabe cambiar en "
                                                 "esta prueba")

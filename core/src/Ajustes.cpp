@@ -1,5 +1,7 @@
 #include "lemon/Ajustes.h"
 
+#include "lemon/Textos.h"
+
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -101,6 +103,18 @@ bool validarTextoLibre(QVariant& v) {
     return true;
 }
 
+// El idioma tiene que ser uno de los que hay, o «auto».
+bool validarIdioma(QVariant& v) {
+    const QString t = v.toString().trimmed().toLower();
+    if (t.isEmpty() || t == QLatin1String("auto")) {
+        v = QStringLiteral("auto");
+        return true;
+    }
+    if (!Textos::idiomas().contains(t)) return false;
+    v = t;
+    return true;
+}
+
 bool validarTema(QVariant& v) {
     ModoTema m;
     if (!modoDesdeNombre(v.toString(), &m)) return false;
@@ -133,6 +147,12 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
 
     // Apariencia
     declarar(QStringLiteral("theme"), QStringLiteral("dark"), validarTema);
+
+    // El idioma de la ventana.
+    //
+    // «auto» sigue al de Windows, que es lo que espera quien nunca entra aquí.
+    // Lo que sale por la consola no cambia con esto: eso es contrato.
+    declarar(QStringLiteral("ui.language"), QStringLiteral("auto"), validarIdioma);
     declarar(QStringLiteral("transparency"), true, validarBooleano);
     declarar(QStringLiteral("sound.enabled"), true, validarBooleano);
     declarar(QStringLiteral("monitor"), QStringLiteral("cursor"), validarMonitor);

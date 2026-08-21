@@ -295,6 +295,7 @@ void VentanaLemon::prepararConfiguracion(Ajustes* ajustes) {
         m_config->aplicarTema(m_tema);
         connect(m_config, &VistaConfiguracion::cerrada, this, [this] {
             m_campo->setFocus(Qt::OtherFocusReason);
+            if (m_configCaducada) rehacerLaConfiguracion();
         });
         connect(m_config, &VistaConfiguracion::ajusteCambiado, this,
                 &VentanaLemon::ajusteCambiado);
@@ -304,6 +305,20 @@ void VentanaLemon::prepararConfiguracion(Ajustes* ajustes) {
                 &VentanaLemon::avisoPedido);
     }
     recolocarContenido();
+}
+
+void VentanaLemon::rehacerLaConfiguracion() {
+    if (!m_config) return;
+
+    // Si están dentro, se apunta y se hace al salir.
+    if (m_config->estaDentro()) {
+        m_configCaducada = true;
+        return;
+    }
+    m_configCaducada = false;
+    VistaConfiguracion* vieja = m_config;
+    m_config = nullptr;
+    vieja->deleteLater();
 }
 
 void VentanaLemon::establecerModo(Modo modo) {

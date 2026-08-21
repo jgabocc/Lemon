@@ -23,6 +23,7 @@
 #include "lemon/Indice.h"
 #include "lemon/plataforma/IntegracionWindows.h"
 #include "lemon/plataforma/Volumenes.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -138,11 +139,11 @@ void VistaConfiguracion::construir() {
 
     m_pestanas = new Segmentado(this);
     m_pestanas->establecerOpciones({
-        {QStringLiteral("General"), QStringLiteral("general")},
-        {QString::fromUtf8("B\xC3\xBAsqueda"), QStringLiteral("busqueda")},
-        {QStringLiteral("Comandos"), QStringLiteral("comandos")},
-        {QStringLiteral("Favoritos"), QStringLiteral("favoritos")},
-        {QStringLiteral("Windows"), QStringLiteral("windows")},
+        {T(Txt::config_general), QStringLiteral("general")},
+        {T(Txt::config_busqueda), QStringLiteral("busqueda")},
+        {T(Txt::config_comandos), QStringLiteral("comandos")},
+        {T(Txt::config_favoritos), QStringLiteral("favoritos")},
+        {T(Txt::config_windows), QStringLiteral("windows")},
     });
     connect(m_pestanas, &Segmentado::elegida, this,
             [this](const QString& v) { mostrarPestana(v); });
@@ -155,115 +156,91 @@ void VistaConfiguracion::construir() {
 
     // ── Inicio ──────────────────────────────────────────────────────────
     empezarPestana(QStringLiteral("general"));
-    grupo(QStringLiteral("Inicio"));
+    grupo(T(Txt::config_inicio));
     filaInterruptor(QStringLiteral("startup.enabled"),
-                    QStringLiteral("Aparecer al encender el equipo"),
-                    QStringLiteral("Lemon queda esperando en la bandeja del sistema, "
-                                   "junto al reloj."));
+                    T(Txt::config_arranque), T(Txt::config_arranque_detalle));
     filaInterruptor(QStringLiteral("tray.visible"),
-                    QStringLiteral("Icono en la bandeja"),
-                    QStringLiteral("Un clic abre Lemon, clic derecho muestra el menú. "
-                                   "Si lo apagas, solo queda el atajo."));
+                    T(Txt::config_bandeja), T(Txt::config_bandeja_detalle));
     m_atajo = new Segmentado;
     m_atajo->establecerOpciones(
-        {{QString::fromUtf8("Alt + Espacio"), QStringLiteral("Alt+Space")},
-         {QString::fromUtf8("Ctrl + Shift + Espacio"), QStringLiteral("Ctrl+Shift+Space")},
-         {QString::fromUtf8("Personalizar…"), QStringLiteral("otro")}});
+        {{T(Txt::config_atajo_alt), QStringLiteral("Alt+Space")},
+         {T(Txt::config_atajo_ctrl), QStringLiteral("Ctrl+Shift+Space")},
+         {T(Txt::config_atajo_otro), QStringLiteral("otro")}});
     anadir(new FilaAjuste(
-        QStringLiteral("Abrir Lemon"),
-        QStringLiteral("Si otra aplicación ya usa la combinación, Lemon te avisa."),
+        T(Txt::config_abrirLemon), T(Txt::config_abrirLemon_detalle),
         m_atajo, m_cuerpo));
     connect(m_atajo, &Segmentado::elegida, this, &VistaConfiguracion::elegirAtajo);
 
     // ── Apariencia ──────────────────────────────────────────────────────
     empezarPestana(QStringLiteral("general"));
-    grupo(QStringLiteral("Apariencia"));
-    filaSegmentado(QStringLiteral("theme"), QStringLiteral("Tema"),
-                   QStringLiteral("Automático sigue el tema de Windows."),
-                   {{QStringLiteral("Oscuro"), QStringLiteral("dark")},
-                    {QStringLiteral("Claro"), QStringLiteral("light")},
-                    {QStringLiteral("Automático"), QStringLiteral("auto")}});
-    filaInterruptor(QStringLiteral("transparency"), QStringLiteral("Transparencia"),
-                    QStringLiteral("Desactívala si notas tirones al abrir sobre un "
-                                   "juego."));
-    filaInterruptor(QStringLiteral("sound.enabled"), QStringLiteral("Sonido al abrir"),
-                    QString::fromUtf8("Lemon suena cuando aparece la barra de "
-                                      "b\xC3\xBAsqueda."));
-    filaPastilla(QStringLiteral("Monitor"),
-                 QStringLiteral("Dónde aparece Lemon con varias pantallas."), &m_monitor);
+    grupo(T(Txt::config_apariencia));
+    filaSegmentado(QStringLiteral("theme"), T(Txt::config_tema),
+                   T(Txt::config_tema_detalle),
+                   {{T(Txt::config_tema_oscuro), QStringLiteral("dark")},
+                    {T(Txt::config_tema_claro), QStringLiteral("light")},
+                    {T(Txt::config_tema_auto), QStringLiteral("auto")}});
+
+    // El idioma de la ventana. Lo que sale por la consola no cambia con
+    // esto: eso es contrato y va siempre en inglés.
+    filaSegmentado(QStringLiteral("ui.language"), T(Txt::config_idioma),
+                   T(Txt::config_idioma_detalle),
+                   {{T(Txt::config_idioma_auto), QStringLiteral("auto")},
+                    {T(Txt::config_idioma_en), QStringLiteral("en")},
+                    {T(Txt::config_idioma_es), QStringLiteral("es")}});
+    filaInterruptor(QStringLiteral("transparency"), T(Txt::config_transparencia),
+                    T(Txt::config_transparencia_detalle));
+    filaInterruptor(QStringLiteral("sound.enabled"), T(Txt::config_sonido),
+                    T(Txt::config_sonido_detalle));
+    filaPastilla(T(Txt::config_monitor), T(Txt::config_monitor_detalle), &m_monitor);
     connect(m_monitor, &Pastilla::pulsada, this, &VistaConfiguracion::elegirMonitor);
 
     // ── Búsqueda ────────────────────────────────────────────────────────
     empezarPestana(QStringLiteral("busqueda"));
-    grupo(QStringLiteral("Búsqueda"));
+    grupo(T(Txt::config_busqueda));
     filaInterruptor(QStringLiteral("search.appsFirst"),
-                    QStringLiteral("Mostrar primero las aplicaciones"),
-                    QStringLiteral("Las apps encabezan la lista aunque un archivo "
-                                   "coincida mejor."));
+                    T(Txt::config_appsPrimero), T(Txt::config_appsPrimero_detalle));
     filaInterruptor(QStringLiteral("search.wildcards"),
-                    QStringLiteral("Aceptar comodines"),
-                    QStringLiteral("`*.jpg` trae todas las imágenes · `toll*.sql` "
-                                   "filtra por el principio · `?` sustituye un "
-                                   "carácter · `D:\\assets\\*.png` limita la carpeta."));
+                    T(Txt::config_comodines), T(Txt::config_comodines_detalle));
     filaInterruptor(QStringLiteral("search.content"),
-                    QStringLiteral("Buscar dentro de los archivos"),
-                    QStringLiteral("Encuentra documentos por lo que dicen, no solo por "
-                                   "su nombre."));
-    filaInterruptor(QStringLiteral("search.web"), QStringLiteral("Buscar en la web"),
-                    QStringLiteral("Con Enter y nada seleccionado, lo que escribiste va "
-                                   "directo al navegador."));
-    filaPastilla(QStringLiteral("Navegador"),
-                 QStringLiteral("El predeterminado del sistema o cualquiera de los "
-                                "instalados."),
+                    T(Txt::config_contenido), T(Txt::config_contenido_detalle));
+    filaInterruptor(QStringLiteral("search.web"), T(Txt::config_web), T(Txt::config_web_detalle));
+    filaPastilla(T(Txt::config_navegador), T(Txt::config_navegador_detalle),
                  &m_navegador);
     connect(m_navegador, &Pastilla::pulsada, this, &VistaConfiguracion::elegirNavegador);
 
     // ── Comandos ────────────────────────────────────────────────────────
     empezarPestana(QStringLiteral("comandos"));
-    grupo(QStringLiteral("Comandos"));
+    grupo(T(Txt::config_comandos));
     filaInterruptor(QStringLiteral("ps.enabled"),
-                    QStringLiteral("Ejecutar comandos de PowerShell"),
-                    QStringLiteral("Escribe `PWSLL:` y el comando. Enter sin comando "
-                                   "abre una sesión que se queda abierta."));
+                    T(Txt::config_ps), T(Txt::config_ps_detalle));
     // El prefijo se enseña, pero no se cambia desde aquí: es lo que hay que
     // escribir para que Lemon sepa que eso es un comando, y cambiarlo por
     // error dejaría los comandos sin puerta. Quien de verdad lo necesite lo
     // tiene en «lemon config set ps.prefix».
-    filaPastilla(QStringLiteral("Prefijo"),
-                 QStringLiteral("Escribe esto delante y lo que venga después se manda "
-                                "a PowerShell."),
-                 &m_prefijo);
+    filaPastilla(T(Txt::config_prefijo), T(Txt::config_prefijo_detalle), &m_prefijo);
     m_prefijo->establecerSoloLectura(true);
     filaInterruptor(QStringLiteral("ps.confirm"),
-                    QStringLiteral("Confirmar antes de ejecutar"),
-                    QStringLiteral("Muestra el comando completo y pide confirmación."));
-    filaInterruptor(QStringLiteral("ps.history"), QStringLiteral("Guardar el historial"),
-                    QStringLiteral("Los últimos 50 comandos, disponibles con ↑ dentro "
-                                   "de la sesión."));
+                    T(Txt::config_confirmar), T(Txt::config_confirmar_detalle));
+    filaInterruptor(QStringLiteral("ps.history"), T(Txt::config_historial), T(Txt::config_historial_detalle));
 
     // ── Integración con Windows ─────────────────────────────────────────
     empezarPestana(QStringLiteral("windows"));
-    grupo(QStringLiteral("Integración con Windows"));
+    grupo(T(Txt::config_integracion));
     filaInterruptor(QStringLiteral("windows.contextMenu"),
-                    QString::fromUtf8("Añadir “Nueva carpeta con Lemon” al menú del "
-                                      "clic derecho"),
-                    QStringLiteral("Aparece en el escritorio y en cualquier carpeta."));
+                    T(Txt::config_menuContextual), T(Txt::config_menuContextual_detalle));
     filaInterruptor(QStringLiteral("windows.respectAssoc"),
-                    QStringLiteral("Respetar la app asociada de Windows"),
-                    QStringLiteral("Si lo apagas, mandan las asociaciones que definas "
-                                   "dentro de Lemon."));
+                    T(Txt::config_asociaciones), T(Txt::config_asociaciones_detalle));
 
     // ── Favoritos ───────────────────────────────────────────────────────
     empezarPestana(QStringLiteral("favoritos"));
-    grupo(QStringLiteral("Favoritos"));
-    filaSegmentado(QStringLiteral("favorites.order"), QStringLiteral("Orden"),
-                   QStringLiteral("Guarda aplicaciones, archivos y carpetas por igual. "
-                                  "Doble clic en uno para darle un nombre corto."),
-                   {{QStringLiteral("Manual"), QStringLiteral("manual")},
-                    {QStringLiteral("Más usados"), QStringLiteral("usados")},
-                    {QStringLiteral("Alfabético"), QStringLiteral("alfabetico")}});
+    grupo(T(Txt::config_favoritos));
+    filaSegmentado(QStringLiteral("favorites.order"), T(Txt::config_orden),
+                   T(Txt::config_orden_detalle),
+                   {{T(Txt::config_orden_manual), QStringLiteral("manual")},
+                    {T(Txt::config_orden_usados), QStringLiteral("usados")},
+                    {T(Txt::config_orden_alfabetico), QStringLiteral("alfabetico")}});
     filaInterruptor(QStringLiteral("favorites.showOnOpen"),
-                    QStringLiteral("Mostrarlos al abrir sin escribir nada"), QString());
+                    T(Txt::config_favoritos_alAbrir), QString());
 
     m_favoritos = new ListaFavoritos(m_indice, m_iconos, m_cuerpo);
     anadir(m_favoritos);
@@ -276,8 +253,7 @@ void VistaConfiguracion::construir() {
                 if (!m_indice) return;
                 bool acepto = false;
                 const QString nuevo = QInputDialog::getText(
-                    this, QStringLiteral("Nombre corto"),
-                    QStringLiteral("Con lo que escribas aquí saldrá este favorito:"),
+                    this, T(Txt::config_nombreCorto), T(Txt::config_nombreCorto_detalle),
                     QLineEdit::Normal, ahora, &acepto);
                 if (!acepto) return;
 
@@ -299,22 +275,17 @@ void VistaConfiguracion::construir() {
 
     // ── Contenido indexado ──────────────────────────────────────────────
     empezarPestana(QStringLiteral("busqueda"));
-    grupo(QStringLiteral("Contenido indexado"));
+    grupo(T(Txt::config_contenidoIndexado));
     m_cifras = new RecuadroCifras(m_cuerpo);
     anadir(m_cifras);
     filaInterruptor(QStringLiteral("index.watch"),
-                    QStringLiteral("Detectar cambios al instante"),
-                    QStringLiteral("Lo que descargas, mueves o borras aparece de "
-                                   "inmediato."));
+                    T(Txt::config_vigilar), T(Txt::config_vigilar_detalle));
     filaInterruptor(QStringLiteral("index.systemFiles"),
-                    QStringLiteral("Incluir los archivos del sistema de Windows"),
-                    QStringLiteral("Se indexa todo tipo de archivo, sin excepciones por "
-                                   "extensión."));
+                    T(Txt::config_sistema), T(Txt::config_sistema_detalle));
     filaInterruptor(QStringLiteral("index.folderSizes"),
-                    QStringLiteral("Calcular el tamaño de las carpetas"),
-                    QStringLiteral("Se hace en segundo plano, sin trabar la búsqueda."));
-    filaPastilla(QStringLiteral("Unidades y carpetas"), QString(), &m_unidades);
-    m_unidades->establecerTexto(QStringLiteral("Elegir"));
+                    T(Txt::config_tamanoCarpetas), T(Txt::config_tamanoCarpetas_detalle));
+    filaPastilla(T(Txt::config_unidades), QString(), &m_unidades);
+    m_unidades->establecerTexto(T(Txt::config_elegir));
     connect(m_unidades, &Pastilla::pulsada, this, &VistaConfiguracion::elegirUnidades);
 
     auto* chapas = new Chapas(m_cuerpo);
@@ -411,7 +382,7 @@ void VistaConfiguracion::guardar(const QString& clave, const QVariant& valor) {
             if (auto* sw = m_interruptores.value(clave))
                 sw->establecer(!valor.toBool(), /*avisando=*/false);
             emit avisoPedido(
-                QStringLiteral("No se pudo cambiar si Lemon aparece al encender."));
+                T(Txt::config_noArranque));
         }
     } else if (clave == QStringLiteral("windows.contextMenu")) {
         if (!integracion::establecerEntradaEnElMenu(valor.toBool())) {
@@ -419,7 +390,7 @@ void VistaConfiguracion::guardar(const QString& clave, const QVariant& valor) {
             if (auto* sw = m_interruptores.value(clave))
                 sw->establecer(!valor.toBool(), /*avisando=*/false);
             emit avisoPedido(
-                QStringLiteral("No se pudo cambiar el menú del clic derecho."));
+                T(Txt::config_noMenu));
         }
     } else if (clave == QStringLiteral("favorites.order")) {
         const QString v = m_ajustes.texto(clave);
@@ -494,8 +465,8 @@ void VistaConfiguracion::refrescarLoIndexado() {
 
 QString VistaConfiguracion::textoDeMonitor() const {
     const QString v = m_ajustes.texto(QStringLiteral("monitor"));
-    if (v == QStringLiteral("cursor")) return QStringLiteral("Donde está el cursor");
-    if (v == QStringLiteral("principal")) return QStringLiteral("El principal");
+    if (v == QStringLiteral("cursor")) return T(Txt::config_monitor_cursor);
+    if (v == QStringLiteral("principal")) return T(Txt::config_monitor_principal);
     const int n = v.toInt();
     const QList<QScreen*> pantallas = QGuiApplication::screens();
     if (n >= 0 && n < pantallas.size()) return pantallas.at(n)->name();

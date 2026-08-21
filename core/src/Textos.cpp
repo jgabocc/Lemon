@@ -121,10 +121,12 @@ namespace {
 //
 // Quien pone Lemon en inglés estando en España sigue queriendo ver «1.284.617»
 // y las fechas como las escribe. Son dos cosas distintas y se eligen aparte.
-const QLocale& comoAqui() {
-    static const QLocale suya = QLocale::system();
+QLocale& laPuesta() {
+    static QLocale suya = QLocale::system();
     return suya;
 }
+
+const QLocale& comoAqui() { return laPuesta(); }
 }  // namespace
 
 QString numero(qint64 n) { return comoAqui().toString(n); }
@@ -142,6 +144,10 @@ QString fechaYHora(const QDateTime& cuando) {
 }
 
 QString region() { return comoAqui().name(); }
+
+void establecerRegion(const QString& etiqueta) {
+    laPuesta() = etiqueta.isEmpty() ? QLocale::system() : QLocale(etiqueta);
+}
 
 QString recortar(const QString& texto, int cuantasLetras) {
     if (cuantasLetras <= 0) return {};

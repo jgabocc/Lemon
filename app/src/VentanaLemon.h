@@ -132,6 +132,13 @@ public:
     // Lo que hay escrito ahora mismo.
     QString consulta() const;
     void establecerConsulta(const QString& texto);
+
+    // Tira la pantalla de configuración para que se vuelva a construir.
+    //
+    // Sus textos se piden al montar cada fila, así que cambiar de idioma no se
+    // nota ahí dentro hasta que se rehace. Si está abierta se espera a que se
+    // cierre: quitarla de debajo de quien la está usando sería peor.
+    void rehacerLaConfiguracion();
     void limpiarConsulta();
 
     // La fila elegida ahora mismo, o nada.
@@ -248,6 +255,7 @@ private:
     BotonBarra* m_salirSesion = nullptr;  // la cruz de volver de los comandos
     VistaComandos* m_comandos = nullptr;
     VistaConfiguracion* m_config = nullptr;
+    bool m_configCaducada = false;
     Modo m_modo = Modo::Buscando;
     Ajustes* m_ajustes = nullptr;
     Indice* m_indice = nullptr;
