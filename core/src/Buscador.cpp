@@ -276,9 +276,12 @@ bool Buscador::recargar() {
     m_filas.clear();
     m_porCarpeta.clear();
     m_porId.clear();
+    m_usos.clear();
     m_cargado = false;
     m_sucio = false;
     if (!m_indice.estaAbierto()) return false;
+
+    m_usos = m_indice.usos();
 
     const qint64 cuantos = m_indice.estado().elementos();
     if (cuantos > 0) {
@@ -690,11 +693,15 @@ Resultados Buscador::buscar(const Consulta& c) const {
         for (Resultado& r : *lista) {
             const QString ruta = r.ruta();
             r.favorito = favoritos.contains(ruta);
+            const Uso elUso = m_usos.value(ruta);
             r.puntuacion = puntosPorClase(r.como) + puntosPorBrevedad(r.nombre().size())
                            + puntosPorRutaCorta(ruta.size())
-                           + qMin(m_indice.vecesAbierto(ruta), kAperturasQueCuentan)
+                           + qMin(elUso.veces, kAperturasQueCuentan)
                                  * kPuntoPorApertura
-                           + puntosPorRecencia(m_indice.ultimaApertura(ruta))
+                           + puntosPorRecencia(elUso.ultima > 0
+                                                  ? QDateTime::fromMSecsSinceEpoch(
+                                                        elUso.ultima)
+                                                  : QDateTime())
                            + (r.favorito ? kPuntoFavorito : 0);
         }
     };
@@ -999,7 +1006,14 @@ Resultados Buscador::buscar(const Consulta& c) const {
 }
 
 bool Buscador::registrarApertura(const QString& ruta) {
-    return m_indice.registrarApertura(ruta);
+    if (!m_indice.registrarApertura(ruta)) return false;
+
+    // Y en la copia de memoria, para que el siguiente orden ya lo tenga en
+    // cuenta sin volver a leer nada.
+    Uso& suyo = m_usos[ruta];
+    ++suyo.veces;
+    suyo.ultima = QDateTime::currentMSecsSinceEpoch();
+    return true;
 }
 
 }  // namespace lemon

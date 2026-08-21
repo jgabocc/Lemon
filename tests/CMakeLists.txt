@@ -8,6 +8,7 @@ add_executable(lemon-tests
   tst_apertura.cpp
   tst_bienvenida.cpp
   tst_indice.cpp
+  tst_lotuyo.cpp
   tst_escaner.cpp
   tst_exclusiones.cpp
   tst_indice_grande.cpp

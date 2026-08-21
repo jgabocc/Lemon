@@ -287,6 +287,8 @@ private:
                                   const Consulta& c) const;
 
     Indice& m_indice;
+    // Cuánto se usa cada cosa, en memoria junto al resto.
+    QHash<QString, Uso> m_usos;
     bool m_cargado = false;
 
     // Los nombres plegados, uno tras otro, separados por un salto de linea:

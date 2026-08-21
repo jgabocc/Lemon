@@ -701,3 +701,50 @@ fila saltando las cabeceras y el pie cambia a "Enter abre la carpeta".
   se derivan de nada. Hay que separar lo que se crea de lo que se deriva antes
   de la fase de macros, que guarda archivos ahí.
 - El paquete no va firmado. Windows avisará de que el editor es desconocido.
+
+---
+
+## Deuda 1 — Lo tuyo, separado de lo que Lemon deriva
+
+**Hecho**
+
+- Los favoritos, los alias, con qué abres cada cosa, las carpetas que dejas
+  fuera, cuánto usas cada archivo y lo que fijas en el portapapeles viven ahora
+  en **`tuyo.db`**, al lado del índice y no dentro.
+- Va **adjuntado a la misma conexión** (`ATTACH ... AS tuyo`), no en otra aparte.
+  Así una operación que toca las dos cosas sigue siendo una sola transacción y
+  no hay dos verdades que puedan desfasarse.
+- **Quien venga de una versión anterior no pierde nada**: si las tablas están
+  todavía dentro del índice, se traen a su sitio la primera vez y se tiran de
+  donde estaban.
+
+**Medido**
+
+Separar los archivos metió una regresión de latencia, porque el orden de los
+resultados preguntaba dos veces por candidato y esas preguntas pasaron a cruzar
+a otro archivo:
+
+| buscar "e" con 660 766 elementos | |
+|---|---|
+| antes de separar | 28 ms |
+| recién separado | **34 ms** — por encima del límite de 30 |
+| arreglado | **20 ms** |
+
+**Decisiones propias**
+
+- *El arreglo no fue deshacer la separación, sino quitar las consultas.* El
+  buscador ya tiene el índice entero en memoria; los contadores de uso son unos
+  miles de filas y cambian cuando abres algo. Ahora se traen de una vez al
+  recargar y el orden se calcula sin tocar la base. Eran **dos consultas por
+  candidato en cada tecla**; ahora son cero.
+- *Un índice en memoria lleva lo suyo también en memoria.* Sin esto, cada índice
+  de mentira escribía un `tuyo.db` de verdad en el directorio de trabajo y todas
+  las pruebas compartían el mismo: lo que una dejara puesto se lo encontraba la
+  siguiente. Se notó en cinco pruebas a la vez.
+- *La actividad reciente se queda en el índice.* Lo que hiciste ayer es historia
+  desechable, no algo que hicieras a mano.
+
+**Lo que no hace**
+
+- El instalador todavía borra `%ProgramData%\Lemon` entero al desinstalar, así
+  que `tuyo.db` se va con él. Falta decirle que respete ese archivo.

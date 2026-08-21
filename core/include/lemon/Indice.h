@@ -10,6 +10,7 @@
 #include <QList>
 #include <QElapsedTimer>
 #include <QSet>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 
@@ -186,6 +187,13 @@ public:
     // Todos, con la ruta a la que llevan.
     QList<QPair<QString, QString>> alias() const;
 
+    // Cuánto se ha usado cada cosa, todo de una vez.
+    //
+    // El orden de los resultados desempata por esto, y preguntarlo ruta a ruta
+    // significaba dos consultas por cada candidato **en cada tecla**. Se trae
+    // entero una vez y se guarda en memoria, que es donde está el resto.
+    QHash<QString, Uso> usos() const;
+
     // ── lo que se ha ido haciendo ───────────────────────────────────────
     bool apuntarActividad(ClaseActividad clase, const QString& texto,
                           const QString& detalle = QString());
@@ -240,8 +248,22 @@ public:
     QString meta(const QString& clave, const QString& siFalta = QString()) const;
     bool establecerMeta(const QString& clave, const QString& valor);
 
+    // ── lo tuyo ─────────────────────────────────────────────────────────
+    //
+    // Notas que son del usuario, no del índice: viven en el otro archivo y
+    // sobreviven a rehacer el índice y a desinstalar.
+    QString notaTuya(const QString& clave) const;
+    bool establecerNotaTuya(const QString& clave, const QString& valor);
+
+    // Dónde vive lo tuyo, al lado del índice.
+    static QString rutaDeLoTuyo(const QString& rutaDelIndice);
+
     // Le pide a SQLite que devuelva el espacio libre y compacte el archivo.
     bool compactar();
+
+    // Solo para las pruebas: dejar el archivo como lo dejaba una versión
+    // anterior, y comprobar que actualizar no pierde nada.
+    bool ejecutarParaPruebas(const QString& sql) { return ejecutar(sql); }
 
 private:
     bool ejecutar(const QString& sql);
@@ -251,6 +273,9 @@ private:
     QString m_ruta;
     bool hayColumnaEnTabla(const QString& tabla, const QString& columna) const;
     bool hayTabla(const QString& tabla) const;
+    bool adjuntarLoTuyo();
+    bool crearLoTuyo();
+    void traerLoTuyoDeAntes();
     void ponerLosNumerosDeRuta();
     // El número con el que se guarda el texto de un archivo, o 0 si no está.
     qint64 idDeLaRutaConContenido(const QString& ruta) const;

@@ -85,6 +85,12 @@ struct Actividad {
     QDateTime cuando;
 };
 
+// Cuánto se ha usado algo: es lo que desempata el orden de los resultados.
+struct Uso {
+    int veces = 0;
+    qint64 ultima = 0;   // ms desde la época
+};
+
 // Pliega un texto para poder compararlo sin distinguir mayúsculas ni acentos.
 // Es lo que se guarda aparte para buscar: "Garita-03" y "garíta-03" coinciden.
 QString plegar(const QString& texto);

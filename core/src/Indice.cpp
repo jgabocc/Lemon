@@ -140,6 +140,15 @@ bool Indice::abrir(const QString& ruta) {
         },
         nullptr, nullptr, nullptr);
 
+    if (!adjuntarLoTuyo() || !crearLoTuyo()) {
+        m_error = QStringLiteral("No se pudo preparar tus favoritos y tus alias. %1")
+                      .arg(m_error);
+        cerrar();
+        return false;
+    }
+
+    traerLoTuyoDeAntes();
+
     if (!crearEsquema()) {
         cerrar();
         return false;
@@ -219,6 +228,157 @@ quint64 Indice::numeroDeLaRuta(const QString& ruta) {
         h *= 1099511628211ULL;
     }
     return h;
+}
+
+// ── lo tuyo, en su propio archivo ───────────────────────────────────────────
+//
+// Los favoritos, los alias, con que abres cada cosa, que carpetas dejas fuera y
+// cuanto usas cada archivo **no se derivan de nada**: los hiciste tu, a mano, y
+// no hay forma de volver a calcularlos.
+//
+// El indice si se deriva: es una copia de lo que hay en los discos, y rehacerlo
+// cuesta un cuarto de hora de maquina y cero de persona. Por eso viven en
+// archivos distintos, y por eso desinstalar se lleva uno y no el otro.
+//
+// Van adjuntados a la misma conexion y no en otra aparte: asi una operacion que
+// toca las dos cosas sigue siendo una sola transaccion, y no hay dos verdades
+// que puedan desfasarse.
+// Donde vive lo tuyo: al lado del indice, con su propio nombre.
+QString Indice::rutaDeLoTuyo(const QString& rutaDelIndice) {
+    // Un indice en memoria lleva lo suyo tambien en memoria.
+    //
+    // Si no, cada indice de mentira acabaria escribiendo un `tuyo.db` de verdad
+    // en el directorio de trabajo, y todos compartirian el mismo: lo que una
+    // prueba dejara puesto se lo encontraria la siguiente.
+    if (rutaDelIndice.isEmpty() || rutaDelIndice == QLatin1String(":memory:"))
+        return QStringLiteral(":memory:");
+
+    const QFileInfo suyo(rutaDelIndice);
+    return suyo.dir().filePath(QStringLiteral("tuyo.db"));
+}
+
+bool Indice::adjuntarLoTuyo() {
+    const QString suya = rutaDeLoTuyo(m_ruta);
+
+    sqlite3_stmt* st = nullptr;
+    if (sqlite3_prepare_v2(m_db, "ATTACH DATABASE ? AS tuyo", -1, &st, nullptr)
+        != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    ligarTexto(st, 1, suya);
+    const bool ok = sqlite3_step(st) == SQLITE_DONE;
+    if (!ok) m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+    sqlite3_finalize(st);
+    return ok;
+}
+
+// Lo que estaba dentro del indice se pasa a su sitio, una sola vez.
+//
+// Las versiones anteriores guardaban los favoritos y los alias en el mismo
+// archivo que el indice. Quien actualice no puede perderlos por eso.
+void Indice::traerLoTuyoDeAntes() {
+    static const char* kTablas[] = {"favoritos", "alias", "asociaciones",
+                                    "exclusiones", "usos"};
+    for (const char* tabla : kTablas) {
+        const QString nombre = QString::fromLatin1(tabla);
+        // Si la vieja no esta, no hay nada que traer.
+        if (!hayTabla(nombre)) continue;
+
+        ejecutar(QStringLiteral("INSERT OR IGNORE INTO tuyo.%1 SELECT * FROM main.%1")
+                     .arg(nombre));
+        ejecutar(QStringLiteral("DROP TABLE main.%1").arg(nombre));
+    }
+
+    // Y lo que dejo fijado en el portapapeles, que estaba entre las notas del
+    // indice.
+    const QString fijados = meta(QStringLiteral("portapapeles.fijados"));
+    if (!fijados.isEmpty() && notaTuya(QStringLiteral("portapapeles.fijados")).isEmpty()) {
+        establecerNotaTuya(QStringLiteral("portapapeles.fijados"), fijados);
+        establecerMeta(QStringLiteral("portapapeles.fijados"), QString());
+    }
+}
+
+// ── las notas que son tuyas, no del indice ──────────────────────────────────
+
+QString Indice::notaTuya(const QString& clave) const {
+    if (!m_db) return {};
+    sqlite3_stmt* st = nullptr;
+    if (sqlite3_prepare_v2(m_db, "SELECT valor FROM tuyo.notas WHERE clave = ?", -1, &st,
+                           nullptr) != SQLITE_OK)
+        return {};
+    ligarTexto(st, 1, clave);
+    const QString v = sqlite3_step(st) == SQLITE_ROW ? textoDe(st, 0) : QString();
+    sqlite3_finalize(st);
+    return v;
+}
+
+bool Indice::establecerNotaTuya(const QString& clave, const QString& valor) {
+    if (!m_db) return false;
+    sqlite3_stmt* st = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "INSERT INTO tuyo.notas (clave, valor) VALUES (?, ?)"
+                           " ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor",
+                           -1, &st, nullptr) != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    ligarTexto(st, 1, clave);
+    ligarTexto(st, 2, valor);
+    const bool ok = sqlite3_step(st) == SQLITE_DONE;
+    sqlite3_finalize(st);
+    return ok;
+}
+
+bool Indice::crearLoTuyo() {
+    return ejecutar(QStringLiteral(R"(
+CREATE TABLE IF NOT EXISTS tuyo.exclusiones (
+  id     INTEGER PRIMARY KEY,
+  clase  INTEGER NOT NULL,
+  valor  TEXT    NOT NULL,
+  activa INTEGER NOT NULL DEFAULT 1,
+  UNIQUE(clase, valor)
+);
+
+-- Lo que se abre y cuando: desempata el orden de los resultados.
+CREATE TABLE IF NOT EXISTS tuyo.usos (
+  ruta   TEXT PRIMARY KEY,
+  veces  INTEGER NOT NULL DEFAULT 0,
+  ultima INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS tuyo.idx_usos_ultima ON usos(ultima DESC);
+
+-- Con que abre Lemon cada extension, cuando manda Lemon y no Windows.
+CREATE TABLE IF NOT EXISTS tuyo.asociaciones (
+  extension   TEXT PRIMARY KEY,
+  aplicacion  TEXT NOT NULL
+);
+
+-- Favoritos, con su orden manual.
+CREATE TABLE IF NOT EXISTS tuyo.favoritos (
+  ruta     TEXT PRIMARY KEY,
+  posicion INTEGER NOT NULL DEFAULT 0
+);
+
+-- Los nombres cortos con los que se llama a un favorito.
+--
+-- Una carpeta puede llamarse "TollSuite.IntegrationTests" y uno tenerla en la
+-- cabeza como "tolls". Con un alias se escribe lo segundo y sale lo primero.
+-- Tabla aparte y no una columna de favoritos, porque un favorito puede tener
+-- varios y porque asi no hay que tocar el esquema de nada que ya exista.
+CREATE TABLE IF NOT EXISTS tuyo.alias (
+  alias         TEXT PRIMARY KEY,
+  alias_plegado TEXT NOT NULL,
+  ruta          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tuyo.idx_alias_ruta ON alias(ruta);
+-- Las notas sueltas que son del usuario y no del indice, como lo que dejo
+-- fijado en el portapapeles.
+CREATE TABLE IF NOT EXISTS tuyo.notas (
+  clave TEXT PRIMARY KEY,
+  valor TEXT NOT NULL
+);
+)"));
 }
 
 bool Indice::crearEsquema() {
@@ -313,47 +473,6 @@ CREATE TABLE IF NOT EXISTS aplicaciones (
   origen         INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_apps_nombre ON aplicaciones(nombre_plegado);
-
-CREATE TABLE IF NOT EXISTS exclusiones (
-  id     INTEGER PRIMARY KEY,
-  clase  INTEGER NOT NULL,
-  valor  TEXT    NOT NULL,
-  activa INTEGER NOT NULL DEFAULT 1,
-  UNIQUE(clase, valor)
-);
-
--- Lo que se abre y cuando: desempata el orden de los resultados.
-CREATE TABLE IF NOT EXISTS usos (
-  ruta   TEXT PRIMARY KEY,
-  veces  INTEGER NOT NULL DEFAULT 0,
-  ultima INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_usos_ultima ON usos(ultima DESC);
-
--- Con que abre Lemon cada extension, cuando manda Lemon y no Windows.
-CREATE TABLE IF NOT EXISTS asociaciones (
-  extension   TEXT PRIMARY KEY,
-  aplicacion  TEXT NOT NULL
-);
-
--- Favoritos, con su orden manual.
-CREATE TABLE IF NOT EXISTS favoritos (
-  ruta     TEXT PRIMARY KEY,
-  posicion INTEGER NOT NULL DEFAULT 0
-);
-
--- Los nombres cortos con los que se llama a un favorito.
---
--- Una carpeta puede llamarse "TollSuite.IntegrationTests" y uno tenerla en la
--- cabeza como "tolls". Con un alias se escribe lo segundo y sale lo primero.
--- Tabla aparte y no una columna de favoritos, porque un favorito puede tener
--- varios y porque asi no hay que tocar el esquema de nada que ya exista.
-CREATE TABLE IF NOT EXISTS alias (
-  alias         TEXT PRIMARY KEY,
-  alias_plegado TEXT NOT NULL,
-  ruta          TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_alias_ruta ON alias(ruta);
 
 -- Lo que se ha ido haciendo: cuentas resueltas, cosas abiertas, comandos.
 --
@@ -845,14 +964,14 @@ QList<Aplicacion> Indice::aplicaciones() const {
 bool Indice::reemplazarExclusiones(const QList<Exclusion>& reglas) {
     if (!m_db) return false;
     if (!ejecutar(QStringLiteral("BEGIN IMMEDIATE"))) return false;
-    if (!ejecutar(QStringLiteral("DELETE FROM exclusiones"))) {
+    if (!ejecutar(QStringLiteral("DELETE FROM tuyo.exclusiones"))) {
         ejecutar(QStringLiteral("ROLLBACK"));
         return false;
     }
 
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(m_db,
-                           "INSERT OR REPLACE INTO exclusiones (clase, valor, activa)"
+                           "INSERT OR REPLACE INTO tuyo.exclusiones (clase, valor, activa)"
                            " VALUES (?,?,?)",
                            -1, &s, nullptr) != SQLITE_OK) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
@@ -885,7 +1004,7 @@ QList<Exclusion> Indice::exclusiones() const {
     QList<Exclusion> r;
     if (!m_db) return r;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT clase, valor, activa FROM exclusiones ORDER BY id",
+    if (sqlite3_prepare_v2(m_db, "SELECT clase, valor, activa FROM tuyo.exclusiones ORDER BY id",
                            -1, &s, nullptr) != SQLITE_OK)
         return r;
     while (sqlite3_step(s) == SQLITE_ROW) {

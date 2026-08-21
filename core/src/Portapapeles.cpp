@@ -197,7 +197,9 @@ void Portapapeles::guardarLoFijado() {
         o[QStringLiteral("cuando")] = c.cuando.toMSecsSinceEpoch();
         lista.append(o);
     }
-    m_indice->establecerMeta(
+    // En el archivo tuyo, no en el del indice: lo que fijas a mano no se
+    // deriva de nada y no puede perderse al rehacer el indice.
+    m_indice->establecerNotaTuya(
         QString::fromLatin1(kDondeSeGuarda),
         QString::fromUtf8(QJsonDocument(lista).toJson(QJsonDocument::Compact)));
 }
@@ -205,7 +207,7 @@ void Portapapeles::guardarLoFijado() {
 void Portapapeles::leerLoFijado() {
     if (!m_indice) return;
 
-    const QString guardado = m_indice->meta(QString::fromLatin1(kDondeSeGuarda));
+    const QString guardado = m_indice->notaTuya(QString::fromLatin1(kDondeSeGuarda));
     if (guardado.isEmpty()) return;
 
     const QJsonDocument doc = QJsonDocument::fromJson(guardado.toUtf8());

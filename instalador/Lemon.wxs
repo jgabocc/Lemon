@@ -73,7 +73,9 @@
     </StandardDirectory>
 
     <StandardDirectory Id="CommonAppDataFolder">
-      <Directory Id="CARPETA_DATOS" Name="Lemon" />
+      <Directory Id="CARPETA_DATOS" Name="Lemon">
+        <Directory Id="CARPETA_ICONOS" Name="iconos" />
+      </Directory>
     </StandardDirectory>
 
     <!-- ── los archivos ──────────────────────────────────────────────────── -->
@@ -155,25 +157,38 @@
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
 
-      <!-- La carpeta de los datos. Se crea aquí para que exista desde el
-           primer arranque, y solo se borra si de verdad se desinstala. -->
+      <!-- La carpeta de los datos.
+
+           Al desinstalar se va **lo que Lemon derivo**, no lo que hiciste tu.
+
+           El indice es una copia de lo que hay en los discos: rehacerlo cuesta
+           un cuarto de hora de maquina y cero de persona. La cache de iconos y
+           las capturas, igual. Todo eso se borra.
+
+           `tuyo.db` —favoritos, alias, con que abres cada cosa, cuanto usas
+           cada archivo— y tus preferencias **se quedan**. Eso no se deriva de
+           nada: lo hiciste a mano y no hay forma de volver a calcularlo. Si
+           reinstalas, sigue ahi; y si no, lo borras tu cuando quieras. -->
       <Component Id="CarpetaDeDatos" Directory="CARPETA_DATOS" Guid="3E7A9B25-4C81-4F6D-9A03-8B5E2D7C1F49">
         <CreateFolder />
-        <util:RemoveFolderEx On="uninstall" Property="CARPETA_DATOS_REAL" />
+        <RemoveFile Id="QuitarElIndice" Name="index.db*" On="uninstall" />
+        <RemoveFile Id="QuitarElHistorial" Name="comandos.txt" On="uninstall" />
         <RegistryValue Root="HKLM" Key="SOFTWARE\Lemon" Name="RutaDatos"
                        Type="string" Value="[CARPETA_DATOS]" KeyPath="yes" />
       </Component>
+
+      <!-- La cache de iconos: derivada del todo, se rehace sola. -->
+      <Component Id="CacheDeIconos" Directory="CARPETA_ICONOS" Guid="6C1B8F30-4A57-4E92-B7D8-0F3A2E5C9B41">
+        <CreateFolder />
+        <RemoveFile Id="QuitarLosIconos" Name="*" On="uninstall" />
+        <RemoveFolder Id="QuitarCarpetaIconos" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Lemon" Name="RutaIconos"
+                       Type="string" Value="[CARPETA_ICONOS]" KeyPath="yes" />
+      </Component>
     </ComponentGroup>
 
-    <!-- `RemoveFolderEx` necesita la ruta en una propiedad suya, y la necesita
-         **antes** de correr: la accion que apunta que hay que borrar la carpeta
-         va programada por delante del calculo de rutas. Por eso se arma con la
-         carpeta estandar de datos, que ya se conoce desde el principio, en vez
-         de con la de aqui, que todavia no vale nada a esas alturas. -->
-    <SetProperty Id="CARPETA_DATOS_REAL"
-                 Value="[CommonAppDataFolder]Lemon"
-                 Before="Wix4RemoveFoldersEx_X64"
-                 Sequence="execute" />
+    <!-- Ya no hace falta `RemoveFolderEx`: se borra lo derivado por su nombre,
+         y lo tuyo se queda. -->
 
     <Feature Id="Principal" Title="Lemon" Level="1">
       <ComponentGroupRef Id="Programas" />

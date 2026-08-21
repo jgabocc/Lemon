@@ -57,7 +57,7 @@ bool Indice::registrarApertura(const QString& ruta) {
     if (!m_db || ruta.isEmpty()) return false;
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(m_db,
-                           "INSERT INTO usos (ruta, veces, ultima) VALUES (?, 1, ?)"
+                           "INSERT INTO tuyo.usos (ruta, veces, ultima) VALUES (?, 1, ?)"
                            " ON CONFLICT(ruta) DO UPDATE SET"
                            " veces = veces + 1, ultima = excluded.ultima",
                            -1, &s, nullptr) != SQLITE_OK) {
@@ -75,7 +75,7 @@ bool Indice::registrarApertura(const QString& ruta) {
 int Indice::vecesAbierto(const QString& ruta) const {
     if (!m_db) return 0;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT veces FROM usos WHERE ruta = ?", -1, &s,
+    if (sqlite3_prepare_v2(m_db, "SELECT veces FROM tuyo.usos WHERE ruta = ?", -1, &s,
                            nullptr) != SQLITE_OK)
         return 0;
     ligarTexto(s, 1, ruta);
@@ -88,7 +88,7 @@ int Indice::vecesAbierto(const QString& ruta) const {
 QDateTime Indice::ultimaApertura(const QString& ruta) const {
     if (!m_db) return {};
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT ultima FROM usos WHERE ruta = ?", -1, &s,
+    if (sqlite3_prepare_v2(m_db, "SELECT ultima FROM tuyo.usos WHERE ruta = ?", -1, &s,
                            nullptr) != SQLITE_OK)
         return {};
     ligarTexto(s, 1, ruta);
@@ -105,7 +105,7 @@ QStringList Indice::recientes(int limite) const {
     QStringList r;
     if (!m_db || limite <= 0) return r;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT ruta FROM usos ORDER BY ultima DESC LIMIT ?",
+    if (sqlite3_prepare_v2(m_db, "SELECT ruta FROM tuyo.usos ORDER BY ultima DESC LIMIT ?",
                            -1, &s, nullptr) != SQLITE_OK)
         return r;
     sqlite3_bind_int(s, 1, limite);
@@ -114,7 +114,26 @@ QStringList Indice::recientes(int limite) const {
     return r;
 }
 
-bool Indice::olvidarUsos() { return ejecutar(QStringLiteral("DELETE FROM usos")); }
+QHash<QString, Uso> Indice::usos() const {
+    QHash<QString, Uso> todos;
+    if (!m_db) return todos;
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "SELECT ruta, veces, ultima FROM tuyo.usos", -1, &s,
+                           nullptr) != SQLITE_OK)
+        return todos;
+
+    while (sqlite3_step(s) == SQLITE_ROW) {
+        Uso u;
+        u.veces = sqlite3_column_int(s, 1);
+        u.ultima = sqlite3_column_int64(s, 2);
+        todos.insert(textoDe(s, 0), u);
+    }
+    sqlite3_finalize(s);
+    return todos;
+}
+
+bool Indice::olvidarUsos() { return ejecutar(QStringLiteral("DELETE FROM tuyo.usos")); }
 
 // ── favoritos ───────────────────────────────────────────────────────────────
 
@@ -125,8 +144,8 @@ bool Indice::anadirFavorito(const QString& ruta) {
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(
             m_db,
-            "INSERT INTO favoritos (ruta, posicion) VALUES"
-            " (?, (SELECT COALESCE(MAX(posicion), -1) + 1 FROM favoritos))",
+            "INSERT INTO tuyo.favoritos (ruta, posicion) VALUES"
+            " (?, (SELECT COALESCE(MAX(posicion), -1) + 1 FROM tuyo.favoritos))",
             -1, &s, nullptr) != SQLITE_OK) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
         return false;
@@ -140,7 +159,7 @@ bool Indice::anadirFavorito(const QString& ruta) {
 bool Indice::quitarFavorito(const QString& ruta) {
     if (!m_db) return false;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "DELETE FROM favoritos WHERE ruta = ?", -1, &s,
+    if (sqlite3_prepare_v2(m_db, "DELETE FROM tuyo.favoritos WHERE ruta = ?", -1, &s,
                            nullptr) != SQLITE_OK)
         return false;
     ligarTexto(s, 1, ruta);
@@ -153,7 +172,7 @@ bool Indice::quitarFavorito(const QString& ruta) {
 bool Indice::esFavorito(const QString& ruta) const {
     if (!m_db) return false;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT 1 FROM favoritos WHERE ruta = ?", -1, &s,
+    if (sqlite3_prepare_v2(m_db, "SELECT 1 FROM tuyo.favoritos WHERE ruta = ?", -1, &s,
                            nullptr) != SQLITE_OK)
         return false;
     ligarTexto(s, 1, ruta);
@@ -166,7 +185,7 @@ QStringList Indice::favoritos() const {
     QStringList r;
     if (!m_db) return r;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT ruta FROM favoritos ORDER BY posicion, ruta",
+    if (sqlite3_prepare_v2(m_db, "SELECT ruta FROM tuyo.favoritos ORDER BY posicion, ruta",
                            -1, &s, nullptr) != SQLITE_OK)
         return r;
     while (sqlite3_step(s) == SQLITE_ROW) r.append(textoDe(s, 0));
@@ -184,7 +203,7 @@ bool Indice::moverFavorito(const QString& ruta, int posicion) {
 
     if (!comenzarTransaccion()) return false;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "UPDATE favoritos SET posicion = ? WHERE ruta = ?", -1,
+    if (sqlite3_prepare_v2(m_db, "UPDATE tuyo.favoritos SET posicion = ? WHERE ruta = ?", -1,
                            &s, nullptr) != SQLITE_OK) {
         deshacerTransaccion();
         return false;
@@ -218,7 +237,7 @@ bool Indice::ponerAlias(const QString& alias, const QString& ruta) {
 
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(m_db,
-                           "INSERT INTO alias (alias, alias_plegado, ruta)"
+                           "INSERT INTO tuyo.alias (alias, alias_plegado, ruta)"
                            " VALUES (?, ?, ?)"
                            " ON CONFLICT(alias) DO UPDATE SET ruta = excluded.ruta,"
                            " alias_plegado = excluded.alias_plegado",
@@ -238,7 +257,7 @@ bool Indice::ponerAlias(const QString& alias, const QString& ruta) {
 bool Indice::quitarAlias(const QString& alias) {
     if (!m_db) return false;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "DELETE FROM alias WHERE alias = ?", -1, &s, nullptr)
+    if (sqlite3_prepare_v2(m_db, "DELETE FROM tuyo.alias WHERE alias = ?", -1, &s, nullptr)
         != SQLITE_OK)
         return false;
     ligarTexto(s, 1, alias.trimmed());
@@ -251,7 +270,7 @@ QStringList Indice::aliasDe(const QString& ruta) const {
     QStringList r;
     if (!m_db) return r;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT alias FROM alias WHERE ruta = ? ORDER BY alias",
+    if (sqlite3_prepare_v2(m_db, "SELECT alias FROM tuyo.alias WHERE ruta = ? ORDER BY alias",
                            -1, &s, nullptr) != SQLITE_OK)
         return r;
     ligarTexto(s, 1, ruta);
@@ -264,7 +283,7 @@ QList<QPair<QString, QString>> Indice::alias() const {
     QList<QPair<QString, QString>> r;
     if (!m_db) return r;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT alias, ruta FROM alias ORDER BY alias", -1, &s,
+    if (sqlite3_prepare_v2(m_db, "SELECT alias, ruta FROM tuyo.alias ORDER BY alias", -1, &s,
                            nullptr) != SQLITE_OK)
         return r;
     while (sqlite3_step(s) == SQLITE_ROW) r.append({textoDe(s, 0), textoDe(s, 1)});
@@ -684,7 +703,7 @@ bool Indice::establecerAsociacion(const QString& extension, const QString& aplic
 
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(m_db,
-                           "INSERT OR REPLACE INTO asociaciones (extension, aplicacion)"
+                           "INSERT OR REPLACE INTO tuyo.asociaciones (extension, aplicacion)"
                            " VALUES (?, ?)",
                            -1, &s, nullptr) != SQLITE_OK) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
@@ -702,7 +721,7 @@ QString Indice::asociacion(const QString& extension) const {
     if (!m_db || e.isEmpty()) return {};
 
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT aplicacion FROM asociaciones WHERE extension = ?",
+    if (sqlite3_prepare_v2(m_db, "SELECT aplicacion FROM tuyo.asociaciones WHERE extension = ?",
                            -1, &s, nullptr) != SQLITE_OK)
         return {};
     ligarTexto(s, 1, e);
@@ -717,7 +736,7 @@ bool Indice::olvidarAsociacion(const QString& extension) {
     if (!m_db || e.isEmpty()) return false;
 
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "DELETE FROM asociaciones WHERE extension = ?", -1, &s,
+    if (sqlite3_prepare_v2(m_db, "DELETE FROM tuyo.asociaciones WHERE extension = ?", -1, &s,
                            nullptr) != SQLITE_OK)
         return false;
     ligarTexto(s, 1, e);
@@ -732,7 +751,7 @@ QList<QPair<QString, QString>> Indice::asociaciones() const {
     if (!m_db) return r;
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(m_db,
-                           "SELECT extension, aplicacion FROM asociaciones"
+                           "SELECT extension, aplicacion FROM tuyo.asociaciones"
                            " ORDER BY extension",
                            -1, &s, nullptr) != SQLITE_OK)
         return r;
