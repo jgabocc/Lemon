@@ -1,5 +1,7 @@
 #include "lemon/PuentePowerShell.h"
 
+#include "lemon/plataforma/IntegracionWindows.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -101,6 +103,7 @@ bool PuentePowerShell::arrancar() {
     m_corriendo = 0;
 
     m_proceso = std::make_unique<QProcess>();
+    integracion::queNoSalgaConsola(m_proceso.get());
     // Lo que el puente escriba por su canal de errores no es salida del
     // usuario: se separa para que no se mezcle con lo que pidió.
     m_proceso->setProcessChannelMode(QProcess::SeparateChannels);

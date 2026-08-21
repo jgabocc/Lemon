@@ -4,6 +4,10 @@
 // compatibilidad con Windows 10/11 y alta densidad por monitor.
 1 RT_MANIFEST "@LEMON_MANIFIESTO@"
 
+// El icono del programa: la rodaja de limón, la misma que la bandeja dibuja.
+// Windows toma el de número más bajo para la barra de tareas y el explorador.
+1 ICON "@LEMON_ICONO@"
+
 VS_VERSION_INFO VERSIONINFO
   FILEVERSION    @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
   PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0

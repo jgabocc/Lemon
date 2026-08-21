@@ -34,6 +34,11 @@ void Vigilante::establecerExclusiones(const Exclusiones& reglas) {
     m_exclusiones = reglas;
 }
 
+void Vigilante::establecerCarpetaPropia(const QString& ruta) {
+    m_carpetaPropia = ruta;
+    m_refPropia.clear();
+}
+
 QString Vigilante::claveDeUsn(const QString& letra) const {
     return QStringLiteral("usn.%1").arg(letra.left(2).toUpper());
 }
@@ -54,6 +59,22 @@ QStringList Vigilante::volumenesSinDiario() const {
         if (!tieneDiario(v.letra)) sin.append(v.letra);
     }
     return sin;
+}
+
+QHash<QString, qint64> Vigilante::loQueFaltaPorLeer() const {
+    QHash<QString, qint64> falta;
+    for (const InfoVolumen& v : m_volumenes.listar()) {
+        if (!v.sirve()) continue;
+        auto lector = m_volumenes.abrir(v.letra);
+        if (!lector) continue;
+        const EstadoDiario estado = lector->estadoDelDiario();
+        if (!estado.existe) continue;
+
+        const qint64 guardado =
+            m_indice.meta(claveDeUsn(v.letra), QStringLiteral("0")).toLongLong();
+        falta.insert(v.letra, guardado > 0 ? estado.siguienteUsn - guardado : 0);
+    }
+    return falta;
 }
 
 // ── el bucle ────────────────────────────────────────────────────────────────
@@ -123,8 +144,12 @@ ResumenDeCambios Vigilante::revisar(const QString& letra) {
 
     // La primera vez no se sabe por dónde iba: se empieza desde ahora, porque
     // lo de antes ya está en el índice del escaneo.
+    //
+    // Un cero guardado cuenta como "no se sabe". Tomarlo al pie de la letra
+    // significaría leer el diario desde su primer apunte: en un disco con
+    // trabajo son millones, se lleva un núcleo entero y no acaba nunca.
     qint64 desde = usnGuardado;
-    if (idGuardado.isEmpty()) {
+    if (idGuardado.isEmpty() || desde <= 0) {
         m_indice.establecerMeta(claveDeIdDiario(resumen.volumen),
                                 QString::number(estado.id));
         m_indice.establecerMeta(claveDeUsn(resumen.volumen),
@@ -141,14 +166,46 @@ ResumenDeCambios Vigilante::revisar(const QString& letra) {
         bool creado = false;
         bool renombrado = false;
     };
+    // El número de la carpeta de Lemon en este volumen, mirado una sola vez.
+    quint64 refPropia = 0;
+    if (!m_carpetaPropia.isEmpty()) {
+        const auto ya = m_refPropia.constFind(resumen.volumen);
+        if (ya != m_refPropia.constEnd()) {
+            refPropia = *ya;
+        } else {
+            refPropia = lector->referenciaDe(m_carpetaPropia);
+            m_refPropia.insert(resumen.volumen, refPropia);
+        }
+    }
+
     QHash<quint64, Ultimo> porRef;
     QList<quint64> orden;
 
-    // Más de esto y no compensa ir una por una: es más rápido rehacer la copia.
-    constexpr int kDemasiados = 500;
+    // Cuántos cambios sueltos se aplican antes de rendirse y rehacer la copia
+    // en memoria entera.
+    //
+    // Estaba en 500, y era muchísimo menos de lo que compensa: meter una
+    // entrada en la copia es añadir su nombre a un buffer, mientras que
+    // rehacerla es volver a leer el índice completo —cuatrocientos megas con
+    // seiscientas mil entradas—. Como las que entran se leen todas de una vez,
+    // ponerlas al día una a una siempre sale más barato que rehacerlo, así que
+    // el tope se pone donde ya no cabrían en una pasada del diario.
+    constexpr int kDemasiados = 100000;
+
+    // Cuántos apuntes se cogen en esta vuelta. Con 250 ms entre una y otra,
+    // veinte mil dan de sobra para no quedarse atrás nunca, y ponen un techo a
+    // lo que puede costar una sola pasada.
+    constexpr int kApuntesPorVuelta = 20000;
 
     qint64 siguiente = desde;
     lector->leerCambios(desde, [&](const CambioArchivo& c) {
+        // Lo que pasa dentro de la carpeta de Lemon no se mira. Se comprueba
+        // aquí, antes de tocar nada: escribiendo el índice se generan miles de
+        // apuntes por segundo, y resolver la ruta de cada uno para acabar
+        // descartándolo cuesta un núcleo entero.
+        if (refPropia != 0 && (c.refPadre == refPropia || c.ref == refPropia))
+            return true;
+
         // El nombre viejo de un renombrado no interesa: lo que cuenta es el
         // nuevo, que llega justo después con la misma referencia.
         if (c.nombreViejo() && !c.nombreNuevo()) return true;
@@ -163,9 +220,15 @@ ResumenDeCambios Vigilante::revisar(const QString& letra) {
         if (c.borrado()) it->borrado = true;
         if (c.nombreNuevo()) it->renombrado = true;
         return true;
-    }, &siguiente);
+    }, &siguiente, kApuntesPorVuelta);
 
-    if (!m_indice.comenzarTransaccion()) return resumen;
+    // Si la base está ocupada ahora mismo, esta vuelta no aplica nada. Lo que
+    // no puede pasar es perder por dónde se iba: si se perdiera, la vuelta
+    // siguiente volvería a leer lo mismo, y la siguiente, y así para siempre.
+    if (!m_indice.comenzarTransaccion()) {
+        m_indice.establecerMeta(claveDeUsn(resumen.volumen), QString::number(siguiente));
+        return resumen;
+    }
 
     for (const quint64 ref : orden) {
         const Ultimo& u = porRef.value(ref);
@@ -176,12 +239,13 @@ ResumenDeCambios Vigilante::revisar(const QString& letra) {
             const Entrada vieja = m_indice.porRef(resumen.volumen, ref);
             if (!vieja.ruta.isEmpty()) {
                 if (vieja.esCarpeta()) {
-                    // Una carpeta se lleva lo de dentro: son demasiadas para
-                    // apuntarlas una a una.
-                    const int cuantas = m_indice.quitarRama(resumen.volumen, vieja.ruta);
-                    resumen.borrados += cuantas;
-                    if (cuantas > 1) resumen.demasiados = true;
-                    else resumen.idsQuitados.append(vieja.id);
+                    // Una carpeta se lleva lo de dentro, y se apunta quién se
+                    // fue: rehacer la copia en memoria por cada carpeta que se
+                    // borra costaría releer el índice entero.
+                    QList<qint64> idos;
+                    resumen.borrados +=
+                        m_indice.quitarRama(resumen.volumen, vieja.ruta, &idos);
+                    resumen.idsQuitados.append(idos);
                 } else if (m_indice.quitarPorRef(resumen.volumen, ref)) {
                     ++resumen.borrados;
                     resumen.idsQuitados.append(vieja.id);
@@ -217,8 +281,14 @@ ResumenDeCambios Vigilante::revisar(const QString& letra) {
 
         if (!vieja.ruta.isEmpty() && vieja.ruta != ruta) {
             // Cambió de nombre o de sitio: se arrastra lo que cuelga.
-            resumen.renombrados +=
-                m_indice.renombrarRama(resumen.volumen, vieja.ruta, ruta, c.nombre);
+            // Para la copia en memoria, cambiar de sitio es irse y volver: los
+            // mismos números, con su ruta nueva. Así ni siquiera renombrar una
+            // carpeta con cosas dentro obliga a releer el índice entero.
+            QList<qint64> movidos;
+            resumen.renombrados += m_indice.renombrarRama(resumen.volumen, vieja.ruta,
+                                                          ruta, c.nombre, &movidos);
+            resumen.idsQuitados.append(movidos);
+            resumen.idsAnadidos.append(movidos);
             continue;
         }
 

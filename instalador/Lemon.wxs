@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  El instalador de Lemon.
+
+  Lo que hace, en orden de lo que importa:
+
+    - Los programas van a %ProgramFiles%\Lemon; los datos, a %ProgramData%\Lemon.
+      Nunca se mezclan: al desinstalar se va lo primero y, si de verdad se está
+      desinstalando y no actualizando, también lo segundo.
+
+    - `lemon` queda en el PATH del equipo. Apunta a la carpeta `linea`, no a la
+      de arriba: ahí dentro está la línea de órdenes, que es un programa de
+      consola distinto del de la ventana y no puede llamarse igual estando los
+      dos en el mismo sitio.
+
+    - Pide permisos de administrador. Lemon los necesita de verdad: leer el
+      diario de cambios de un disco y su tabla maestra no se puede sin ellos.
+
+    - Al desinstalar se lleva la entrada del PATH, la del arranque automático y
+      la del menú del clic derecho. No queda nada.
+
+    - Instalar encima de una versión anterior la quita primero y deja los datos
+      donde estaban: el índice tarda un cuarto de hora en hacerse y sería una
+      grosería tirarlo en cada actualización.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="Lemon"
+           Manufacturer="Lemon"
+           Version="$(var.Version)"
+           UpgradeCode="7B6A2E14-9C3D-4F58-8A1E-5D2C0B7F4A93"
+           Scope="perMachine"
+           Compressed="yes"
+           Language="3082"
+           Codepage="65001">
+
+    <SummaryInformation Description="Lemon — encuentra lo que hay en tu equipo"
+                        Manufacturer="Lemon" />
+
+    <!-- Actualizar es quitar la anterior y poner esta. Se hace antes de copiar
+         nada, para que no se solapen dos versiones de los mismos archivos. -->
+    <MajorUpgrade Schedule="afterInstallValidate"
+                  AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Ya hay una versión más nueva de Lemon instalada." />
+
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Lo que se ve en «Aplicaciones instaladas». -->
+    <Icon Id="lemon.ico" SourceFile="$(var.Icono)" />
+    <Property Id="ARPPRODUCTICON" Value="lemon.ico" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/jgabocc/lemon" />
+
+    <!-- Con Lemon abierto no se pueden reemplazar sus archivos. Se le pide que
+         se cierre por las buenas antes de empezar. -->
+    <util:CloseApplication Id="CerrarLemon"
+                           Target="lemon.exe"
+                           CloseMessage="yes"
+                           RebootPrompt="no"
+                           Description="Lemon está abierto y hay que cerrarlo para continuar." />
+
+    <!-- ── dónde va cada cosa ────────────────────────────────────────────── -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Lemon">
+        <Directory Id="CARPETA_LINEA" Name="linea" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="CARPETA_MENU" Name="Lemon" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="CARPETA_DATOS" Name="Lemon" />
+    </StandardDirectory>
+
+    <!-- ── los archivos ──────────────────────────────────────────────────── -->
+    <!--
+      Se recogen del directorio de compilación tal cual quedó, con sus
+      complementos y sus bibliotecas. La línea de órdenes va aparte porque
+      lleva las suyas propias y porque su carpeta es la que entra en el PATH.
+    -->
+    <ComponentGroup Id="Programas" Directory="INSTALLFOLDER">
+      <Files Include="$(var.Bin)\**">
+        <Exclude Files="$(var.Bin)\cli\**" />
+        <Exclude Files="$(var.Bin)\lemon-tests.exe" />
+        <Exclude Files="$(var.Bin)\pruebas.txt" />
+      </Files>
+    </ComponentGroup>
+
+    <ComponentGroup Id="LineaDeOrdenes" Directory="CARPETA_LINEA">
+      <Files Include="$(var.Bin)\cli\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="Puente" Directory="INSTALLFOLDER">
+      <Files Include="$(var.Puente)\**" Subdirectory="psbridge" />
+    </ComponentGroup>
+
+    <!-- ── lo que toca del sistema ───────────────────────────────────────── -->
+    <ComponentGroup Id="Integracion">
+
+      <!-- `lemon` desde cualquier consola. Va al PATH del equipo, no al del
+           usuario, porque la instalación es del equipo entero. -->
+      <Component Id="EnElPath" Directory="CARPETA_LINEA" Guid="A1F3C8D2-5E47-4B96-9C0A-3F8E1D6B2457">
+        <Environment Id="PathDelEquipo"
+                     Name="PATH"
+                     Value="[CARPETA_LINEA]"
+                     Action="set"
+                     Part="last"
+                     System="yes"
+                     Permanent="no" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Lemon" Name="RutaLinea"
+                       Type="string" Value="[CARPETA_LINEA]" KeyPath="yes" />
+      </Component>
+
+      <!-- El arranque con Windows no se pone aqui, lo pone Lemon.
+           
+           No es pereza: una entrada en `Run` **no arranca** un programa que
+           pide permisos de administrador, y Lemon los pide. Windows se la salta
+           en silencio. Hace falta una tarea programada, y esa la crea Lemon en
+           cuanto arranca si el ajuste esta encendido. -->
+
+      <!-- Y en el menú de inicio, con su limón. -->
+      <Component Id="AccesoDirecto" Directory="CARPETA_MENU" Guid="E82D4A16-7F35-4C09-A6B8-1D4E5C9F2073">
+        <Shortcut Id="AtajoLemon"
+                  Name="Lemon"
+                  Description="Encuentra lo que hay en tu equipo"
+                  Target="[INSTALLFOLDER]lemon.exe"
+                  Icon="lemon.ico"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="QuitarCarpetaMenu" Directory="CARPETA_MENU" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="SOFTWARE\Lemon" Name="Atajo"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <!-- Lo que Lemon escribe por su cuenta cuando alguien lo enciende en la
+           configuración: el menú del clic derecho y su propio arranque.
+           Cada uno se quita cuando toca; abajo se explica. -->
+      <Component Id="RastroDeLemon" Directory="INSTALLFOLDER" Guid="9D5F1C74-6B28-4E3A-8F07-2C6A9B4D5E81">
+        <RemoveRegistryKey Root="HKCU"
+                           Key="SOFTWARE\Classes\Directory\Background\shell\Lemon"
+                           Action="removeOnUninstall" />
+        <!-- El arranque que Lemon se pone a si mismo cuando alguien lo
+             enciende en la configuracion. Se quita **al instalar**, y a
+             proposito: aqui se pone uno del equipo entero, y dejar el viejo
+             apuntando a donde estuviera antes arrancaria dos Lemon. Un valor
+             suelto solo se puede quitar en ese momento; para quitarlo al
+             desinstalar habria que haberlo escrito nosotros, y no es nuestro. -->
+        <RemoveRegistryValue Root="HKCU"
+                             Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
+                             Name="Lemon" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Lemon" Name="Instalado"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <!-- La carpeta de los datos. Se crea aquí para que exista desde el
+           primer arranque, y solo se borra si de verdad se desinstala. -->
+      <Component Id="CarpetaDeDatos" Directory="CARPETA_DATOS" Guid="3E7A9B25-4C81-4F6D-9A03-8B5E2D7C1F49">
+        <CreateFolder />
+        <util:RemoveFolderEx On="uninstall" Property="CARPETA_DATOS_REAL" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Lemon" Name="RutaDatos"
+                       Type="string" Value="[CARPETA_DATOS]" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- `RemoveFolderEx` necesita la ruta en una propiedad suya, y la necesita
+         **antes** de correr: la accion que apunta que hay que borrar la carpeta
+         va programada por delante del calculo de rutas. Por eso se arma con la
+         carpeta estandar de datos, que ya se conoce desde el principio, en vez
+         de con la de aqui, que todavia no vale nada a esas alturas. -->
+    <SetProperty Id="CARPETA_DATOS_REAL"
+                 Value="[CommonAppDataFolder]Lemon"
+                 Before="Wix4RemoveFoldersEx_X64"
+                 Sequence="execute" />
+
+    <Feature Id="Principal" Title="Lemon" Level="1">
+      <ComponentGroupRef Id="Programas" />
+      <ComponentGroupRef Id="LineaDeOrdenes" />
+      <ComponentGroupRef Id="Puente" />
+      <ComponentGroupRef Id="Integracion" />
+    </Feature>
+
+    <!-- ── cómo se ve ──────────────────────────────────────────── -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.Arte)\banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.Arte)\lateral.bmp" />
+
+    <UI>
+      <!-- Sin pantalla de licencia.
+           Lemon no trae ninguna, y enseñar un texto inventado bajo el rótulo
+           de "contrato" sería decir algo que nadie ha decidido. De la
+           bienvenida se pasa directo a elegir la carpeta. -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg"
+               Order="2" Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg"
+               Order="2" />
+
+      <!-- Y al terminar, se abre. -->
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="AbrirLemon"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Abrir Lemon ahora" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <!-- Abrir Lemon al terminar.
+         
+         Con una accion que ejecuta el programa directamente, no con la de la
+         extension. Aquella necesitaba una propiedad con la ruta puesta antes de
+         tiempo, y en la secuencia de la interfaz —que es donde corre el boton
+         de Terminar— llegaba vacia: la casilla se marcaba y no pasaba nada.
+         
+         `Impersonate` es lo que hace que Lemon abra como quien esta sentado
+         delante y no como el instalador. Como Lemon pide administrador, puede
+         salir el aviso de Windows; es correcto que salga. -->
+    <CustomAction Id="AbrirLemon"
+                  Directory="INSTALLFOLDER"
+                  ExeCommand="[INSTALLFOLDER]lemon.exe"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="asyncNoWait" />
+  </Package>
+</Wix>

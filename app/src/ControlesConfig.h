@@ -93,6 +93,10 @@ public:
     void establecerTexto(const QString& texto);
     QString texto() const { return m_texto; }
 
+    // Sin pulsar: solo enseña un valor que no se cambia desde aquí. Se sigue
+    // leyendo igual, pero no invita a hacer clic.
+    void establecerSoloLectura(bool solo);
+
     void aplicarTema(const Tema& t);
 
     QSize sizeHint() const override;
@@ -111,6 +115,7 @@ private:
     Tema m_tema = Tema::oscuro();
     QString m_texto;
     bool m_encima = false;
+    bool m_soloLectura = false;
 };
 
 // ── la fila ─────────────────────────────────────────────────────────────────

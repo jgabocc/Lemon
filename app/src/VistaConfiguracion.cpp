@@ -29,10 +29,15 @@ namespace lemon {
 namespace {
 
 // El alto de la cabecera: título, subtítulo y la línea de abajo.
-int altoDeLaCabecera() {
+// Lo que ocupa el titulo con su subtitulo, sin contar las pestanas.
+int altoDelTitulo() {
     const QFontMetrics grande(Fuentes::display(tipo::configTitulo, QFont::DemiBold));
     const QFontMetrics chica(Fuentes::interfaz(tipo::configSubtitulo));
-    return medida::configCabeceraArriba + grande.height() + 2 + chica.height()
+    return medida::configCabeceraArriba + grande.height() + 2 + chica.height();
+}
+
+int altoDeLaCabecera(int altoPestanas) {
+    return altoDelTitulo() + medida::configPestanasHueco + altoPestanas
            + medida::configCabeceraAbajo + 1;
 }
 
@@ -43,10 +48,16 @@ VistaConfiguracion::VistaConfiguracion(Ajustes& ajustes, Indice* indice,
     : QWidget(padre), m_ajustes(ajustes), m_indice(indice), m_iconos(iconos) {
     setFocusPolicy(Qt::StrongFocus);
     construir();
+    m_pestanas->elegir(QStringLiteral("general"), /*avisando=*/false);
+    mostrarPestana(QStringLiteral("general"));
     hide();
 }
 
 // ── armazón ─────────────────────────────────────────────────────────────────
+
+int VistaConfiguracion::altoCabecera() const {
+    return altoDeLaCabecera(m_pestanas ? m_pestanas->sizeHint().height() : 0);
+}
 
 void VistaConfiguracion::anadir(QWidget* w) {
     // La línea divisoria va *entre* filas: la primera de cada grupo no la
@@ -56,6 +67,16 @@ void VistaConfiguracion::anadir(QWidget* w) {
         m_primeraDelGrupo = false;
     }
     m_columna->addWidget(w);
+    m_dePestana.append({m_pestanaActual, w});
+}
+
+void VistaConfiguracion::empezarPestana(const QString& cual) { m_pestanaActual = cual; }
+
+void VistaConfiguracion::mostrarPestana(const QString& cual) {
+    m_pestanaActual = cual;
+    for (const auto& par : m_dePestana) par.second->setVisible(par.first == cual);
+    if (m_area && m_area->verticalScrollBar())
+        m_area->verticalScrollBar()->setValue(0);
 }
 
 TituloGrupo* VistaConfiguracion::grupo(const QString& texto) {
@@ -115,6 +136,17 @@ void VistaConfiguracion::construir() {
     m_area->setAutoFillBackground(true);
     m_area->viewport()->setAutoFillBackground(true);
 
+    m_pestanas = new Segmentado(this);
+    m_pestanas->establecerOpciones({
+        {QStringLiteral("General"), QStringLiteral("general")},
+        {QString::fromUtf8("B\xC3\xBAsqueda"), QStringLiteral("busqueda")},
+        {QStringLiteral("Comandos"), QStringLiteral("comandos")},
+        {QStringLiteral("Favoritos"), QStringLiteral("favoritos")},
+        {QStringLiteral("Windows"), QStringLiteral("windows")},
+    });
+    connect(m_pestanas, &Segmentado::elegida, this,
+            [this](const QString& v) { mostrarPestana(v); });
+
     m_cuerpo = new QWidget;
     m_cuerpo->setAutoFillBackground(true);
     m_columna = new QVBoxLayout(m_cuerpo);
@@ -122,15 +154,16 @@ void VistaConfiguracion::construir() {
     m_columna->setSpacing(0);
 
     // ── Inicio ──────────────────────────────────────────────────────────
+    empezarPestana(QStringLiteral("general"));
     grupo(QStringLiteral("Inicio"));
     filaInterruptor(QStringLiteral("startup.enabled"),
                     QStringLiteral("Aparecer al encender el equipo"),
                     QStringLiteral("Lemon queda esperando en la bandeja del sistema, "
                                    "junto al reloj."));
-    filaPastilla(QStringLiteral("Icono en la bandeja"),
-                 QStringLiteral("Siempre visible. Un clic abre Lemon, clic derecho "
-                                "muestra el menú."),
-                 &m_bandeja);
+    filaInterruptor(QStringLiteral("tray.visible"),
+                    QStringLiteral("Icono en la bandeja"),
+                    QStringLiteral("Un clic abre Lemon, clic derecho muestra el menú. "
+                                   "Si lo apagas, solo queda el atajo."));
     m_atajo = new Segmentado;
     m_atajo->establecerOpciones(
         {{QString::fromUtf8("Alt + Espacio"), QStringLiteral("Alt+Space")},
@@ -141,9 +174,9 @@ void VistaConfiguracion::construir() {
         QStringLiteral("Si otra aplicación ya usa la combinación, Lemon te avisa."),
         m_atajo, m_cuerpo));
     connect(m_atajo, &Segmentado::elegida, this, &VistaConfiguracion::elegirAtajo);
-    connect(m_bandeja, &Pastilla::pulsada, this, &VistaConfiguracion::elegirBandeja);
 
     // ── Apariencia ──────────────────────────────────────────────────────
+    empezarPestana(QStringLiteral("general"));
     grupo(QStringLiteral("Apariencia"));
     filaSegmentado(QStringLiteral("theme"), QStringLiteral("Tema"),
                    QStringLiteral("Automático sigue el tema de Windows."),
@@ -153,11 +186,15 @@ void VistaConfiguracion::construir() {
     filaInterruptor(QStringLiteral("transparency"), QStringLiteral("Transparencia"),
                     QStringLiteral("Desactívala si notas tirones al abrir sobre un "
                                    "juego."));
+    filaInterruptor(QStringLiteral("sound.enabled"), QStringLiteral("Sonido al abrir"),
+                    QString::fromUtf8("Lemon suena cuando aparece la barra de "
+                                      "b\xC3\xBAsqueda."));
     filaPastilla(QStringLiteral("Monitor"),
                  QStringLiteral("Dónde aparece Lemon con varias pantallas."), &m_monitor);
     connect(m_monitor, &Pastilla::pulsada, this, &VistaConfiguracion::elegirMonitor);
 
     // ── Búsqueda ────────────────────────────────────────────────────────
+    empezarPestana(QStringLiteral("busqueda"));
     grupo(QStringLiteral("Búsqueda"));
     filaInterruptor(QStringLiteral("search.appsFirst"),
                     QStringLiteral("Mostrar primero las aplicaciones"),
@@ -182,15 +219,21 @@ void VistaConfiguracion::construir() {
     connect(m_navegador, &Pastilla::pulsada, this, &VistaConfiguracion::elegirNavegador);
 
     // ── Comandos ────────────────────────────────────────────────────────
+    empezarPestana(QStringLiteral("comandos"));
     grupo(QStringLiteral("Comandos"));
     filaInterruptor(QStringLiteral("ps.enabled"),
                     QStringLiteral("Ejecutar comandos de PowerShell"),
                     QStringLiteral("Escribe `PWSLL:` y el comando. Enter sin comando "
                                    "abre una sesión que se queda abierta."));
+    // El prefijo se enseña, pero no se cambia desde aquí: es lo que hay que
+    // escribir para que Lemon sepa que eso es un comando, y cambiarlo por
+    // error dejaría los comandos sin puerta. Quien de verdad lo necesite lo
+    // tiene en «lemon config set ps.prefix».
     filaPastilla(QStringLiteral("Prefijo"),
-                 QStringLiteral("Lo que venga después se manda a PowerShell."),
+                 QStringLiteral("Escribe esto delante y lo que venga después se manda "
+                                "a PowerShell."),
                  &m_prefijo);
-    connect(m_prefijo, &Pastilla::pulsada, this, &VistaConfiguracion::elegirPrefijo);
+    m_prefijo->establecerSoloLectura(true);
     filaInterruptor(QStringLiteral("ps.confirm"),
                     QStringLiteral("Confirmar antes de ejecutar"),
                     QStringLiteral("Muestra el comando completo y pide confirmación."));
@@ -199,6 +242,7 @@ void VistaConfiguracion::construir() {
                                    "de la sesión."));
 
     // ── Integración con Windows ─────────────────────────────────────────
+    empezarPestana(QStringLiteral("windows"));
     grupo(QStringLiteral("Integración con Windows"));
     filaInterruptor(QStringLiteral("windows.contextMenu"),
                     QString::fromUtf8("Añadir “Nueva carpeta con Lemon” al menú del "
@@ -210,9 +254,11 @@ void VistaConfiguracion::construir() {
                                    "dentro de Lemon."));
 
     // ── Favoritos ───────────────────────────────────────────────────────
+    empezarPestana(QStringLiteral("favoritos"));
     grupo(QStringLiteral("Favoritos"));
     filaSegmentado(QStringLiteral("favorites.order"), QStringLiteral("Orden"),
-                   QStringLiteral("Guarda aplicaciones, archivos y carpetas por igual."),
+                   QStringLiteral("Guarda aplicaciones, archivos y carpetas por igual. "
+                                  "Doble clic en uno para darle un nombre corto."),
                    {{QStringLiteral("Manual"), QStringLiteral("manual")},
                     {QStringLiteral("Más usados"), QStringLiteral("usados")},
                     {QStringLiteral("Alfabético"), QStringLiteral("alfabetico")}});
@@ -225,6 +271,25 @@ void VistaConfiguracion::construir() {
         if (m_indice) m_indice->quitarFavorito(ruta);
         emit ajusteCambiado(QStringLiteral("favoritos"), ruta);
     });
+    connect(m_favoritos, &ListaFavoritos::aliasPedido, this,
+            [this](const QString& ruta, const QString& ahora) {
+                if (!m_indice) return;
+                bool acepto = false;
+                const QString nuevo = QInputDialog::getText(
+                    this, QStringLiteral("Nombre corto"),
+                    QStringLiteral("Con lo que escribas aquí saldrá este favorito:"),
+                    QLineEdit::Normal, ahora, &acepto);
+                if (!acepto) return;
+
+                // Vacío quiere decir quitarlo.
+                for (const QString& viejo : m_indice->aliasDe(ruta))
+                    m_indice->quitarAlias(viejo);
+                if (!nuevo.trimmed().isEmpty()) m_indice->ponerAlias(nuevo, ruta);
+
+                m_favoritos->recargar();
+                emit ajusteCambiado(QStringLiteral("favoritos"), nuevo);
+            });
+
     connect(m_favoritos, &ListaFavoritos::reordenados, this, [this] {
         if (!m_indice) return;
         const QStringList orden = m_favoritos->rutas();
@@ -233,6 +298,7 @@ void VistaConfiguracion::construir() {
     });
 
     // ── Contenido indexado ──────────────────────────────────────────────
+    empezarPestana(QStringLiteral("busqueda"));
     grupo(QStringLiteral("Contenido indexado"));
     m_cifras = new RecuadroCifras(m_cuerpo);
     anadir(m_cifras);
@@ -371,10 +437,21 @@ void VistaConfiguracion::guardar(const QString& clave, const QVariant& valor) {
 void VistaConfiguracion::releerTodo() {
     for (auto it = m_interruptores.constBegin(); it != m_interruptores.constEnd(); ++it)
         it.value()->establecer(m_ajustes.activo(it.key()), /*avisando=*/false);
+
+    // Las dos que tocan Windows se preguntan a Windows, no al archivo de
+    // preferencias.
+    //
+    // Lo guardado es lo que se quiso; lo que Windows tiene puesto es lo que
+    // pasa de verdad, y los dos pueden separarse: instalando, desinstalando, o
+    // porque alguien lo quito desde el administrador de tareas. Un interruptor
+    // encendido con Lemon sin arrancar es peor que no tener el interruptor.
+    if (auto* sw = m_interruptores.value(QStringLiteral("startup.enabled")))
+        sw->establecer(integracion::arrancaConWindows(), /*avisando=*/false);
+    if (auto* sw = m_interruptores.value(QStringLiteral("windows.contextMenu")))
+        sw->establecer(integracion::hayEntradaEnElMenu(), /*avisando=*/false);
     for (auto it = m_segmentados.constBegin(); it != m_segmentados.constEnd(); ++it)
         it.value()->elegir(m_ajustes.texto(it.key()), /*avisando=*/false);
 
-    m_bandeja->establecerTexto(textoDeBandeja());
     m_monitor->establecerTexto(textoDeMonitor());
     m_navegador->establecerTexto(textoDeNavegador());
     m_prefijo->establecerTexto(m_ajustes.texto(QStringLiteral("ps.prefix")));
@@ -415,12 +492,6 @@ void VistaConfiguracion::refrescarLoIndexado() {
 
 // ── los menús de las pastillas ──────────────────────────────────────────────
 
-QString VistaConfiguracion::textoDeBandeja() const {
-    return m_ajustes.activo(QStringLiteral("tray.visible"))
-               ? QStringLiteral("Siempre visible")
-               : QStringLiteral("Oculto");
-}
-
 QString VistaConfiguracion::textoDeMonitor() const {
     const QString v = m_ajustes.texto(QStringLiteral("monitor"));
     if (v == QStringLiteral("cursor")) return QStringLiteral("Donde está el cursor");
@@ -441,22 +512,6 @@ QString VistaConfiguracion::textoDeNavegador() const {
         return QStringLiteral("Predeterminado");
     }
     return elegido;
-}
-
-void VistaConfiguracion::elegirBandeja() {
-    QMenu menu(this);
-    QAction* siempre = menu.addAction(QStringLiteral("Siempre visible"));
-    QAction* oculto = menu.addAction(QStringLiteral("Oculto"));
-    siempre->setCheckable(true);
-    oculto->setCheckable(true);
-    const bool visible = m_ajustes.activo(QStringLiteral("tray.visible"));
-    siempre->setChecked(visible);
-    oculto->setChecked(!visible);
-
-    QAction* elegida = menu.exec(m_bandeja->mapToGlobal(QPoint(0, m_bandeja->height() + 4)));
-    if (!elegida) return;
-    guardar(QStringLiteral("tray.visible"), elegida == siempre);
-    m_bandeja->establecerTexto(textoDeBandeja());
 }
 
 void VistaConfiguracion::elegirMonitor() {
@@ -509,26 +564,6 @@ void VistaConfiguracion::elegirNavegador() {
     if (cual < 0) return;
     guardar(QStringLiteral("browser"), hay.at(cual).nombre);
     m_navegador->establecerTexto(textoDeNavegador());
-}
-
-void VistaConfiguracion::elegirPrefijo() {
-    bool acepto = false;
-    const QString nuevo = QInputDialog::getText(
-        this, QStringLiteral("Prefijo"),
-        QStringLiteral("Lo que escribas antes del comando:"), QLineEdit::Normal,
-        m_ajustes.texto(QStringLiteral("ps.prefix")), &acepto);
-    if (!acepto) return;
-
-    if (!m_ajustes.establecer(QStringLiteral("ps.prefix"), nuevo)) {
-        emit avisoPedido(
-            QStringLiteral("Ese prefijo no vale: tiene que llevar algo y no puede "
-                           "tener espacios."));
-        return;
-    }
-    m_ajustes.guardar();
-    m_prefijo->establecerTexto(m_ajustes.texto(QStringLiteral("ps.prefix")));
-    emit ajusteCambiado(QStringLiteral("ps.prefix"),
-                        m_ajustes.valor(QStringLiteral("ps.prefix")));
 }
 
 void VistaConfiguracion::elegirAtajo(const QString& cual) {
@@ -644,7 +679,17 @@ void VistaConfiguracion::aplicarTema(const Tema& tema) {
 }
 
 void VistaConfiguracion::resizeEvent(QResizeEvent*) {
-    const int cabecera = altoDeLaCabecera();
+    const int cabecera = altoCabecera();
+    if (m_pestanas) {
+        const int alto = m_pestanas->sizeHint().height();
+        // Lo que mida, no todo el ancho: estirada hasta el borde dejaba un
+        // hueco vacio enorme detras de la ultima y no parecia un control.
+        const int ancho = qMin(m_pestanas->sizeHint().width(),
+                               qMax(50, width() - medida::configLateral * 2));
+        m_pestanas->setGeometry(medida::configLateral,
+                                altoDelTitulo() + medida::configPestanasHueco, ancho,
+                                alto);
+    }
     m_area->setGeometry(0, cabecera, width(), qMax(0, height() - cabecera));
 
     // La columna se fija al ancho útil, descontando la barra de desplazamiento.
@@ -667,7 +712,7 @@ void VistaConfiguracion::paintEvent(QPaintEvent*) {
     forma.addRoundedRect(QRectF(rect()), medida::configRadio, medida::configRadio);
     p.fillPath(forma, m_tema.solido);
 
-    const int cabecera = altoDeLaCabecera();
+    const int cabecera = altoCabecera();
 
     p.setFont(Fuentes::display(tipo::configTitulo, QFont::DemiBold));
     p.setPen(m_tema.texto);
@@ -698,7 +743,7 @@ void VistaConfiguracion::paintEvent(QPaintEvent*) {
 void VistaConfiguracion::mouseReleaseEvent(QMouseEvent* e) {
     // La cruz de la cabecera: el único sitio de esta pantalla que cierra.
     const QRect cruz(width() - medida::configLateral - 20,
-                     medida::configCabeceraArriba, 20, altoDeLaCabecera());
+                     medida::configCabeceraArriba, 20, altoDelTitulo());
     if (e->button() == Qt::LeftButton && cruz.contains(e->pos())) salir();
 }
 

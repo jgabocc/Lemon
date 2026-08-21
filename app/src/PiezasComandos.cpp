@@ -188,15 +188,21 @@ void BloqueComando::anadirLinea(Flujo flujo, const QString& texto) {
             // Un programa reescribiendo encima de su línea anterior: se
             // sustituye, no se acumula. Si no, una descarga dejaría miles de
             // líneas casi iguales.
-            if (m_ultimaEsReescrita && !m_lineas.isEmpty())
+            if (m_ultimaEsReescrita && !m_lineas.isEmpty()) {
+                // La que se va deja de contar y la que llega empieza a contar.
+                if (m_utilMedido > 0)
+                    m_altoMedido -= altoDeUnaLinea(m_lineas.last().texto, m_utilMedido);
                 m_lineas.last() = {flujo, t};
-            else
+            } else {
                 m_lineas.append({flujo, t});
+            }
             m_ultimaEsReescrita = true;
         } else {
             m_lineas.append({flujo, t});
             m_ultimaEsReescrita = false;
         }
+        // Se mide aqui, una vez, en vez de remedirlo todo cada vez.
+        if (m_utilMedido > 0) m_altoMedido += altoDeUnaLinea(t, m_utilMedido);
     }
     updateGeometry();
     update();
@@ -259,20 +265,44 @@ void BloqueComando::acabar(int codigo, qint64 ms, bool cancelado) {
     update();
 }
 
+// Cuanto ocupa de alto una linea suelta, contando que puede dar la vuelta.
+int BloqueComando::altoDeUnaLinea(const QString& texto, int util) {
+    static const QFontMetrics fm(Fuentes::datos(tipo::terminal));
+    return qMax(1, (fm.horizontalAdvance(texto) + util - 1) / util) * interlinea();
+}
+
+int BloqueComando::anchoUtil(int ancho) {
+    return qMax(40, ancho - medida::terminalSangria - medida::terminalLateral);
+}
+
+// El alto de todo el texto, y se guarda.
+//
+// Medir un texto no es gratis, y esto se preguntaba una vez por cada linea que
+// llegaba: al recibir la linea mil se remedian las mil. Dos mil lineas de un
+// `Get-ChildItem -Recurse` costaban dos minutos y medio, y lo que se veia era
+// la sesion atascada. Ahora cada linea se mide una sola vez, cuando llega, y
+// solo se vuelve a medir todo si cambia el ancho.
 int BloqueComando::altoDelTexto(int ancho) const {
-    const int util = qMax(40, ancho - medida::terminalSangria - medida::terminalLateral);
-    const QFontMetrics fm(Fuentes::datos(tipo::terminal));
+    const int util = anchoUtil(ancho);
+    if (util == m_utilMedido) return m_altoMedido;
 
     int alto = 0;
-    // El comando, que puede ocupar varias líneas.
-    const QStringList delComando = m_comando.split(QLatin1Char('\n'));
-    for (const QString& l : delComando)
-        alto += qMax(1, (fm.horizontalAdvance(l) + util - 1) / util) * interlinea();
+    // El comando, que puede ocupar varias lineas.
+    const QStringList delComando = m_comando.split(QLatin1Char(0x0a));
+    for (const QString& l : delComando) alto += altoDeUnaLinea(l, util);
 
-    for (const Linea& l : m_lineas)
-        alto += qMax(1, (fm.horizontalAdvance(l.texto) + util - 1) / util) * interlinea();
+    for (const Linea& l : m_lineas) alto += altoDeUnaLinea(l.texto, util);
 
+    m_utilMedido = util;
+    m_altoMedido = alto;
     return alto;
+}
+
+QString BloqueComando::textoPlano() const {
+    QStringList lineas;
+    lineas.append(QLatin1String("> ") + m_comando);
+    for (const Linea& l : m_lineas) lineas.append(l.texto);
+    return lineas.join(QLatin1Char(0x0a));
 }
 
 int BloqueComando::heightForWidth(int ancho) const {

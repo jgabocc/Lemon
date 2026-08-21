@@ -208,19 +208,173 @@ bool Indice::moverFavorito(const QString& ruta, int posicion) {
     return confirmarTransaccion();
 }
 
+
+// ── alias ───────────────────────────────────────────────────────────────────
+
+bool Indice::ponerAlias(const QString& alias, const QString& ruta) {
+    if (!m_db) return false;
+    const QString limpio = alias.trimmed();
+    if (limpio.isEmpty() || ruta.isEmpty()) return false;
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "INSERT INTO alias (alias, alias_plegado, ruta)"
+                           " VALUES (?, ?, ?)"
+                           " ON CONFLICT(alias) DO UPDATE SET ruta = excluded.ruta,"
+                           " alias_plegado = excluded.alias_plegado",
+                           -1, &s, nullptr) != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    ligarTexto(s, 1, limpio);
+    ligarTexto(s, 2, plegar(limpio));
+    ligarTexto(s, 3, ruta);
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    if (!ok) m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+    sqlite3_finalize(s);
+    return ok;
+}
+
+bool Indice::quitarAlias(const QString& alias) {
+    if (!m_db) return false;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "DELETE FROM alias WHERE alias = ?", -1, &s, nullptr)
+        != SQLITE_OK)
+        return false;
+    ligarTexto(s, 1, alias.trimmed());
+    const bool ok = sqlite3_step(s) == SQLITE_DONE && sqlite3_changes(m_db) > 0;
+    sqlite3_finalize(s);
+    return ok;
+}
+
+QStringList Indice::aliasDe(const QString& ruta) const {
+    QStringList r;
+    if (!m_db) return r;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "SELECT alias FROM alias WHERE ruta = ? ORDER BY alias",
+                           -1, &s, nullptr) != SQLITE_OK)
+        return r;
+    ligarTexto(s, 1, ruta);
+    while (sqlite3_step(s) == SQLITE_ROW) r.append(textoDe(s, 0));
+    sqlite3_finalize(s);
+    return r;
+}
+
+QList<QPair<QString, QString>> Indice::alias() const {
+    QList<QPair<QString, QString>> r;
+    if (!m_db) return r;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "SELECT alias, ruta FROM alias ORDER BY alias", -1, &s,
+                           nullptr) != SQLITE_OK)
+        return r;
+    while (sqlite3_step(s) == SQLITE_ROW) r.append({textoDe(s, 0), textoDe(s, 1)});
+    sqlite3_finalize(s);
+    return r;
+}
+
+// ── lo que se ha ido haciendo ───────────────────────────────────────────────
+
+bool Indice::apuntarActividad(ClaseActividad clase, const QString& texto,
+                              const QString& detalle) {
+    if (!m_db || texto.trimmed().isEmpty()) return false;
+
+    // Lo mismo dos veces seguidas no se apunta dos veces: repetir una cuenta
+    // llenaría la lista de copias.
+    sqlite3_stmt* mirar = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "SELECT texto FROM actividad ORDER BY cuando DESC, id DESC"
+                           " LIMIT 1",
+                           -1, &mirar, nullptr) == SQLITE_OK) {
+        QString ultimo;
+        if (sqlite3_step(mirar) == SQLITE_ROW) ultimo = textoDe(mirar, 0);
+        sqlite3_finalize(mirar);
+        if (ultimo == texto) return true;
+    }
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "INSERT INTO actividad (cuando, clase, texto, detalle)"
+                           " VALUES (?, ?, ?, ?)",
+                           -1, &s, nullptr) != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    sqlite3_bind_int64(s, 1, QDateTime::currentMSecsSinceEpoch());
+    sqlite3_bind_int(s, 2, static_cast<int>(clase));
+    ligarTexto(s, 3, texto);
+    ligarTexto(s, 4, detalle);
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    sqlite3_finalize(s);
+
+    // No se guarda un diario infinito: con los últimos doscientos sobra.
+    ejecutar(QStringLiteral(
+        "DELETE FROM actividad WHERE id NOT IN"
+        " (SELECT id FROM actividad ORDER BY cuando DESC, id DESC LIMIT 200)"));
+    return ok;
+}
+
+QList<Actividad> Indice::ultimaActividad(int cuantas) const {
+    QList<Actividad> r;
+    if (!m_db || cuantas <= 0) return r;
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "SELECT clase, texto, detalle, cuando FROM actividad"
+                           " ORDER BY cuando DESC, id DESC LIMIT ?",
+                           -1, &s, nullptr) != SQLITE_OK)
+        return r;
+    sqlite3_bind_int(s, 1, cuantas);
+    while (sqlite3_step(s) == SQLITE_ROW) {
+        Actividad a;
+        a.clase = static_cast<ClaseActividad>(sqlite3_column_int(s, 0));
+        a.texto = textoDe(s, 1);
+        a.detalle = textoDe(s, 2);
+        a.cuando = QDateTime::fromMSecsSinceEpoch(sqlite3_column_int64(s, 3));
+        r.append(a);
+    }
+    sqlite3_finalize(s);
+    return r;
+}
+
+bool Indice::olvidarLaActividad() {
+    return ejecutar(QStringLiteral("DELETE FROM actividad"));
+}
+
 // ── contenido de los archivos ───────────────────────────────────────────────
 
 bool Indice::indexarContenido(const QString& ruta, const QString& texto) {
     if (!m_db || ruta.isEmpty()) return false;
     olvidarContenido(ruta);
+    return anadirContenido(ruta, texto);
+}
 
+bool Indice::anadirContenido(const QString& ruta, const QString& texto) {
+    if (!m_db || ruta.isEmpty()) return false;
+
+    // La ruta va en su tabla, con su clave; el texto, en la de texto completo,
+    // apuntando a esa misma fila por su número.
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "INSERT INTO contenido (ruta, texto) VALUES (?, ?)", -1,
-                           &s, nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(m_db,
+                           "INSERT INTO contenido_rutas (ruta) VALUES (?)"
+                           " ON CONFLICT(ruta) DO NOTHING",
+                           -1, &s, nullptr) != SQLITE_OK) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
         return false;
     }
     ligarTexto(s, 1, ruta);
+    const bool metida = sqlite3_step(s) == SQLITE_DONE;
+    sqlite3_finalize(s);
+    if (!metida) return false;
+
+    const qint64 id = idDeLaRutaConContenido(ruta);
+    if (id <= 0) return false;
+
+    if (sqlite3_prepare_v2(m_db, "INSERT INTO contenido (rowid, texto) VALUES (?, ?)",
+                           -1, &s, nullptr) != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    sqlite3_bind_int64(s, 1, id);
     ligarTexto(s, 2, texto);
     const bool ok = sqlite3_step(s) == SQLITE_DONE;
     if (!ok) m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
@@ -228,34 +382,64 @@ bool Indice::indexarContenido(const QString& ruta, const QString& texto) {
     return ok;
 }
 
+qint64 Indice::idDeLaRutaConContenido(const QString& ruta) const {
+    if (!m_db) return 0;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "SELECT id FROM contenido_rutas WHERE ruta = ?", -1, &s,
+                           nullptr) != SQLITE_OK)
+        return 0;
+    ligarTexto(s, 1, ruta);
+    const qint64 id = sqlite3_step(s) == SQLITE_ROW ? sqlite3_column_int64(s, 0) : 0;
+    sqlite3_finalize(s);
+    return id;
+}
+
 bool Indice::olvidarContenido(const QString& ruta) {
     if (!m_db) return false;
+
+    const qint64 id = idDeLaRutaConContenido(ruta);
+    if (id <= 0) return true;  // no estaba, que es lo que se queria
+
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "DELETE FROM contenido WHERE ruta = ?", -1, &s,
+    if (sqlite3_prepare_v2(m_db, "DELETE FROM contenido WHERE rowid = ?", -1, &s,
+                           nullptr) == SQLITE_OK) {
+        sqlite3_bind_int64(s, 1, id);
+        sqlite3_step(s);
+        sqlite3_finalize(s);
+    }
+
+    if (sqlite3_prepare_v2(m_db, "DELETE FROM contenido_rutas WHERE id = ?", -1, &s,
                            nullptr) != SQLITE_OK)
         return false;
-    ligarTexto(s, 1, ruta);
+    sqlite3_bind_int64(s, 1, id);
     const bool ok = sqlite3_step(s) == SQLITE_DONE;
     sqlite3_finalize(s);
     return ok;
 }
 
 bool Indice::tieneContenido(const QString& ruta) const {
-    if (!m_db) return false;
+    // Una consulta por clave, no un recorrido: la ruta esta indexada.
+    return idDeLaRutaConContenido(ruta) > 0;
+}
+
+QSet<QString> Indice::rutasConContenido() const {
+    QSet<QString> rutas;
+    if (!m_db) return rutas;
+
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT 1 FROM contenido WHERE ruta = ? LIMIT 1", -1, &s,
-                           nullptr) != SQLITE_OK)
-        return false;
-    ligarTexto(s, 1, ruta);
-    const bool hay = sqlite3_step(s) == SQLITE_ROW;
+    if (sqlite3_prepare_v2(m_db, "SELECT ruta FROM contenido_rutas", -1, &s, nullptr)
+        != SQLITE_OK)
+        return rutas;
+
+    while (sqlite3_step(s) == SQLITE_ROW) rutas.insert(textoDe(s, 0));
     sqlite3_finalize(s);
-    return hay;
+    return rutas;
 }
 
 qint64 Indice::archivosConContenido() const {
     if (!m_db) return 0;
     sqlite3_stmt* s = nullptr;
-    if (sqlite3_prepare_v2(m_db, "SELECT COUNT(*) FROM contenido", -1, &s, nullptr)
+    if (sqlite3_prepare_v2(m_db, "SELECT COUNT(*) FROM contenido_rutas", -1, &s, nullptr)
         != SQLITE_OK)
         return 0;
     qint64 n = 0;
@@ -277,10 +461,19 @@ QStringList Indice::buscarEnContenido(const QString& texto, int limite) const {
     if (limpio.isEmpty()) return r;
     const QString consulta = QLatin1Char('"') + limpio + QLatin1String("\"*");
 
+    // Sin ordenar por relevancia a propósito.
+    //
+    // La consulta lleva un comodín al final, así que "not" casa con miles de
+    // palabras distintas. Pedirle a la tabla que las puntúe todas para quedarse
+    // con cinco costaba medio segundo por cada tecla que se pulsaba. Sin ese
+    // orden, se para en cuanto tiene las que se le piden — y el orden en que se
+    // enseñan lo decide luego el buscador con su propio criterio, que es el que
+    // vale.
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(m_db,
-                           "SELECT ruta FROM contenido WHERE contenido MATCH ?"
-                           " ORDER BY rank LIMIT ?",
+                           "SELECT r.ruta FROM contenido c"
+                           " JOIN contenido_rutas r ON r.id = c.rowid"
+                           " WHERE c.texto MATCH ? LIMIT ?",
                            -1, &s, nullptr) != SQLITE_OK) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
         return r;
@@ -300,8 +493,9 @@ bool Indice::anadirSuelta(const Entrada& e) {
     if (sqlite3_prepare_v2(m_db,
                            "INSERT OR REPLACE INTO entradas"
                            " (volumen, ruta, nombre, nombre_plegado, extension, tamano,"
-                           "  elementos, creado, modificado, tipo, ref, ref_padre, sistema)"
-                           " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                           "  elementos, creado, modificado, tipo, ref, ref_padre, sistema,"
+                           "  ruta_hash)"
+                           " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                            -1, &s, nullptr) != SQLITE_OK) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
         return false;
@@ -325,6 +519,7 @@ bool Indice::anadirSuelta(const Entrada& e) {
     sqlite3_bind_int64(s, 11, static_cast<sqlite3_int64>(e.ref));
     sqlite3_bind_int64(s, 12, static_cast<sqlite3_int64>(e.refPadre));
     sqlite3_bind_int(s, 13, e.sistema ? 1 : 0);
+    sqlite3_bind_int64(s, 14, static_cast<sqlite3_int64>(numeroDeLaRuta(e.ruta)));
 
     const bool ok = sqlite3_step(s) == SQLITE_DONE;
     if (!ok) m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
@@ -362,8 +557,35 @@ bool Indice::quitarPorRef(const QString& volumen, quint64 ref) {
     return ok && cambios > 0;
 }
 
-int Indice::quitarRama(const QString& volumen, const QString& ruta) {
+// Los números de las entradas que cuelgan de una carpeta, ella incluida.
+QList<qint64> Indice::idsDeLaRama(const QString& volumen, const QString& ruta) const {
+    QList<qint64> ids;
+    if (!m_db || ruta.isEmpty()) return ids;
+
+    const QString conBarra =
+        ruta.endsWith(QLatin1Char('\\')) ? ruta : ruta + QLatin1Char('\\');
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "SELECT id FROM entradas WHERE volumen = ?"
+                           " AND (ruta = ? OR substr(ruta, 1, ?) = ?)",
+                           -1, &s, nullptr) != SQLITE_OK)
+        return ids;
+
+    ligarTexto(s, 1, volumen);
+    ligarTexto(s, 2, ruta);
+    sqlite3_bind_int(s, 3, conBarra.size());
+    ligarTexto(s, 4, conBarra);
+    while (sqlite3_step(s) == SQLITE_ROW) ids.append(sqlite3_column_int64(s, 0));
+    sqlite3_finalize(s);
+    return ids;
+}
+
+int Indice::quitarRama(const QString& volumen, const QString& ruta,
+                       QList<qint64>* idsFuera) {
     if (!m_db || ruta.isEmpty()) return 0;
+
+    // Quién se va, antes de que se vaya.
+    if (idsFuera) *idsFuera = idsDeLaRama(volumen, ruta);
     // Se compara el principio de la ruta carácter a carácter en vez de con un
     // patrón: una ruta puede llevar los mismos signos que usa LIKE.
     const QString conBarra = ruta.endsWith(QLatin1Char('\\')) ? ruta
@@ -387,8 +609,14 @@ int Indice::quitarRama(const QString& volumen, const QString& ruta) {
 }
 
 int Indice::renombrarRama(const QString& volumen, const QString& rutaVieja,
-                          const QString& rutaNueva, const QString& nombreNuevo) {
+                          const QString& rutaNueva, const QString& nombreNuevo,
+                          QList<qint64>* idsFuera) {
     if (!m_db || rutaVieja.isEmpty() || rutaNueva.isEmpty()) return 0;
+
+    // A quiénes les cambia la ruta. Son los mismos de antes y de después: lo
+    // que cambia es dónde están, así que el buscador los quita y los vuelve a
+    // meter con su ruta nueva.
+    if (idsFuera) *idsFuera = idsDeLaRama(volumen, rutaVieja);
 
     // Las dos actualizaciones van juntas. Si quien llama ya tiene una
     // transacción abierta —el vigilante la abre para todo el lote de cambios—
@@ -404,28 +632,33 @@ int Indice::renombrarRama(const QString& volumen, const QString& rutaVieja,
 
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(m_db,
-                           "UPDATE entradas SET ruta = ? || substr(ruta, ?)"
+                           "UPDATE entradas SET ruta = ? || substr(ruta, ?),"
+                           " ruta_hash = lemon_num(? || substr(ruta, ?))"
                            " WHERE volumen = ? AND substr(ruta, 1, ?) = ?",
                            -1, &s, nullptr) == SQLITE_OK) {
         ligarTexto(s, 1, nuevaConBarra);
         sqlite3_bind_int(s, 2, viejaConBarra.size() + 1);
-        ligarTexto(s, 3, volumen);
-        sqlite3_bind_int(s, 4, viejaConBarra.size());
-        ligarTexto(s, 5, viejaConBarra);
+        ligarTexto(s, 3, nuevaConBarra);
+        sqlite3_bind_int(s, 4, viejaConBarra.size() + 1);
+        ligarTexto(s, 5, volumen);
+        sqlite3_bind_int(s, 6, viejaConBarra.size());
+        ligarTexto(s, 7, viejaConBarra);
         if (sqlite3_step(s) == SQLITE_DONE) cuantas += sqlite3_changes(m_db);
         sqlite3_finalize(s);
     }
 
     // Y después la propia entrada, que además cambia de nombre.
     if (sqlite3_prepare_v2(m_db,
-                           "UPDATE entradas SET ruta = ?, nombre = ?, nombre_plegado = ?"
+                           "UPDATE entradas SET ruta = ?, nombre = ?, nombre_plegado = ?,"
+                           " ruta_hash = ?"
                            " WHERE volumen = ? AND ruta = ?",
                            -1, &s, nullptr) == SQLITE_OK) {
         ligarTexto(s, 1, rutaNueva);
         ligarTexto(s, 2, nombreNuevo);
         ligarTexto(s, 3, plegar(nombreNuevo));
-        ligarTexto(s, 4, volumen);
-        ligarTexto(s, 5, rutaVieja);
+        sqlite3_bind_int64(s, 4, static_cast<sqlite3_int64>(numeroDeLaRuta(rutaNueva)));
+        ligarTexto(s, 5, volumen);
+        ligarTexto(s, 6, rutaVieja);
         if (sqlite3_step(s) == SQLITE_DONE) cuantas += sqlite3_changes(m_db);
         sqlite3_finalize(s);
     }

@@ -295,6 +295,15 @@ Pastilla::Pastilla(QWidget* padre) : QWidget(padre) {
     setFocusPolicy(Qt::TabFocus);
 }
 
+void Pastilla::establecerSoloLectura(bool solo) {
+    if (m_soloLectura == solo) return;
+    m_soloLectura = solo;
+    setCursor(solo ? Qt::ArrowCursor : Qt::PointingHandCursor);
+    setFocusPolicy(solo ? Qt::NoFocus : Qt::TabFocus);
+    m_encima = false;
+    update();
+}
+
 void Pastilla::establecerTexto(const QString& texto) {
     if (m_texto == texto) return;
     m_texto = texto;
@@ -335,12 +344,14 @@ void Pastilla::paintEvent(QPaintEvent*) {
 }
 
 void Pastilla::mouseReleaseEvent(QMouseEvent* e) {
+    if (m_soloLectura) return;
     if (e->button() == Qt::LeftButton && rect().contains(e->pos())) emit pulsada();
 }
 
 void Pastilla::keyPressEvent(QKeyEvent* e) {
-    if (e->key() == Qt::Key_Space || e->key() == Qt::Key_Return
-        || e->key() == Qt::Key_Enter) {
+    if (!m_soloLectura
+        && (e->key() == Qt::Key_Space || e->key() == Qt::Key_Return
+            || e->key() == Qt::Key_Enter)) {
         emit pulsada();
         return;
     }
@@ -348,6 +359,7 @@ void Pastilla::keyPressEvent(QKeyEvent* e) {
 }
 
 void Pastilla::enterEvent(QEnterEvent*) {
+    if (m_soloLectura) return;
     m_encima = true;
     update();
 }

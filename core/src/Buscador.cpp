@@ -9,6 +9,7 @@
 #include <cstring>
 #include <limits>
 
+#include "lemon/Calculadora.h"
 #include "lemon/Indice.h"
 
 namespace lemon {
@@ -243,6 +244,10 @@ QString nombreDeGrupo(ClaseGrupo g) {
         case ClaseGrupo::Recientes:    return QStringLiteral("Recientes");
         case ClaseGrupo::Patron:       return QStringLiteral("Patrón");
         case ClaseGrupo::Web:          return QStringLiteral("Web");
+        case ClaseGrupo::Cuenta:       return QStringLiteral("Cuenta");
+        case ClaseGrupo::Actividad:    return QStringLiteral("Lo último");
+        case ClaseGrupo::Herramientas: return QStringLiteral("Para instalar");
+        case ClaseGrupo::Portapapeles: return QStringLiteral("Lo que copiaste");
     }
     return {};
 }
@@ -639,6 +644,44 @@ Resultados Buscador::buscar(const Consulta& c) const {
     Resultados res;
     const QString texto = c.texto.trimmed();
 
+    // "instalar" enseña las herramientas, y nada más.
+    //
+    // Va antes que todo y corta: quien escribe eso no busca un archivo suyo
+    // que se llame así, busca qué puede ponerse en el equipo. Mezclarlo con
+    // el resto solo estorbaría.
+    QString queInstalar;
+    if (pideInstalar(texto, &queInstalar)) {
+        Grupo g;
+        g.clase = ClaseGrupo::Herramientas;
+        for (const Herramienta& h : buscarHerramientas(queInstalar, c.limite)) {
+            Resultado r;
+            r.clase = ClaseGrupo::Herramientas;
+            r.herramienta = h;
+            r.como = plegar(h.nombre) == plegar(queInstalar) ? Coincidencia::Exacta
+                                                            : Coincidencia::PorElPrincipio;
+            g.filas.append(r);
+        }
+        if (!g.filas.isEmpty()) res.grupos.append(g);
+        res.msTardados = reloj.elapsed();
+        return res;
+    }
+
+    // Una cuenta va delante de todo. No quita resultados: quien escribe "5*5"
+    // ve el 25 arriba, y debajo lo que se llame asi si es que hay algo.
+    if (const Cuenta cuenta = calcular(texto)) {
+        Grupo g;
+        g.clase = ClaseGrupo::Cuenta;
+        Resultado r;
+        r.clase = ClaseGrupo::Cuenta;
+        r.titulo = cuenta.comoSeLee;
+        r.subtitulo = texto;
+        r.como = Coincidencia::Exacta;
+        g.filas.append(r);
+        res.grupos.append(g);
+        res.hayCuenta = true;
+        res.cuenta = cuenta.comoSeLee;
+    }
+
     const QStringList listaFavoritos = m_indice.favoritos();
     const QSet<QString> favoritos(listaFavoritos.constBegin(), listaFavoritos.constEnd());
     res.totalFavoritos = favoritos.size();
@@ -730,6 +773,24 @@ Resultados Buscador::buscar(const Consulta& c) const {
             res.grupos.append(recientes);
         }
 
+        // Y lo último que se estuvo haciendo: las cuentas resueltas, lo que se
+        // abrió, los comandos. Es lo que hace que abrir Lemon sin escribir no
+        // sea una ventana en blanco.
+        Grupo hecho;
+        hecho.clase = ClaseGrupo::Actividad;
+        for (const Actividad& a : m_indice.ultimaActividad(c.limite)) {
+            Resultado r;
+            r.clase = ClaseGrupo::Actividad;
+            r.claseActividad = a.clase;
+            r.titulo = a.texto;
+            r.subtitulo = a.detalle;
+            hecho.filas.append(r);
+        }
+        if (!hecho.filas.isEmpty()) {
+            recortar(&hecho.filas);
+            res.grupos.append(hecho);
+        }
+
         res.msTardados = reloj.elapsed();
         return res;
     }
@@ -795,10 +856,20 @@ Resultados Buscador::buscar(const Consulta& c) const {
     }
 
     // Dentro de los archivos, si esta activado.
-    if (c.contenido && c.archivos) {
+    //
+    // Con una o dos letras no se busca: en una tabla de texto completo eso
+    // recorre medio indice para devolver todo, y lo que se nota es que Lemon
+    // se atasca justo al empezar a escribir.
+    constexpr int kMinimoParaElContenido = 3;
+    if (c.contenido && c.archivos && texto.size() >= kMinimoParaElContenido) {
         QSet<QString> yaEstan;
         for (const Resultado& r : archivos) yaEstan.insert(r.entrada.ruta);
-        for (const QString& ruta : m_indice.buscarEnContenido(texto, c.limite * 2)) {
+
+        const QStringList delContenido =
+            c.buscarElContenidoAqui ? m_indice.buscarEnContenido(texto, c.limite * 2)
+                                    : c.rutasDeContenido;
+
+        for (const QString& ruta : delContenido) {
             if (yaEstan.contains(ruta)) continue;
             Resultado r;
             r.entrada = m_indice.porRuta(ruta);
@@ -835,6 +906,58 @@ Resultados Buscador::buscar(const Consulta& c) const {
             apps.append(r);
         }
     }
+
+    // Los alias de los favoritos.
+    //
+    // Una carpeta puede llamarse "TollSuite.IntegrationTests" y uno tenerla en
+    // la cabeza como "tolls". Se mira si lo escrito es —o empieza como— algún
+    // alias, y lo que ese alias señala entra arriba del todo.
+    {
+        const QString plegado = plegar(texto);
+        const QList<QPair<QString, QString>> todos = m_indice.alias();
+        for (const auto& par : todos) {
+            const QString suyo = plegar(par.first);
+            if (!suyo.startsWith(plegado)) continue;
+
+            const QString ruta = par.second;
+            // Si ya está por su nombre, se le pone el alias y no se repite.
+            bool yaEstaba = false;
+            for (QList<Resultado>* lista : {&carpetas, &archivos}) {
+                for (Resultado& r : *lista)
+                    if (r.entrada.ruta == ruta) {
+                        r.alias = par.first;
+                        r.como = Coincidencia::Exacta;
+                        yaEstaba = true;
+                    }
+            }
+            if (yaEstaba) continue;
+
+            Resultado r;
+            r.entrada = m_indice.porRuta(ruta);
+            r.alias = par.first;
+            r.como = suyo == plegado ? Coincidencia::Exacta
+                                     : Coincidencia::PorElPrincipio;
+            if (r.entrada.ruta.isEmpty()) {
+                // Puede ser una aplicación: los favoritos las aceptan.
+                for (const Aplicacion& a : m_indice.aplicaciones()) {
+                    if (a.lanzador != ruta) continue;
+                    r.app = a;
+                    r.esAplicacion = true;
+                    r.clase = ClaseGrupo::Aplicaciones;
+                    break;
+                }
+                if (!r.esAplicacion) continue;
+                apps.append(r);
+                continue;
+            }
+            r.clase = r.entrada.esCarpeta() ? ClaseGrupo::Carpetas : ClaseGrupo::Archivos;
+            if (r.entrada.esCarpeta())
+                carpetas.append(r);
+            else
+                archivos.append(r);
+        }
+    }
+
 
     for (QList<Resultado>* lista : {&apps, &carpetas, &archivos}) {
         acabarDePuntuar(lista);

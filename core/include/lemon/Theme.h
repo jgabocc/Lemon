@@ -83,8 +83,17 @@ struct Tema {
 // Todas en píxeles lógicos al 100 % de escala. Qt las escala solo.
 namespace medida {
 
-inline constexpr int ventanaAncho = 820;
-inline constexpr int ventanaAlto  = 650;
+// La ventana es más ancha y más alta que la de la maqueta, por indicación
+// expresa: con las medidas de allí, el panel de detalles salía cortado por la
+// derecha y no se leía la ruta ni cabía el botón de abrir. La otra salida era
+// encoger el detalle, y eso deja las letras ilegibles.
+//
+// Lo que no cambia son las relaciones que la maqueta fija, que se conservan
+// todas: el escenario centrado con 90 px libres a cada lado, la barra llegando
+// justo al borde derecho, la rodaja en reposo centrada, y la rodaja abierta
+// tapando exactamente 24 px de la barra.
+inline constexpr int ventanaAncho = 980;
+inline constexpr int ventanaAlto  = 718;
 inline constexpr int margenSuperior = 40;
 
 // El escenario útil dentro de la ventana: donde de verdad se dibuja algo.
@@ -93,10 +102,11 @@ inline constexpr int margenSuperior = 40;
 // 650. La maqueta, que manda en las medidas, usa uno de 640, y solo con 640
 // cuadran las otras dos cifras que la propia sección fija: la rodaja en reposo
 // queda centrada (264 + 112/2 = 320 = 640/2) y la barra llega justo al borde
-// derecho (72 + 568 = 640). Con 650 ninguna de las dos encaja. Se toma 640 y el
-// margen libre resulta de 90 px a cada lado.
-inline constexpr int escenarioAncho = 640;
-inline constexpr int escenarioAlto  = 520;
+// derecho (72 + 568 = 640). Con 650 ninguna de las dos encaja. Se tomó 640, y
+// de ahí salen las proporciones que se conservan al ensanchar la ventana: el
+// margen libre sigue siendo de 90 px a cada lado.
+inline constexpr int escenarioAncho = 800;
+inline constexpr int escenarioAlto  = 588;
 inline constexpr int margenLateral = (ventanaAncho - escenarioAncho) / 2;  // 90
 
 inline constexpr int rodajaReposo = 112;
@@ -105,14 +115,14 @@ inline constexpr int haloTamano = 196;
 inline constexpr int haloDesenfoque = 32;
 
 // Posición de la rodaja dentro del escenario (coordenadas de la maqueta).
-inline constexpr int rodajaReposoX = 264;
+inline constexpr int rodajaReposoX = 344;  // centrada: 344 + 112/2 = 400
 inline constexpr int rodajaReposoY = 4;
 inline constexpr int rodajaAbiertaX = 0;
 inline constexpr int rodajaAbiertaY = 8;
 inline constexpr double rodajaGiroAbierta = -14.0;  // grados
 inline constexpr double rodajaRespiracion = 1.03;   // escala máxima en reposo
 
-inline constexpr int barraAncho = 568;
+inline constexpr int barraAncho = 728;  // 72 + 728 = 800, justo al borde
 inline constexpr int barraAltoMinimo = 64;
 inline constexpr int barraX = 72;   // 24 px quedan ocultos tras la rodaja
 inline constexpr int barraY = 24;
@@ -128,8 +138,8 @@ inline constexpr int barraSolape = 24;  // lo que la rodaja tapa de la barra
 inline constexpr int lupaLado = 17;
 inline constexpr int lupaHueco = 10;  // entre la lupa y el texto
 
-inline constexpr int panelAncho = 568;
-inline constexpr int panelAlto = 352;
+inline constexpr int panelAncho = 728;
+inline constexpr int panelAlto = 420;
 inline constexpr int panelRadio = 18;
 inline constexpr int panelSeparacion = 10;  // hueco entre la barra y el panel
 
@@ -139,7 +149,9 @@ inline constexpr int filaMargenLateral = 6;
 inline constexpr int filaRadio = 9;
 inline constexpr int filaIcono = 27;
 inline constexpr int filaIconoRadio = 7;
-inline constexpr int detallesAncho = 214;
+// El panel de detalles. Más ancho que en la maqueta: con 214 la ruta de un
+// archivo se partía en cuatro líneas y el botón de abrir quedaba cortado.
+inline constexpr int detallesAncho = 268;
 inline constexpr int pieAlto = 31;
 
 // La pantalla de configuración, que ocupa el panel entero y entra desde la
@@ -152,6 +164,9 @@ inline constexpr int configGrupoArriba = 14;
 inline constexpr int configGrupoAbajo = 4;
 inline constexpr int configFilaVertical = 8;
 inline constexpr int configFilaHueco = 12;
+// Las pestanas de la configuracion, debajo del titulo: separan lo que antes
+// era una sola columna larguisima.
+inline constexpr int configPestanasHueco = 12;
 inline constexpr int configBarraAncho = 9;
 inline constexpr int configRadio = 18;
 

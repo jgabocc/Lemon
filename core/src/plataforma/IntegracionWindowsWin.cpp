@@ -1,6 +1,8 @@
 #include "lemon/plataforma/IntegracionWindows.h"
 
 #include <QCoreApplication>
+#include <QDebug>
+#include <QProcess>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -10,14 +12,27 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <taskschd.h>
 #endif
 
 namespace lemon::integracion {
+
+void queNoSalgaConsola(QProcess* proceso) {
+    if (!proceso) return;
+    proceso->setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments* args) {
+            args->flags |= CREATE_NO_WINDOW;
+            args->startupInfo->dwFlags |= STARTF_USESHOWWINDOW;
+            args->startupInfo->wShowWindow = SW_HIDE;
+        });
+}
 
 namespace {
 
 // La clave del registro donde Windows apunta lo que arranca con la sesión.
 const char kRun[] = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const char kRunDelEquipo[] =
+    "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run";
 const char kNombreRun[] = "Lemon";
 
 // El menú del clic derecho sobre el fondo de una carpeta abierta en el
@@ -46,27 +61,220 @@ void avisarAlExplorador() {
 }  // namespace
 
 // ── arrancar con Windows ────────────────────────────────────────────────────
+//
+// Con una tarea programada, no con la clave `Run` del registro.
+//
+// Y no por gusto: **Windows nunca arranca desde `Run` un programa que pide
+// permisos de administrador**. No sale ningún aviso al iniciar sesión, no falla
+// nada visible; simplemente se lo salta. Lemon pide administrador porque lo
+// necesita —el diario de cambios de un disco no se lee sin él—, así que por ahí
+// no hay manera.
+//
+// El planificador de tareas sí sabe arrancar algo elevado al iniciar sesión, sin
+// preguntar y sin ventana. Es lo que hace cualquier programa que necesite
+// permisos y quiera estar desde el principio.
+//
+// La entrada vieja de `Run` se sigue quitando cuando se apaga esto, para no
+// dejar tirado lo que pusieron las versiones anteriores.
 
-bool arrancaConWindows() {
-    QSettings run(QString::fromLatin1(kRun), QSettings::NativeFormat);
-    return !run.value(QString::fromLatin1(kNombreRun)).toString().isEmpty();
+namespace {
+
+const wchar_t kNombreTarea[] = L"Lemon";
+const wchar_t kCarpetaTareas[] = L"\\";
+
+// Un puntero de COM que se suelta solo. Aquí se piden seis o siete objetos
+// seguidos y cada `return` por el medio tendría que acordarse de todos.
+template <typename T>
+class Suyo {
+public:
+    ~Suyo() { if (p) p->Release(); }
+    T** operator&() { return &p; }
+    T* operator->() const { return p; }
+    explicit operator bool() const { return p != nullptr; }
+    T* get() const { return p; }
+
+private:
+    T* p = nullptr;
+};
+
+// Una cadena de COM que se suelta sola.
+class Texto {
+public:
+    explicit Texto(const wchar_t* t) : b(SysAllocString(t)) {}
+    ~Texto() { if (b) SysFreeString(b); }
+    operator BSTR() const { return b; }
+
+private:
+    BSTR b = nullptr;
+};
+
+// COM tiene que estar puesto, y puede que ya lo esté por otro sitio.
+class ConCom {
+public:
+    ConCom() {
+        const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        m_nuestro = SUCCEEDED(hr);
+    }
+    ~ConCom() { if (m_nuestro) CoUninitialize(); }
+
+private:
+    bool m_nuestro = false;
+};
+
+// La carpeta raíz del planificador, ya conectada.
+bool abrirElPlanificador(Suyo<ITaskService>& servicio, Suyo<ITaskFolder>& carpeta) {
+    HRESULT hr = CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_ITaskService, reinterpret_cast<void**>(&servicio));
+    if (FAILED(hr)) { qWarning("planificador: crear %#lx", hr); return false; }
+
+    VARIANT vacio;
+    VariantInit(&vacio);
+    hr = servicio->Connect(vacio, vacio, vacio, vacio);
+    if (FAILED(hr)) { qWarning("planificador: conectar %#lx", hr); return false; }
+
+    const Texto raiz(kCarpetaTareas);
+    hr = servicio->GetFolder(raiz, &carpeta);
+    if (FAILED(hr)) { qWarning("planificador: carpeta %#lx", hr); return false; }
+    return true;
 }
 
-bool establecerArranqueConWindows(bool encendido, const QString& ejecutable) {
-    QSettings run(QString::fromLatin1(kRun), QSettings::NativeFormat);
-    if (!encendido) {
-        run.remove(QString::fromLatin1(kNombreRun));
-        run.sync();
-        return run.status() == QSettings::NoError;
+bool quitarLaTarea() {
+    ConCom com;
+    Suyo<ITaskService> servicio;
+    Suyo<ITaskFolder> carpeta;
+    if (!abrirElPlanificador(servicio, carpeta)) return false;
+
+    const Texto nombre(kNombreTarea);
+    const HRESULT hr = carpeta->DeleteTask(nombre, 0);
+    // Que no estuviera es exactamente lo que se quería.
+    return SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+}
+
+bool ponerLaTarea(const QString& programa) {
+    ConCom com;
+    Suyo<ITaskService> servicio;
+    Suyo<ITaskFolder> carpeta;
+    if (!abrirElPlanificador(servicio, carpeta)) return false;
+
+    Suyo<ITaskDefinition> tarea;
+    if (FAILED(servicio->NewTask(0, &tarea))) return false;
+
+    // Lo que se lee en el planificador si alguien va a mirar.
+    {
+        Suyo<IRegistrationInfo> quien;
+        if (SUCCEEDED(tarea->get_RegistrationInfo(&quien))) {
+            const Texto autor(L"Lemon");
+            const Texto que(L"Deja Lemon esperando en la bandeja al iniciar sesión.");
+            quien->put_Author(autor);
+            quien->put_Description(que);
+        }
     }
 
-    // --bandeja: al arrancar con el sistema Lemon se queda esperando en la
-    // bandeja, sin abrir la ventana en la cara de nadie.
-    const QString linea =
-        entreComillas(rutaDelPrograma(ejecutable)) + QStringLiteral(" --bandeja");
-    run.setValue(QString::fromLatin1(kNombreRun), linea);
-    run.sync();
-    return run.status() == QSettings::NoError;
+    // Elevado, y solo para quien inicie sesión. Esta es la línea que hace que
+    // todo esto exista: `TASK_RUNLEVEL_HIGHEST` es lo que la clave `Run` no
+    // sabe hacer.
+    {
+        Suyo<IPrincipal> quien;
+        if (FAILED(tarea->get_Principal(&quien))) return false;
+        quien->put_RunLevel(TASK_RUNLEVEL_HIGHEST);
+        quien->put_LogonType(TASK_LOGON_INTERACTIVE_TOKEN);
+    }
+
+    // Un buscador no es una tarea de mantenimiento: no se para porque el
+    // portátil vaya con batería, ni se le corta a las horas, ni se reintenta.
+    {
+        Suyo<ITaskSettings> como;
+        if (SUCCEEDED(tarea->get_Settings(&como))) {
+            como->put_DisallowStartIfOnBatteries(VARIANT_FALSE);
+            como->put_StopIfGoingOnBatteries(VARIANT_FALSE);
+            como->put_StartWhenAvailable(VARIANT_TRUE);
+            como->put_AllowHardTerminate(VARIANT_FALSE);
+            como->put_ExecutionTimeLimit(Texto(L"PT0S"));
+            como->put_MultipleInstances(TASK_INSTANCES_IGNORE_NEW);
+        }
+    }
+
+    // Al iniciar sesión.
+    {
+        Suyo<ITriggerCollection> cuando;
+        if (FAILED(tarea->get_Triggers(&cuando))) return false;
+        Suyo<ITrigger> disparo;
+        if (FAILED(cuando->Create(TASK_TRIGGER_LOGON, &disparo))) return false;
+        const Texto id(L"AlIniciarSesion");
+        disparo->put_Id(id);
+    }
+
+    // Y qué se ejecuta: Lemon, quedándose en la bandeja.
+    {
+        Suyo<IActionCollection> acciones;
+        if (FAILED(tarea->get_Actions(&acciones))) return false;
+        Suyo<IAction> accion;
+        if (FAILED(acciones->Create(TASK_ACTION_EXEC, &accion))) return false;
+        Suyo<IExecAction> ejecutar;
+        if (FAILED(accion->QueryInterface(IID_IExecAction,
+                                          reinterpret_cast<void**>(&ejecutar))))
+            return false;
+
+        const QString nativa = QDir::toNativeSeparators(programa);
+        const Texto ruta(reinterpret_cast<const wchar_t*>(nativa.utf16()));
+        const Texto argumentos(L"--bandeja");
+        const QString donde = QFileInfo(nativa).absolutePath();
+        const Texto carpetaDeTrabajo(
+            reinterpret_cast<const wchar_t*>(QDir::toNativeSeparators(donde).utf16()));
+        ejecutar->put_Path(ruta);
+        ejecutar->put_Arguments(argumentos);
+        ejecutar->put_WorkingDirectory(carpetaDeTrabajo);
+    }
+
+    VARIANT vacio;
+    VariantInit(&vacio);
+    VARIANT sinContrasena;
+    VariantInit(&sinContrasena);
+    sinContrasena.vt = VT_BSTR;
+    sinContrasena.bstrVal = nullptr;
+
+    const Texto nombre(kNombreTarea);
+    Suyo<IRegisteredTask> puesta;
+    const HRESULT hr = carpeta->RegisterTaskDefinition(
+        nombre, tarea.get(), TASK_CREATE_OR_UPDATE, vacio, sinContrasena,
+        TASK_LOGON_INTERACTIVE_TOKEN, vacio, &puesta);
+    if (FAILED(hr)) qWarning("planificador: registrar %#lx", hr);
+    return SUCCEEDED(hr);
+}
+
+bool hayTarea() {
+    ConCom com;
+    Suyo<ITaskService> servicio;
+    Suyo<ITaskFolder> carpeta;
+    if (!abrirElPlanificador(servicio, carpeta)) return false;
+
+    const Texto nombre(kNombreTarea);
+    Suyo<IRegisteredTask> puesta;
+    return SUCCEEDED(carpeta->GetTask(nombre, &puesta)) && puesta;
+}
+
+// Lo que pusieron las versiones que usaban la clave `Run`. Se quita de los dos
+// sitios: el del usuario y el del equipo.
+void quitarLoViejoDelRegistro() {
+    for (const char* donde : {kRun, kRunDelEquipo}) {
+        QSettings run(QString::fromLatin1(donde), QSettings::NativeFormat);
+        if (run.value(QString::fromLatin1(kNombreRun)).toString().isEmpty()) continue;
+        run.remove(QString::fromLatin1(kNombreRun));
+        run.sync();
+    }
+}
+
+}  // namespace
+
+bool arrancaConWindows() { return hayTarea(); }
+
+bool establecerArranqueConWindows(bool encendido, const QString& ejecutable) {
+    // La entrada vieja estorba en los dos casos: si se enciende, arrancaría dos
+    // veces —o ninguna, que es lo que pasaba—; si se apaga, se queda ahí.
+    quitarLoViejoDelRegistro();
+
+    if (!encendido) return quitarLaTarea();
+    return ponerLaTarea(rutaDelPrograma(ejecutable));
 }
 
 // ── "Nueva carpeta con Lemon" ───────────────────────────────────────────────

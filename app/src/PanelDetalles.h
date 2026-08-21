@@ -20,6 +20,8 @@ class QVBoxLayout;
 
 namespace lemon {
 
+class BotonAccion;
+
 class Indice;
 class Miniaturas;
 class ProveedorIconos;
@@ -51,6 +53,8 @@ signals:
     void aviso(const QString& texto);
 
 protected:
+    void resizeEvent(QResizeEvent* e) override;
+
     void paintEvent(QPaintEvent* e) override;
 
 private:
@@ -76,16 +80,19 @@ private:
     QVBoxLayout* m_datosFilas = nullptr;
     ReproductorAudio* m_reproductor = nullptr;
 
+    QWidget* m_dentro = nullptr;   // lo que se desplaza dentro del panel
     QWidget* m_abrirCon = nullptr;
     QPushButton* m_botonAbrirCon = nullptr;
     QPushButton* m_siempreEsta = nullptr;
 
-    QPushButton* m_abrir = nullptr;
-    QPushButton* m_verCarpeta = nullptr;
-    QPushButton* m_copiarRuta = nullptr;
-    QPushButton* m_favorito = nullptr;
-    QPushButton* m_papelera = nullptr;
-    QPushButton* m_borrar = nullptr;
+    // Las acciones son iconos en fila, con su nombre al pasar por encima: con
+    // el texto dentro no cabian en el ancho del panel y salian cortadas.
+    BotonAccion* m_abrir = nullptr;
+    BotonAccion* m_verCarpeta = nullptr;
+    BotonAccion* m_copiarRuta = nullptr;
+    BotonAccion* m_favorito = nullptr;
+    BotonAccion* m_papelera = nullptr;
+    BotonAccion* m_borrar = nullptr;
 };
 
 }  // namespace lemon

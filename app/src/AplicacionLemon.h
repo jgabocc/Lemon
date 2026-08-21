@@ -2,6 +2,8 @@
 // índice y buscador. Lemon vive aquí aunque no haya ninguna ventana abierta.
 #pragma once
 
+#include <QElapsedTimer>
+#include <QFutureWatcher>
 #include <QObject>
 #include <QString>
 
@@ -11,7 +13,8 @@
 #include "lemon/Buscador.h"
 #include "lemon/Escaner.h"
 #include "lemon/Indice.h"
-#include "lemon/LectorDeContenido.h"
+#include "lemon/Ordenes.h"
+#include "lemon/Portapapeles.h"
 #include "lemon/PuentePowerShell.h"
 #include "lemon/Vigilante.h"
 #include "lemon/Theme.h"
@@ -19,12 +22,18 @@
 #include "lemon/plataforma/TemaSistema.h"
 #include "lemon/plataforma/Volumenes.h"
 
+class QProcess;
 class QThread;
 class QTimer;
 
 namespace lemon {
 
+class Bienvenida;
+class VigilanteDelPortapapeles;
+class Recorte;
+
 class IconoBandeja;
+class ServidorOrdenes;
 class Miniaturas;
 class ProveedorIconos;
 class VentanaLemon;
@@ -54,6 +63,12 @@ public:
     // Rehace el índice desde cero, en segundo plano.
     void revisarElIndice();
 
+    // ── la otra puerta ──────────────────────────────────────────────────
+    //
+    // Lo que llega por la consola se atiende con las mismas piezas que usa la
+    // ventana. Es la misma Lemon, pedida de otra forma.
+    Respuesta atenderOrden(const Peticion& orden);
+
 private slots:
     void alCambiarAjuste(const QString& clave, const QVariant& valor);
 
@@ -75,7 +90,22 @@ private:
     void abrirElIndice();
     void lanzarElEscaneo(bool desdeCero);
     void arrancarElVigilante();
+    void aplicarLoGuardado();
     void arrancarElLectorDeContenido();
+    // Lanza la búsqueda dentro de los archivos aparte de la ventana.
+    void buscarElContenidoAparte(const QString& texto);
+
+    Respuesta atenderBusqueda(const Peticion& orden);
+    Respuesta atenderAccion(const Peticion& orden);
+    Respuesta atenderAsociaciones(const Peticion& orden);
+    Respuesta atenderFavoritos(const Peticion& orden);
+    Respuesta atenderIndice(const Peticion& orden);
+    Respuesta atenderPortapapeles(const Peticion& orden);
+    Respuesta atenderComandos(const Peticion& orden);
+    Respuesta atenderConfiguracion(const Peticion& orden);
+    Respuesta atenderRevision(const Peticion& orden);
+    // De «#3» a la ruta que ocupaba ese sitio en la última búsqueda.
+    QString rutaDeLoPedido(const QString& queDijo, QString* errorFuera) const;
     // El prefijo de los comandos, tal como esté configurado.
     QString prefijoDeComandos() const;
     // ¿Lo escrito empieza por el prefijo? Devuelve lo que va después.
@@ -83,9 +113,22 @@ private:
     void asegurarElPuente();
     void lanzarElComando(const QString& comando);
     void pararElLectorDeContenido();
-    void volverABuscar();
-    void actualizarEstadoDelIndice();
-    QString textoDelEstado() const;
+    // `sinPerderLoElegido` cuando la lista se rehace sola —porque llegó lo que
+    // dicen los archivos por dentro, o porque algo cambió en el disco— y no
+    // porque el usuario haya escrito.
+    void volverABuscar(bool sinPerderLoElegido = false);
+    void decirEnLaVentana(const QString& texto);
+    void quizaDarLaBienvenida();
+
+    // ── el portapapeles ─────────────────────────────────────────────────
+    void abrirElPortapapeles();
+    void recortarLaPantalla();
+    void mostrarElPortapapeles();
+    void pegarLoElegido(const Resultado& r);
+    void fijarLoElegido();
+    void editarLoElegido();
+    void quitarLoElegido();
+    bool estoyEnElPortapapeles() const;
 
     Ajustes m_ajustes;
     Tema m_tema = Tema::oscuro();
@@ -101,15 +144,28 @@ private:
     QThread* m_hiloEscaneo = nullptr;
     Escaner* m_escaner = nullptr;
     bool m_escaneando = false;
-    bool m_detectandoCambios = false;
     ProgresoEscaneo m_ultimoProgreso;
 
     // El diario de cambios se lee en su propio hilo: mirar dos discos cada
     // cuarto de segundo no puede notarse en la ventana.
+    // El vigilante trabaja sobre su propia conexión: ver arrancarElVigilante.
+    std::unique_ptr<Indice> m_indiceVigilante;
+
+    // Buscar dentro de los archivos: su propia conexión y su propio hilo, para
+    // que teclear no espere nunca por ello. Se guarda lo último que se buscó y
+    // lo que salió, y solo se usa si sigue valiendo para lo que hay escrito.
+    std::unique_ptr<Indice> m_indiceContenido;
+    QFutureWatcher<QStringList>* m_vigiaDelContenido = nullptr;
+    QString m_textoDelContenido;
+    QStringList m_rutasDelContenido;
+    QString m_contenidoEnMarcha;
     QThread* m_hiloVigilante = nullptr;
     Vigilante* m_vigilante = nullptr;
-    QThread* m_hiloContenido = nullptr;
-    LectorDeContenido* m_lectorContenido = nullptr;
+    // El que lee lo que dicen los archivos por dentro. Proceso aparte: ese
+    // trabajo no puede pasar dentro de la ventana.
+    QProcess* m_indexador = nullptr;
+    // Cuántos archivos le faltaban por leer la última vez que dijo algo.
+    int m_faltaPorLeer = 0;
 
     std::unique_ptr<PuentePowerShell> m_puente;
     // Por dónde va el usuario recorriendo el historial con las flechas.
@@ -117,11 +173,33 @@ private:
     QString m_loQueEstabaEscribiendo;
     // La primera palabra del comando en curso, para reconocer su progreso.
     QString m_herramientaEnCurso;
-    QTimer* m_relojDeCambios = nullptr;  // para volver de "detectando cambios…"
+
+    // Lo último que devolvió «lemon search», para que «lemon open #3» sepa de
+    // qué está hablando.
+    QList<Resultado> m_ultimaBusqueda;
+    std::unique_ptr<ServidorOrdenes> m_servidor;
+    // La bienvenida de la primera vez. Nula despues de verse.
+    Bienvenida* m_bienvenida = nullptr;
+
+    // Para no rehacer la copia en memoria mientras alguien escribe.
+    QElapsedTimer m_desdeLaUltimaTecla;
+    QElapsedTimer m_desdeLaUltimaRecogida;
+
     QTimer* m_relojDeRecarga = nullptr;  // rehacer la copia en memoria sin molestar
 
     std::unique_ptr<TemaSistema> m_temaSistema;
     std::unique_ptr<AtajoGlobal> m_atajo;
+    // El segundo atajo: el del portapapeles. Es otro objeto porque cada uno
+    // registra su combinacion en su propia ventana de mensajes.
+    std::unique_ptr<AtajoGlobal> m_atajoDelPortapapeles;
+    std::unique_ptr<AtajoGlobal> m_atajoDeLaCaptura;
+    Recorte* m_recorte = nullptr;
+
+    Portapapeles m_portapapeles;
+    VigilanteDelPortapapeles* m_vigilanteDelPortapapeles = nullptr;
+    // Cual se esta editando ahora mismo, o 0. Al editar, la barra deja de
+    // buscar y pasa a ser el texto de eso.
+    qint64 m_editando = 0;
     std::unique_ptr<VentanaLemon> m_ventana;
     std::unique_ptr<IconoBandeja> m_bandeja;
 };

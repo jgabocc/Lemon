@@ -24,9 +24,6 @@ public:
     void establecerVisible(bool visible);
     bool visible() const;
 
-    // Aviso al usuario, sin jerga, cuando algo no sale como debe.
-    void avisar(const QString& titulo, const QString& texto);
-
     void aplicarTema(const Tema& tema);
     void establecerAtajo(const QString& atajo);
 

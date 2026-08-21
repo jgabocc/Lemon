@@ -27,6 +27,14 @@ public:
     ListaResultados(ProveedorIconos* iconos, QWidget* padre = nullptr);
 
     void mostrar(const Resultados& resultados, const QString& consulta);
+    // Lo mismo, pero conservando lo que estuviera elegido si sigue estando.
+    //
+    // Se usa cuando la lista se rehace sin que el usuario haya escrito nada:
+    // porque llegó lo que dicen los archivos por dentro, o porque algo cambió
+    // en el disco. Perder la selección ahí cierra el panel de detalles solo,
+    // que es lo que parecía que Lemon hacía por su cuenta.
+    void mostrarConservandoLoElegido(const Resultados& resultados,
+                                     const QString& consulta);
     void aplicarTema(const Tema& tema);
 
     // Qué hay elegido, o nada.

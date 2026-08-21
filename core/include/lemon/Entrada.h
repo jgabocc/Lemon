@@ -69,6 +69,22 @@ struct Exclusion {
     }
 };
 
+// Qué clase de cosa se hizo. Es lo que Lemon enseña al abrirse sin nada
+// escrito, para que la ventana no esté vacía.
+enum class ClaseActividad {
+    Cuenta = 0,   // una cuenta resuelta: "5*5 = 25"
+    Abierto,      // algo que se abrió
+    Comando,      // un comando de la sesión
+    Buscado,      // una búsqueda que terminó en algo
+};
+
+struct Actividad {
+    ClaseActividad clase = ClaseActividad::Abierto;
+    QString texto;     // lo que se lee
+    QString detalle;   // la ruta, el resultado…
+    QDateTime cuando;
+};
+
 // Pliega un texto para poder compararlo sin distinguir mayúsculas ni acentos.
 // Es lo que se guarda aparte para buscar: "Garita-03" y "garíta-03" coinciden.
 QString plegar(const QString& texto);

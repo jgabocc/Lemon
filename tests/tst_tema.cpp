@@ -117,14 +117,16 @@ void PruebaTema::nombresDeModo() {
 
 void PruebaTema::medidasEncajan() {
     using namespace medida;
-    QCOMPARE(ventanaAncho, 820);
-    QCOMPARE(ventanaAlto, 650);
-    // El escenario de la maqueta, centrado en la ventana.
-    QCOMPARE(escenarioAncho, 640);
+    // La ventana es mas ancha y mas alta que la de la maqueta, por indicacion
+    // expresa: con las medidas de alli el panel de detalles salia cortado.
+    QCOMPARE(ventanaAncho, 980);
+    QCOMPARE(ventanaAlto, 718);
+    // El escenario, centrado en la ventana con los mismos 90 px a cada lado.
+    QCOMPARE(escenarioAncho, 800);
     QCOMPARE(escenarioAncho, ventanaAncho - 2 * margenLateral);
     QCOMPARE(margenLateral, 90);
 
-    // La barra empieza en x=72 y mide 568: cabe justa en el escenario.
+    // La barra empieza en x=72 y llega justa al borde derecho del escenario.
     QCOMPARE(barraX + barraAncho, escenarioAncho);
     QCOMPARE(barraSolape, 24);
     // La rodaja abierta tapa exactamente esos 24 px de la barra.
@@ -139,9 +141,13 @@ void PruebaTema::medidasEncajan() {
     QCOMPARE(rodajaReposo, 112);
     QCOMPARE(rodajaAbierta, 96);
     QCOMPARE(haloTamano, 196);
-    QCOMPARE(panelAncho, 568);
-    QCOMPARE(panelAlto, 352);
-    QCOMPARE(detallesAncho, 214);
+    QCOMPARE(panelAncho, 728);
+    QCOMPARE(panelAlto, 420);
+    QCOMPARE(detallesAncho, 268);
+    // El panel y la barra miden lo mismo de ancho, como en la maqueta.
+    QCOMPARE(panelAncho, barraAncho);
+    // Y con el detalle desplegado sigue quedando sitio de sobra para la lista.
+    QVERIFY(panelAncho - detallesAncho > 400);
     QCOMPARE(pieAlto, 31);
 }
 

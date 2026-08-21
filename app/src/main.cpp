@@ -5,6 +5,7 @@
 #include "Acciones.h"
 #include "AplicacionLemon.h"
 #include "Fuentes.h"
+#include "ServidorOrdenes.h"
 #include "VentanaLemon.h"
 
 int main(int argc, char** argv) {
@@ -46,6 +47,21 @@ int main(int argc, char** argv) {
                 nullptr, QStringLiteral("Lemon"),
                 QObject::tr("No se pudo crear la carpeta en %1.").arg(donde));
             return 1;
+        }
+        return 0;
+    }
+
+    // ── un solo Lemon ───────────────────────────────────────────────────
+    //
+    // Si ya hay uno corriendo, este no se pone a vivir en paralelo: le pide al
+    // que manda que se enseñe y se va. Dos Lemon significan dos limones en la
+    // bandeja, y solo uno de ellos tiene tomado el atajo: el otro parece roto
+    // porque al pulsar su icono no pasa nada de lo que se espera.
+    if (lemon::ServidorOrdenes::hayOtroLemon()) {
+        if (!opciones.isSet(enBandeja)) {
+            lemon::Peticion pedir;
+            pedir.nombre = QStringLiteral("show");
+            lemon::ServidorOrdenes::mandarAlQueManda(pedir);
         }
         return 0;
     }

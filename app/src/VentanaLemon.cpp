@@ -1,6 +1,7 @@
 #include "VentanaLemon.h"
 
 #include <QApplication>
+#include <QClipboard>
 #include <QCursor>
 #include <QGraphicsOpacityEffect>
 #include <QKeyEvent>
@@ -12,6 +13,7 @@
 #include <QPauseAnimation>
 #include <QPropertyAnimation>
 #include <QScreen>
+#include <QSoundEffect>
 #include <QSequentialAnimationGroup>
 #include <QTimer>
 #include <QtMath>
@@ -96,6 +98,15 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     m_engranaje = new BotonBarra(BotonBarra::Dibujo::Engranaje, m_cajaBarra);
     m_engranaje->hide();  // sin preferencias que tocar no pinta nada
     connect(m_engranaje, &BotonBarra::pulsado, this, &VentanaLemon::abrirConfiguracion);
+
+    // Y una cruz para volver de la sesión de comandos sin tener que saberse
+    // Escape. Solo está mientras la sesión está abierta.
+    m_salirSesion = new BotonBarra(BotonBarra::Dibujo::Cruz, m_cajaBarra);
+    m_salirSesion->hide();
+    m_salirSesion->setToolTip(tr("Salir de la sesión"));
+    m_salirSesion->setAccessibleName(tr("Salir de la sesión"));
+    connect(m_salirSesion, &BotonBarra::pulsado, this,
+            &VentanaLemon::salirDeLaSesionPedido);
     m_pestanas = new BarraPestanas(m_cajaPanel);
     m_lista = new ListaResultados(iconos, m_cajaPanel);
     m_pie = new PieVentana(m_cajaPanel);
@@ -139,6 +150,14 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
         m_lista->subir();
         actualizarPie();
     });
+    connect(m_campo, &CampoBusqueda::copiarLaSalidaPedida, this, [this] {
+        if (m_modo != Modo::EnSesion || !m_comandos) return;
+        const QString todo = m_comandos->textoPlano();
+        if (todo.isEmpty()) return;
+        if (QClipboard* portapapeles = QGuiApplication::clipboard())
+            portapapeles->setText(todo);
+        emit avisoPedido(tr("Copiado lo que dijeron los comandos."));
+    });
     connect(m_campo, &CampoBusqueda::cerrarPedido, this, [this] {
         // Escape depende de dónde se esté: con la sesión de comandos abierta
         // corta lo que corra o la cierra, y solo entonces cierra Lemon.
@@ -149,6 +168,13 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
         ocultar();
     });
     connect(m_campo, &CampoBusqueda::aceptarPedido, this, [this] {
+        // En el portapapeles, Enter pega lo elegido. Y si se estaba editando,
+        // guarda: de eso se encarga quien recibe la señal, que es el único que
+        // sabe si había algo a medio editar.
+        if (m_modo == Modo::Portapapeles) {
+            if (const Resultado* r = m_lista->elegido()) emit abrirPedido(*r);
+            return;
+        }
         // Con la sesión abierta, o con el prefijo escrito, Enter ejecuta.
         if (m_modo != Modo::Buscando) {
             emit comandoPedido(consulta());
@@ -193,10 +219,19 @@ void VentanaLemon::recolocarContenido() {
     const int textoX =
         medida::barraRellenoIzquierda + medida::lupaLado + medida::lupaHueco;
     int textoDerecha = medida::barraRellenoDerecha;
+    int derechaLibre = barra.width() - medida::barraRellenoDerecha;
     if (m_engranaje && !m_engranaje->isHidden()) {
         const QSize s = m_engranaje->sizeHint();
-        m_engranaje->setGeometry(barra.width() - medida::barraRellenoDerecha - s.width(),
-                                 (barra.height() - s.height()) / 2, s.width(), s.height());
+        derechaLibre -= s.width();
+        m_engranaje->setGeometry(derechaLibre, (barra.height() - s.height()) / 2,
+                                 s.width(), s.height());
+        textoDerecha += s.width() + medida::lupaHueco;
+    }
+    if (m_salirSesion && !m_salirSesion->isHidden()) {
+        const QSize s = m_salirSesion->sizeHint();
+        derechaLibre -= s.width() + medida::lupaHueco;
+        m_salirSesion->setGeometry(derechaLibre, (barra.height() - s.height()) / 2,
+                                   s.width(), s.height());
         textoDerecha += s.width() + medida::lupaHueco;
     }
     const int altoDelTexto =
@@ -205,9 +240,13 @@ void VentanaLemon::recolocarContenido() {
     m_campo->setGeometry(textoX, medida::barraRellenoArriba,
                          qMax(10, barra.width() - textoX - textoDerecha), altoDelTexto);
 
-    // Y la del panel, al alto que tenga.
+    // Y la del panel, al alto que tenga. En un aviso no hay panel: solo la
+    // barra con la frase.
     const QRect panelAhora = areaPanel().toAlignedRect();
     m_cajaPanel->setGeometry(panelAhora);
+    m_cajaPanel->setVisible(m_modo != Modo::Aviso);
+    if (m_campo) m_campo->setVisible(m_modo != Modo::Aviso);
+    if (m_engranaje) m_engranaje->setVisible(m_modo != Modo::Aviso && m_ajustes);
 
     const int anchoDentro = panel.width() - 2;
     m_pestanas->setGeometry(1, 1, anchoDentro, medida::pestanasAlto);
@@ -229,8 +268,13 @@ void VentanaLemon::recolocarContenido() {
     // La sesión de comandos ocupa el mismo hueco que la lista de resultados.
     if (m_comandos) {
         m_comandos->setGeometry(1, 1 + medida::pestanasAlto, anchoDentro, altoDentro);
-        m_comandos->setVisible(m_modo != Modo::Buscando);
-        m_lista->setVisible(m_modo == Modo::Buscando);
+        m_comandos->setVisible(m_modo != Modo::Buscando
+                               && m_modo != Modo::Portapapeles);
+        // La lista se ve buscando y en el portapapeles: en los dos casos es
+        // una lista de cosas que se recorren con las flechas. Lo que la tapa
+        // es la sesion de comandos, que ocupa el panel entero.
+        m_lista->setVisible(m_modo == Modo::Buscando
+                            || m_modo == Modo::Portapapeles);
     }
 
     // La configuración tapa el panel entero, pestañas y pie incluidos.
@@ -265,7 +309,9 @@ void VentanaLemon::establecerModo(Modo modo) {
     if (m_modo == modo) return;
     m_modo = modo;
 
-    if (m_modo == Modo::Buscando && m_comandos) m_comandos->limpiar();
+    if ((m_modo == Modo::Buscando || m_modo == Modo::Portapapeles) && m_comandos)
+        m_comandos->limpiar();
+    if (m_salirSesion) m_salirSesion->setVisible(m_modo == Modo::EnSesion);
     recolocarContenido();
     actualizarPie();
     update();
@@ -287,11 +333,21 @@ void VentanaLemon::abrirConfiguracion() {
 }
 
 void VentanaLemon::actualizarPie() {
+    if (m_modo == Modo::Portapapeles) {
+        m_pie->establecerAtajos({
+            {QStringLiteral("Enter"), QStringLiteral("pega donde estabas")},
+            {QStringLiteral("Ctrl+P"), QStringLiteral("fija o suelta")},
+            {QStringLiteral("F2"), QStringLiteral("edita")},
+            {QStringLiteral("Supr"), QStringLiteral("quita")},
+        });
+        return;
+    }
     if (m_modo == Modo::EnSesion) {
         m_pie->establecerAtajos({
             {QStringLiteral("Enter"), QStringLiteral("ejecuta")},
             {QStringLiteral("Shift+Enter"), QStringLiteral("nueva línea")},
             {QStringLiteral("↑"), QStringLiteral("comando anterior")},
+            {QStringLiteral("Ctrl+C"), QStringLiteral("copia la salida")},
             {QStringLiteral("Esc"), QStringLiteral("salir de la sesión")},
         });
         m_pie->establecerResumen(QStringLiteral("sesión activa"));
@@ -349,8 +405,17 @@ void VentanaLemon::limpiarConsulta() {
 
 Pestana VentanaLemon::pestanaActiva() const { return m_pestanas->activa(); }
 
+void VentanaLemon::mostrarResultadosSinPerderLoElegido(const Resultados& resultados) {
+    m_lista->mostrarConservandoLoElegido(resultados, consulta().trimmed());
+    trasMostrarResultados(resultados);
+}
+
 void VentanaLemon::mostrarResultados(const Resultados& resultados) {
     m_lista->mostrar(resultados, consulta().trimmed());
+    trasMostrarResultados(resultados);
+}
+
+void VentanaLemon::trasMostrarResultados(const Resultados& resultados) {
     m_pestanas->establecerContadores(resultados.total(), resultados.totalAplicaciones,
                                      resultados.totalCarpetas + resultados.totalArchivos,
                                      resultados.totalFavoritos);
@@ -362,9 +427,6 @@ void VentanaLemon::mostrarResultados(const Resultados& resultados) {
     actualizarPie();
 }
 
-void VentanaLemon::establecerEstadoDelIndice(const QString& texto, bool trabajando) {
-    m_pestanas->establecerEstado(texto, trabajando);
-}
 
 // ── geometría ───────────────────────────────────────────────────────────────
 
@@ -517,7 +579,16 @@ void VentanaLemon::abrirODerrarLosDetalles() {
     if (!m_detalles) return;
 
     // Un clic muestra los detalles; sin nada elegido, se recogen.
-    const Resultado* r = m_lista->elegido();
+    //
+    // Los detalles son de lo que se puede mirar: un archivo, una carpeta, una
+    // aplicación. Una cuenta resuelta, un comando de los de antes o una
+    // búsqueda en la web no tienen nada que enseñar en ese panel.
+    const Resultado* elegido = m_lista->elegido();
+    const Resultado* r =
+        (elegido && !elegido->esCuenta() && !elegido->esActividad()
+         && !elegido->esHerramienta() && elegido->clase != ClaseGrupo::Web)
+            ? elegido
+            : nullptr;
     if (r)
         m_detalles->mostrar(*r);
     else if (m_anchoDetalles <= 0.01)
@@ -573,6 +644,12 @@ void VentanaLemon::colocarEnPantalla() {
 
 void VentanaLemon::mostrar() {
     if (isVisible()) return;
+
+    // Lemon suena al aparecer, y solo al aparecer.
+    if (m_sonarAlAbrir && m_sonidoAbrir
+        && m_sonidoAbrir->status() == QSoundEffect::Ready)
+        m_sonidoAbrir->play();
+
     colocarEnPantalla();
     m_apertura = m_anchoBarra = m_altoPanel = m_opacidadContenido = 0.0;
     m_llegoATenerElFoco = false;
@@ -601,6 +678,14 @@ void VentanaLemon::ocultar() {
 void VentanaLemon::alternar() { isVisible() ? ocultar() : mostrar(); }
 
 void VentanaLemon::descartarSesion() {
+    // Con la sesión de comandos abierta no se descarta nada.
+    //
+    // Cerrar la ventana es apartarla, no dar por terminado lo que se estaba
+    // haciendo: la carpeta en la que se estaba, lo que ya se ejecutó y lo que
+    // contestó siguen ahí al volver. Salir de la sesión se pide a propósito,
+    // con Escape o con la cruz de la barra.
+    if (m_modo == Modo::EnSesion) return;
+
     // Al cerrar no queda nada: ni texto, ni selección, ni pestaña elegida.
     m_campo->clear();
     m_lista->quitarSeleccion();
@@ -608,6 +693,96 @@ void VentanaLemon::descartarSesion() {
     m_pestanas->establecerActiva(Pestana::Todo);
     if (m_config && m_config->estaDentro()) m_config->salir();
     emit consultaCambio(QString());
+}
+
+QRect VentanaLemon::zonaEnPantalla(Pieza cual) const {
+    auto deWidget = [](const QWidget* w) {
+        if (!w) return QRect();
+        return QRect(w->mapToGlobal(QPoint(0, 0)), w->size());
+    };
+    switch (cual) {
+        case Pieza::Barra:     return deWidget(m_cajaBarra);
+        case Pieza::Pestanas:  return deWidget(m_pestanas);
+        case Pieza::Lista:     return deWidget(m_lista);
+        case Pieza::Engranaje: return deWidget(m_engranaje);
+        case Pieza::Todo:      break;
+    }
+    // La ventana entera, pero sin el aire de la sombra: lo que se ve.
+    const QRectF dentro = areaEscenario();
+    return QRect(mapToGlobal(dentro.topLeft().toPoint()), dentro.size().toSize());
+}
+
+void VentanaLemon::prepararElSonido() {
+    if (m_sonidoAbrir) return;
+    m_sonidoAbrir = new QSoundEffect(this);
+    m_sonidoAbrir->setSource(QUrl(QStringLiteral("qrc:/sonidos/abrir.wav")));
+}
+
+void VentanaLemon::avisarYDesaparecer(const QString& texto, int cuantoMs) {
+    if (texto.isEmpty()) return;
+
+    m_aviso = texto;
+    establecerModo(Modo::Aviso);
+
+    if (!isVisible()) {
+        mostrar();
+    } else {
+        recolocarContenido();
+        update();
+    }
+
+    if (!m_relojDelAviso) {
+        m_relojDelAviso = new QTimer(this);
+        m_relojDelAviso->setSingleShot(true);
+        connect(m_relojDelAviso, &QTimer::timeout, this, [this] {
+            if (m_modo != Modo::Aviso) return;
+            irseComoVino();
+        });
+    }
+    m_relojDelAviso->start(qMax(200, cuantoMs));
+}
+
+// Cerrarse con la misma animacion de abrir, del reves.
+//
+// Un aviso que se abre con su curva y desaparece de golpe se ve mal, y ademas
+// no hace falta nada nuevo: es la misma animacion andando hacia atras.
+void VentanaLemon::irseComoVino() {
+    if (!isVisible()) return;
+
+    if (movimiento::movimientoReducido() || !m_animApertura) {
+        establecerModo(Modo::Buscando);
+        ocultar();
+        return;
+    }
+
+    m_animApertura->stop();
+    m_animApertura->setDirection(QAbstractAnimation::Backward);
+
+    // Se desengancha al terminar: esta conexion es solo para esta vez.
+    auto* una = new QMetaObject::Connection;
+    *una = connect(m_animApertura, &QAbstractAnimation::finished, this, [this, una] {
+        disconnect(*una);
+        delete una;
+        m_animApertura->setDirection(QAbstractAnimation::Forward);
+        m_latido->stop();
+        establecerModo(Modo::Buscando);
+        ocultar();
+    });
+    m_animApertura->start();
+    m_latido->start();
+}
+
+void VentanaLemon::establecerMirandoElDisco(bool mirando, const QString& queCuenta) {
+    if (m_pie) m_pie->establecerMirandoElDisco(mirando, queCuenta);
+}
+
+const Resultado* VentanaLemon::loElegido() const {
+    return m_lista ? m_lista->elegido() : nullptr;
+}
+
+void VentanaLemon::decir(const QString& texto) {
+    if (texto.isEmpty() || !m_pie) return;
+    m_pie->establecerResumen(texto);
 }
 
 void VentanaLemon::aplicarTema(const Tema& tema) {
@@ -618,6 +793,7 @@ void VentanaLemon::aplicarTema(const Tema& tema) {
     m_pie->aplicarTema(tema);
     if (m_detalles) m_detalles->aplicarTema(tema);
     if (m_engranaje) m_engranaje->aplicarTema(tema);
+    if (m_salirSesion) m_salirSesion->aplicarTema(tema);
     if (m_config) m_config->aplicarTema(tema);
     update();
 }
@@ -625,6 +801,26 @@ void VentanaLemon::aplicarTema(const Tema& tema) {
 // ── eventos ─────────────────────────────────────────────────────────────────
 
 void VentanaLemon::keyPressEvent(QKeyEvent* e) {
+    // Las del portapapeles, solo dentro de el.
+    if (m_modo == Modo::Portapapeles) {
+        const bool conControl = e->modifiers().testFlag(Qt::ControlModifier);
+        if (conControl && e->key() == Qt::Key_P) {
+            emit fijarPedido();
+            e->accept();
+            return;
+        }
+        if (e->key() == Qt::Key_F2) {
+            emit editarPedido();
+            e->accept();
+            return;
+        }
+        if (e->key() == Qt::Key_Delete) {
+            emit quitarDelPortapapelesPedido();
+            e->accept();
+            return;
+        }
+    }
+
     // Con la configuración abierta, Escape vuelve a la búsqueda; no cierra
     // Lemon de golpe, que sería perder lo que se estaba mirando.
     if (e->key() == Qt::Key_Escape && m_config && m_config->estaDentro()) {
@@ -639,12 +835,24 @@ void VentanaLemon::keyPressEvent(QKeyEvent* e) {
     QWidget::keyPressEvent(e);
 }
 
+// ¿Lo que tiene el foco ahora mismo es algo de Lemon?
+//
+// Un menú desplegado, un cuadro de diálogo o un selector de carpeta le quitan
+// la activación a la ventana. Si eso contara como "el usuario se fue a otra
+// cosa", Lemon se escondería justo mientras alguien está eligiendo algo suyo,
+// y quedaría un diálogo suelto sin su ventana detrás: parece que se ha colgado.
+static bool algoNuestroTieneElFoco() {
+    return QApplication::activePopupWidget() != nullptr
+           || QApplication::activeModalWidget() != nullptr
+           || QApplication::activeWindow() != nullptr;
+}
+
 void VentanaLemon::changeEvent(QEvent* e) {
     if (e->type() == QEvent::ActivationChange && isVisible()) {
         if (isActiveWindow()) {
             // Ya la tuvo alguna vez: a partir de ahora, perderla sí cierra.
             m_llegoATenerElFoco = true;
-        } else if (m_llegoATenerElFoco) {
+        } else if (m_llegoATenerElFoco && !algoNuestroTieneElFoco()) {
             // Un clic fuera le quita la activación: es la señal de cerrar.
             ocultar();
         }
@@ -747,8 +955,10 @@ void VentanaLemon::paintEvent(QPaintEvent*) {
     }
     pintarVidrio(p, areaBarra(), deLaBarra, 0, medida::barraRadio, medida::barraRadio, 0,
                  m_transparencia);
-    pintarVidrio(p, areaPanel(), m_tema, medida::panelRadio, medida::panelRadio,
-                 medida::panelRadio, medida::panelRadio, m_transparencia);
+    if (m_modo != Modo::Aviso) {
+        pintarVidrio(p, areaPanel(), m_tema, medida::panelRadio, medida::panelRadio,
+                     medida::panelRadio, medida::panelRadio, m_transparencia);
+    }
 
     // La lupa, a la izquierda del campo de texto.
     if (m_opacidadContenido > 0.01 && m_anchoBarra > 0.5) {
@@ -760,7 +970,14 @@ void VentanaLemon::paintEvent(QPaintEvent*) {
                                  + medida::lupaLado / 2.0,
                              barra.top() + medida::barraAltoMinimo / 2.0);
 
-        if (m_modo == Modo::Buscando) {
+        if (m_modo == Modo::Aviso) {
+            // Una marca de visto: lo que se avisa siempre es algo que ya pasó.
+            p.setPen(QPen(m_tema.brote, 2.0, Qt::SolidLine, Qt::RoundCap,
+                          Qt::RoundJoin));
+            p.setBrush(Qt::NoBrush);
+            p.drawLine(centro + QPointF(-5, 0), centro + QPointF(-1.5, 4));
+            p.drawLine(centro + QPointF(-1.5, 4), centro + QPointF(5.5, -4.5));
+        } else if (m_modo == Modo::Buscando) {
             p.setPen(QPen(m_tema.cascara, 2.0));
             p.setBrush(Qt::NoBrush);
             p.drawEllipse(centro, 6.0, 6.0);
@@ -773,6 +990,17 @@ void VentanaLemon::paintEvent(QPaintEvent*) {
                               centro.y() - medida::lupaLado / 2.0, medida::lupaLado,
                               medida::lupaLado),
                        Qt::AlignCenter, QStringLiteral("❯"));
+        }
+        // Y la frase, donde estaría lo que se escribe.
+        if (m_modo == Modo::Aviso && !m_aviso.isEmpty()) {
+            const int textoX = medida::barraRellenoIzquierda + medida::lupaLado
+                               + medida::lupaHueco;
+            p.setFont(Fuentes::interfaz(tipo::campoBusqueda - 3.0));
+            p.setPen(m_tema.texto);
+            p.drawText(QRectF(barra.left() + textoX, barra.top(),
+                              barra.width() - textoX - medida::barraRellenoDerecha,
+                              medida::barraAltoMinimo),
+                       Qt::AlignLeft | Qt::AlignVCenter, m_aviso);
         }
         p.restore();
     }

@@ -53,11 +53,6 @@ void IconoBandeja::establecerVisible(bool visible) {
 
 bool IconoBandeja::visible() const { return m_icono && m_icono->isVisible(); }
 
-void IconoBandeja::avisar(const QString& titulo, const QString& texto) {
-    if (m_icono && QSystemTrayIcon::supportsMessages())
-        m_icono->showMessage(titulo, texto, m_icono->icon(), 6000);
-}
-
 void IconoBandeja::establecerAtajo(const QString& atajo) {
     // El menú enseña la combinación vigente, como en la maqueta.
     const QString legible = QKeySequence(atajo, QKeySequence::PortableText)

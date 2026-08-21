@@ -77,20 +77,21 @@ private:
     FilaAjuste* filaPastilla(const QString& titulo, const QString& explicacion,
                              Pastilla** fuera);
     void anadir(QWidget* w);
+    int altoCabecera() const;
+    // Empieza una pestana: todo lo que se anada despues es suyo.
+    void empezarPestana(const QString& cual);
+    void mostrarPestana(const QString& cual);
 
     void guardar(const QString& clave, const QVariant& valor);
     void releerTodo();
 
     // Los menús de las pastillas.
-    void elegirBandeja();
     void elegirMonitor();
     void elegirNavegador();
-    void elegirPrefijo();
     void elegirAtajo(const QString& cual);
     QString loQueMarcaElAtajo() const;
     void elegirUnidades();
 
-    QString textoDeBandeja() const;
     QString textoDeMonitor() const;
     QString textoDeNavegador() const;
 
@@ -103,6 +104,15 @@ private:
     bool m_dentro = false;
     bool m_primeraDelGrupo = true;
 
+    // Las pestanas, y que widget pertenece a cual.
+    //
+    // Antes esto era una sola columna con siete grupos seguidos, y encontrar
+    // algo era desplazarse hasta darle. Se reparte en pestanas y se ensena
+    // solo lo de la elegida.
+    Segmentado* m_pestanas = nullptr;
+    QString m_pestanaActual;
+    QList<QPair<QString, QWidget*>> m_dePestana;
+
     QScrollArea* m_area = nullptr;
     QWidget* m_cuerpo = nullptr;
     QVBoxLayout* m_columna = nullptr;
@@ -111,7 +121,6 @@ private:
     QHash<QString, Interruptor*> m_interruptores;
     QHash<QString, Segmentado*> m_segmentados;
 
-    Pastilla* m_bandeja = nullptr;
     Segmentado* m_atajo = nullptr;
     Pastilla* m_monitor = nullptr;
     Pastilla* m_navegador = nullptr;

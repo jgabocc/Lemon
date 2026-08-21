@@ -15,6 +15,13 @@ ListaResultados::ListaResultados(ProveedorIconos* iconos, QWidget* padre)
     m_modelo = new ModeloResultados(this);
     m_delegado = new DelegadoResultado(iconos, this);
 
+    // Los iconos que no estaban en la cache llegan mas tarde, desde otro hilo.
+    // Cuando llega alguno, la lista se vuelve a pintar y aparece en su fila.
+    if (iconos) {
+        connect(iconos, &ProveedorIconos::iconoListo, this,
+                [this] { viewport()->update(); });
+    }
+
     setModel(m_modelo);
     setItemDelegate(m_delegado);
 
@@ -54,6 +61,33 @@ void ListaResultados::mostrar(const Resultados& resultados, const QString& consu
     // sección 2.2.
     quitarSeleccion();
     scrollToTop();
+}
+
+void ListaResultados::mostrarConservandoLoElegido(const Resultados& resultados,
+                                                  const QString& consulta) {
+    QString loQueEstaba;
+    if (const Resultado* r = elegido()) loQueEstaba = r->ruta();
+
+    m_modelo->establecer(resultados, consulta);
+
+    if (loQueEstaba.isEmpty()) {
+        quitarSeleccion();
+        return;
+    }
+
+    // Se busca dónde ha quedado. Si ya no está, se queda sin nada elegido.
+    for (int fila = 0; fila < m_modelo->rowCount(); ++fila) {
+        const ModeloResultados::Fila& f = m_modelo->filaEn(fila);
+        if (f.tipo != ModeloResultados::TipoFila::Resultado) continue;
+        if (f.resultado.ruta() != loQueEstaba) continue;
+
+        const QModelIndex idx = m_modelo->index(fila, 0);
+        setCurrentIndex(idx);
+        selectionModel()->select(idx, QItemSelectionModel::ClearAndSelect);
+        emit seleccionCambio();
+        return;
+    }
+    quitarSeleccion();
 }
 
 bool ListaResultados::hayFilas() const { return m_modelo->hayResultados(); }

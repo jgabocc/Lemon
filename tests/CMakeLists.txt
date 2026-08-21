@@ -6,11 +6,13 @@ add_executable(lemon-tests
   tst_atajo.cpp
   tst_rodaja.cpp
   tst_apertura.cpp
+  tst_bienvenida.cpp
   tst_indice.cpp
   tst_escaner.cpp
   tst_exclusiones.cpp
   tst_indice_grande.cpp
   tst_aplicaciones.cpp
+  tst_iconos.cpp
   tst_buscador.cpp
   tst_comodines.cpp
   tst_latencia.cpp
@@ -21,6 +23,11 @@ add_executable(lemon-tests
   tst_contenido.cpp
   tst_progreso.cpp
   tst_puente.cpp
+  tst_ordenes.cpp
+  tst_calculadora.cpp
+  tst_portapapeles.cpp
+  tst_herramientas.cpp
+  tst_atajos_favoritos.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app Qt6::Test lemon-avisos)
 add_test(NAME lemon-tests COMMAND lemon-tests)

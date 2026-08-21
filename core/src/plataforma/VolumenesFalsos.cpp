@@ -88,19 +88,38 @@ public:
 
     bool leerCambios(qint64 desdeUsn,
                      const std::function<bool(const CambioArchivo&)>& porCada,
-                     qint64* siguiente) override {
+                     qint64* siguiente, int comoMucho = 0) override {
         if (!m_unidad.diario.existe) return false;
 
         // Los cambios se guardan en orden; el USN de cada uno es su posición
         // más uno, para que el primero sea 1 y no 0.
         qint64 usn = qMax<qint64>(desdeUsn, m_unidad.diario.primeraUsn);
+        int leidos = 0;
+        qint64 hasta = m_unidad.diario.siguienteUsn;
+
         for (qint64 i = usn; i < m_unidad.diario.siguienteUsn; ++i) {
+            // El mismo tope que el de verdad, para que las pruebas puedan
+            // comprobar que una vuelta no se lleva el diario entero.
+            if (comoMucho > 0 && leidos >= comoMucho) {
+                hasta = i;
+                break;
+            }
             const int indice = static_cast<int>(i);
             if (indice < 0 || indice >= m_unidad.cambios.size()) continue;
-            if (!porCada(m_unidad.cambios.at(indice))) break;
+            ++leidos;
+            if (!porCada(m_unidad.cambios.at(indice))) {
+                hasta = i + 1;
+                break;
+            }
         }
-        if (siguiente) *siguiente = m_unidad.diario.siguienteUsn;
+        if (siguiente) *siguiente = hasta;
         return true;
+    }
+
+    quint64 referenciaDe(const QString& ruta) override {
+        for (const auto& n : m_unidad.nodos)
+            if (n.ruta.compare(ruta, Qt::CaseInsensitive) == 0) return n.ref;
+        return 0;
     }
 
     QString rutaDeReferencia(quint64 ref) override {

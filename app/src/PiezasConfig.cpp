@@ -53,15 +53,39 @@ void ListaFavoritos::recargar() {
     if (m_indice) {
         const QStringList rutas = m_indice->favoritos();
         const qreal densidad = devicePixelRatioF();
+
+        // Los favoritos aceptan aplicaciones igual que archivos y carpetas, y
+        // una aplicación no es un archivo: Windows la nombra con cosas como
+        // «Microsoft.WindowsNotepad_8wekyb3d8bbwe!App». Sacarle el nombre a esa
+        // cadena como si fuera una ruta daba justo eso, y ningún icono.
+        const QList<Aplicacion> apps = m_indice->aplicaciones();
+
         for (const QString& ruta : rutas) {
             Fila f;
             f.ruta = ruta;
-            f.nombre = nombreDe(ruta);
             f.veces = m_indice->vecesAbierto(ruta);
-            if (m_iconos) {
-                const QFileInfo info(ruta);
-                f.icono = m_iconos->paraRuta(ruta, info.isDir(), medida::favMiniLado,
-                                             densidad);
+            f.alias = m_indice->aliasDe(ruta).join(QStringLiteral(", "));
+
+            const Aplicacion* app = nullptr;
+            for (const Aplicacion& a : apps)
+                if (a.lanzador == ruta) {
+                    app = &a;
+                    break;
+                }
+
+            if (app) {
+                f.nombre = app->nombre;
+                if (m_iconos)
+                    f.icono = m_iconos->paraAplicacion(app->icono, app->ejecutable,
+                                                       app->lanzador,
+                                                       medida::favMiniLado, densidad);
+            } else {
+                f.nombre = nombreDe(ruta);
+                if (m_iconos) {
+                    const QFileInfo info(ruta);
+                    f.icono = m_iconos->paraRuta(ruta, info.isDir(), medida::favMiniLado,
+                                                 densidad);
+                }
             }
             m_filas.append(f);
         }
@@ -176,12 +200,28 @@ void ListaFavoritos::paintEvent(QPaintEvent*) {
         x += medida::favMiniLado + kHueco;
 
         const int hastaLaCruz = width() - kRelleno - kCruz - kHueco;
+
+        // El nombre corto, si lo tiene, va delante y en amarillo: es lo que
+        // hay que escribir para llegar aqui.
+        int anchoDelAlias = 0;
+        if (!f.alias.isEmpty()) {
+            p.setFont(Fuentes::datos(tipo::favNombre - 1.5));
+            const QFontMetrics fmAlias = p.fontMetrics();
+            anchoDelAlias = fmAlias.horizontalAdvance(f.alias) + kHueco;
+            p.setPen(m_tema.pulpa);
+            p.drawText(QRect(x, fila.top(), anchoDelAlias, fila.height()),
+                       Qt::AlignLeft | Qt::AlignVCenter, f.alias);
+        }
+
+        const int xNombre = x + anchoDelAlias;
         p.setFont(Fuentes::interfaz(tipo::favNombre));
         p.setPen(m_tema.texto);
         const QFontMetrics fm = p.fontMetrics();
-        p.drawText(QRect(x, fila.top(), qMax(10, hastaLaCruz - x), fila.height()),
+        p.drawText(QRect(xNombre, fila.top(), qMax(10, hastaLaCruz - xNombre),
+                         fila.height()),
                    Qt::AlignLeft | Qt::AlignVCenter,
-                   fm.elidedText(f.nombre, Qt::ElideMiddle, qMax(10, hastaLaCruz - x)));
+                   fm.elidedText(f.nombre, Qt::ElideMiddle,
+                                 qMax(10, hastaLaCruz - xNombre)));
 
         const QRect cruz = areaDeLaCruz(i);
         p.setFont(Fuentes::interfaz(14.0));
@@ -228,6 +268,15 @@ void ListaFavoritos::mousePressEvent(QMouseEvent* e) {
         m_dondeEmpezo = e->pos();
         setCursor(Qt::ClosedHandCursor);
     }
+}
+
+void ListaFavoritos::mouseDoubleClickEvent(QMouseEvent* e) {
+    const int i = filaEn(e->pos());
+    if (i < 0) return;
+    // El doble clic pide el nombre corto: es donde uno va a buscarlo.
+    m_arrastrando = -1;
+    m_destino = -1;
+    emit aliasPedido(m_filas.at(i).ruta, m_filas.at(i).alias);
 }
 
 void ListaFavoritos::mouseMoveEvent(QMouseEvent* e) {

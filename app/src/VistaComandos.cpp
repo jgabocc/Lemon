@@ -70,6 +70,12 @@ void VistaComandos::mostrarSesion() {
     update();
 }
 
+QString VistaComandos::textoPlano() const {
+    QStringList trozos;
+    for (const BloqueComando* b : m_bloques) trozos.append(b->textoPlano());
+    return trozos.join(QString(2, QLatin1Char(0x0a)));
+}
+
 void VistaComandos::limpiar() {
     for (BloqueComando* b : m_bloques) {
         m_columna->removeWidget(b);

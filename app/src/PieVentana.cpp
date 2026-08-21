@@ -2,6 +2,7 @@
 
 #include <QFontMetrics>
 #include <QPainter>
+#include <QTimerEvent>
 
 #include "Fuentes.h"
 
@@ -33,6 +34,33 @@ void PieVentana::establecerResumen(const QString& texto) {
     update();
 }
 
+void PieVentana::establecerMirandoElDisco(bool mirando, const QString& queCuenta) {
+    setToolTip(mirando ? (queCuenta.isEmpty()
+                              ? tr("Lemon esta mirando lo que hay en el equipo. Puedes "
+                                   "buscar mientras tanto: aparece lo que ya encontro.")
+                              : queCuenta)
+                       : QString());
+    if (m_mirando == mirando) return;
+    m_mirando = mirando;
+
+    if (m_mirando && m_reloj == 0) {
+        m_reloj = startTimer(80);  // doce vueltas por segundo, sin gastar nada
+    } else if (!m_mirando && m_reloj != 0) {
+        killTimer(m_reloj);
+        m_reloj = 0;
+    }
+    update();
+}
+
+void PieVentana::timerEvent(QTimerEvent* e) {
+    if (e->timerId() != m_reloj) {
+        QWidget::timerEvent(e);
+        return;
+    }
+    m_giro = (m_giro + 30) % 360;
+    update();
+}
+
 void PieVentana::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::TextAntialiasing, true);
@@ -61,6 +89,20 @@ void PieVentana::paintEvent(QPaintEvent*) {
 
     int x = kMargen;
     const int y = height() / 2 + fmQue.ascent() / 2 - 1;
+
+    // La ruedita: un arco que da vueltas, del verde de Lemon.
+    if (m_mirando) {
+        constexpr int kLado = 11;
+        const QRectF donde(x, (height() - kLado) / 2.0, kLado, kLado);
+        p.setBrush(Qt::NoBrush);
+        QColor flojo = m_tema.brote;
+        flojo.setAlphaF(0.22f);
+        p.setPen(QPen(flojo, 1.6));
+        p.drawEllipse(donde);
+        p.setPen(QPen(m_tema.brote, 1.6, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(donde, -m_giro * 16, 100 * 16);
+        x += kLado + kHueco;
+    }
     for (const auto& atajo : m_atajos) {
         const int ancho = fmTecla.horizontalAdvance(atajo.first) + 4
                           + fmQue.horizontalAdvance(atajo.second);

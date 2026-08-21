@@ -3,6 +3,7 @@
 #include <QByteArray>
 
 #include "lemon/Entrada.h"
+#include "lemon/Ajustes.h"
 #include "lemon/Indice.h"
 
 namespace lemon {
@@ -121,6 +122,13 @@ QString Exclusiones::carpetaDeWindows() {
 Exclusiones Exclusiones::porDefecto() {
     Exclusiones e;
     e.anadirRuta(carpetaDeWindows());
+    // Y la carpeta donde Lemon guarda lo suyo.
+    //
+    // Ahí dentro no hay nada que nadie busque, y además se escribe sin parar:
+    // cada escritura del propio índice acababa apuntada en el diario del
+    // disco, el vigilante la leía, y Lemon se pasaba el día detectándose a sí
+    // mismo trabajando.
+    e.anadirRuta(Ajustes::carpetaDatos());
     return e;
 }
 

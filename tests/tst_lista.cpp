@@ -10,6 +10,7 @@
 #include <QtTest>
 
 #include "ListaResultados.h"
+#include "PanelDetalles.h"
 #include "ModeloResultados.h"
 #include "lemon/Buscador.h"
 #include "lemon/Indice.h"
@@ -52,6 +53,7 @@ private slots:
     void cuandoNoHayNadaLoDiceSinJerga();
     void tamanosYNumerosComoEnLaMaqueta();
     void fechasEnCastellano();
+    void seDibujaElPanelDeDetalles();
 
 private:
     Indice m_indice;
@@ -275,6 +277,60 @@ void PruebaLista::fechasEnCastellano() {
     // Lo viejo se enseña con su fecha.
     QVERIFY(comoFecha(ahora.addDays(-60)).contains(QLatin1Char('/')));
     QVERIFY(comoFecha(QDateTime()).isEmpty());
+}
+
+// Deja una imagen del panel de detalles con una ruta larga de verdad, que es
+// donde se veia el recorte: si algo de dentro no se puede encoger, obliga al
+// panel a ser mas ancho de lo que hay y lo que sobra se pierde por la derecha.
+void PruebaLista::seDibujaElPanelDeDetalles() {
+    const QString ruta = QStringLiteral(
+        "C:\\Users\\gabriel\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe");
+    Entrada suelta;
+    suelta.volumen = QStringLiteral("C:");
+    suelta.ruta = ruta;
+    suelta.nombre = QStringLiteral("Code.exe");
+    suelta.extension = QStringLiteral("exe");
+    suelta.tamano = 142 * KB;
+    suelta.tipo = TipoEntrada::Archivo;
+    suelta.ref = 900;
+    suelta.refPadre = 5;
+    QVERIFY(m_indice.anadirSuelta(suelta));
+
+    const Tema tema = Tema::oscuro();
+    QWidget fondo;
+    fondo.setAutoFillBackground(true);
+    QPalette paleta = fondo.palette();
+    paleta.setColor(QPalette::Window, tema.solido);
+    fondo.setPalette(paleta);
+    fondo.resize(medida::detallesAncho,
+                 medida::panelAlto - medida::pestanasAlto - medida::pieAlto - 2);
+
+    PanelDetalles panel(m_indice, nullptr, nullptr, &fondo);
+    panel.aplicarTema(tema);
+    panel.resize(fondo.size());
+
+    Resultado r;
+    r.entrada = m_indice.porRuta(ruta);
+    QVERIFY(!r.entrada.ruta.isEmpty());
+    panel.mostrar(r);
+    qApp->processEvents();
+
+    const QString donde =
+        QDir(QDir::tempPath()).filePath(QStringLiteral("lemon-detalle.png"));
+    QVERIFY(fondo.grab().save(donde));
+    qInfo("el panel de detalles: %s", qPrintable(donde));
+
+    // Y lo que de verdad importa: que nada de dentro pida mas ancho del que
+    // hay. Si lo pidiera, se veria cortado por la derecha.
+    const QList<QWidget*> hijos = panel.findChildren<QWidget*>();
+    for (QWidget* w : hijos) {
+        if (!w->isVisible()) continue;
+        QVERIFY2(w->minimumSizeHint().width() <= medida::detallesAncho,
+                 qPrintable(QStringLiteral("%1 pide %2 px de ancho y solo hay %3")
+                                .arg(QString::fromLatin1(w->metaObject()->className()))
+                                .arg(w->minimumSizeHint().width())
+                                .arg(medida::detallesAncho)));
+    }
 }
 
 LEMON_PRUEBA(PruebaLista);

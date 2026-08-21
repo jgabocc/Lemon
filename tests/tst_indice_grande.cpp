@@ -51,6 +51,7 @@ private slots:
     void elIndiceCabeEnLoPrevisto();
     void elSegundoPaseLeeElDiscoDeVerdad();
     void escanearElDiscoDeVerdad();
+    void loQueSeVaGuardandoSePuedeBuscarYaMismo();
 };
 
 void PruebaIndiceGrande::elIndiceCabeEnLoPrevisto() {
@@ -295,6 +296,56 @@ void PruebaIndiceGrande::escanearElDiscoDeVerdad() {
         // Y sobre todo: que ese archivo exista de verdad.
         QVERIFY2(QFileInfo::exists(encontrada), qPrintable(encontrada));
     }
+}
+
+// Lo que se lleva guardado se puede buscar sin esperar a que termine.
+//
+// Antes el escaneo entero era una sola transaccion: hasta el ultimo archivo no
+// habia **nada** que buscar, el cerrojo de escritura estaba tomado los quince
+// minutos y el diario crecia sin poder consolidarse, con lo que cada lectura se
+// iba haciendo mas lenta. Se notaba muchisimo.
+//
+// Esto lo comprueba desde fuera, con otra conexion, que es como lo ve Lemon
+// mientras el escaneo corre en su hilo.
+void PruebaIndiceGrande::loQueSeVaGuardandoSePuedeBuscarYaMismo() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString ruta = dir.filePath(QStringLiteral("tandas.db"));
+
+    Indice escribiendo;
+    QVERIFY2(escribiendo.abrir(ruta), qPrintable(escribiendo.ultimoError()));
+
+    Indice mirando;
+    QVERIFY2(mirando.abrir(ruta), qPrintable(mirando.ultimoError()));
+
+    QVERIFY(escribiendo.comenzarLote());
+    constexpr int kCuantos = 45000;
+    for (int n = 0; n < kCuantos; ++n) {
+        Entrada e;
+        e.volumen = QStringLiteral("T:");
+        e.ruta = QStringLiteral("T:\\cosas\\archivo-%1.txt").arg(n);
+        e.nombre = QStringLiteral("archivo-%1.txt").arg(n);
+        e.extension = QStringLiteral("txt");
+        e.tipo = TipoEntrada::Archivo;
+        e.ref = 1000 + n;
+        e.refPadre = 5;
+        QVERIFY(escribiendo.anadir(e));
+    }
+
+    // Todavia sin terminar el lote, y desde otra conexion, ya hay cosas.
+    const qint64 aMedias = mirando.estado().elementos();
+    QVERIFY2(aMedias > 0,
+             "no se ve nada hasta que termina: el escaneo sigue siendo una sola tanda");
+    QVERIFY2(aMedias >= 40000,
+             qPrintable(QStringLiteral("solo se ven %1 de 45000").arg(aMedias)));
+
+    // Y lo que se ve se puede encontrar por su ruta, que es lo que hace la
+    // lista de resultados.
+    QVERIFY(!mirando.porRuta(QStringLiteral("T:\\cosas\\archivo-100.txt")).ruta.isEmpty());
+
+    QVERIFY(escribiendo.terminarLote());
+    mirando.olvidarLaCuenta();
+    QCOMPARE(mirando.estado().elementos(), qint64(kCuantos));
 }
 
 LEMON_PRUEBA(PruebaIndiceGrande);

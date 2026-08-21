@@ -11,6 +11,8 @@
 #include <QString>
 #include <QStringList>
 
+class QProcess;
+
 namespace lemon {
 
 struct Navegador {
@@ -20,6 +22,17 @@ struct Navegador {
 };
 
 namespace integracion {
+
+// ── que no salga ninguna consola ────────────────────────────────────────────
+//
+// Los ayudantes de Lemon —el que lee lo que dicen los archivos y el de los
+// comandos— son programas de consola: hablan con Lemon por su entrada y su
+// salida. Windows, al arrancarlos desde un programa con ventana, les abre una
+// consola negra propia, y lo que se ve es una ventana que salta sola.
+//
+// Esto se lo dice a Windows antes de arrancarlos. Fuera de Windows no hace
+// nada, porque no hay tal cosa.
+void queNoSalgaConsola(QProcess* proceso);
 
 // ── arrancar con Windows ────────────────────────────────────────────────────
 //

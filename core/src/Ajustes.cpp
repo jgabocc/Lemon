@@ -126,10 +126,15 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
     declarar(QStringLiteral("startup.enabled"), false, validarBooleano);
     declarar(QStringLiteral("tray.visible"), true, validarBooleano);
     declarar(QStringLiteral("hotkey.open"), QStringLiteral("Alt+Space"), validarAtajo);
+    declarar(QStringLiteral("hotkey.clipboard"), QStringLiteral("Ctrl+Alt+V"),
+             validarAtajo);
+    declarar(QStringLiteral("hotkey.capture"), QStringLiteral("Ctrl+Alt+C"),
+             validarAtajo);
 
     // Apariencia
     declarar(QStringLiteral("theme"), QStringLiteral("dark"), validarTema);
     declarar(QStringLiteral("transparency"), true, validarBooleano);
+    declarar(QStringLiteral("sound.enabled"), true, validarBooleano);
     declarar(QStringLiteral("monitor"), QStringLiteral("cursor"), validarMonitor);
 
     // Búsqueda

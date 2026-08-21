@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QThread>
 #include <QStringDecoder>
 
 #include "lemon/Indice.h"
@@ -121,10 +122,22 @@ bool LectorDeContenido::leerUno(const QString& ruta) {
     return m_indice.indexarContenido(ruta, texto);
 }
 
+void LectorDeContenido::establecerTandaYDescanso(int cuantos, int ms) {
+    m_tanda = qMax(1, cuantos);
+    m_descansoMs = qMax(0, ms);
+}
+
 ProgresoContenido LectorDeContenido::trabajar(int cuantosComoMucho) {
     ProgresoContenido estado;
     QElapsedTimer reloj;
     reloj.start();
+
+    // Lo que ya está dentro, de una vez.
+    //
+    // Preguntarlo archivo por archivo recorría la tabla entera cada vez: medio
+    // millón de barridos que se comían un núcleo y gigabytes de disco por
+    // segundo sin llegar a guardar nada.
+    const QSet<QString> yaEstan = m_indice.rutasConContenido();
 
     // Primero se hace la lista de lo que falta, y luego se lee. Leer mientras
     // se recorre la base de datos la tendría bloqueada durante todo el rato.
@@ -134,7 +147,7 @@ ProgresoContenido LectorDeContenido::trabajar(int cuantosComoMucho) {
         if (e.esCarpeta()) return;
         if (e.tamano == Entrada::tamanoDesconocido) return;  // aún sin segundo pase
         if (!valeLaPena(e.ruta, e.tamano)) return;
-        if (m_indice.tieneContenido(e.ruta)) return;
+        if (yaEstan.contains(e.ruta)) return;
         pendientes.append(e.ruta);
     });
 
@@ -144,35 +157,46 @@ ProgresoContenido LectorDeContenido::trabajar(int cuantosComoMucho) {
                                ? qMin(cuantosComoMucho, static_cast<int>(pendientes.size()))
                                : static_cast<int>(pendientes.size());
 
-    // De golpe: miles de escrituras sueltas serían miles de esperas de disco.
-    if (!m_indice.comenzarTransaccion()) return estado;
+    // En tandas cortas, con un respiro entre una y otra.
+    //
+    // Escribir de una en una serían miles de esperas de disco; escribirlas
+    // todas en una sola transacción tiene la base tomada durante minutos, y
+    // durante ese rato la ventana se queda esperando su turno. Ni lo uno ni lo
+    // otro: se guardan de cien en cien y se suelta la base entre medias.
+    for (int i = 0; i < hastaDonde && !cancelado();) {
+        if (!m_indice.comenzarTransaccion()) break;
 
-    for (int i = 0; i < hastaDonde; ++i) {
-        if (cancelado()) break;
+        const int hastaAqui = qMin(i + m_tanda, hastaDonde);
+        for (; i < hastaAqui; ++i) {
+            if (cancelado()) break;
 
-        const QString& ruta = pendientes.at(i);
-        const QString texto = textoDe(ruta);
-        if (texto.trimmed().isEmpty()) {
-            // No tenía texto dentro: un .txt que en realidad son bytes crudos,
-            // o un archivo que otro programa tiene abierto. Se anota igual, en
-            // blanco, para no volver a abrirlo en cada arranque. Si algún día
-            // cambia, el vigilante lo hará releer.
-            m_indice.indexarContenido(ruta, QString());
-            ++estado.saltados;
-        } else if (m_indice.indexarContenido(ruta, texto)) {
-            ++estado.leidos;
-        } else {
-            ++estado.saltados;
+            const QString& ruta = pendientes.at(i);
+            const QString texto = textoDe(ruta);
+            if (texto.trimmed().isEmpty()) {
+                // No tenía texto dentro: un .txt que en realidad son bytes
+                // crudos, o un archivo que otro programa tiene abierto. Se
+                // anota igual, en blanco, para no volver a abrirlo en cada
+                // arranque. Si algún día cambia, el vigilante lo hará releer.
+                m_indice.anadirContenido(ruta, QString());
+                ++estado.saltados;
+            } else if (m_indice.anadirContenido(ruta, texto)) {
+                ++estado.leidos;
+            } else {
+                ++estado.saltados;
+            }
         }
 
-        if ((i + 1) % 200 == 0) {
-            estado.pendientes = hastaDonde - i - 1;
-            estado.msTranscurridos = reloj.elapsed();
-            emit progreso(estado);
-        }
+        m_indice.confirmarTransaccion();
+
+        estado.pendientes = hastaDonde - i;
+        estado.msTranscurridos = reloj.elapsed();
+        emit progreso(estado);
+
+        // El respiro. Sin él, la siguiente transacción empieza antes de que a
+        // nadie más le dé tiempo a colarse.
+        if (m_descansoMs > 0 && i < hastaDonde)
+            QThread::msleep(static_cast<unsigned long>(m_descansoMs));
     }
-
-    m_indice.confirmarTransaccion();
 
     estado.pendientes = static_cast<int>(pendientes.size()) - estado.leidos
                         - estado.saltados;

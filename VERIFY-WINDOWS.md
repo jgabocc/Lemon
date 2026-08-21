@@ -199,9 +199,93 @@ solas; `PruebaProgreso` cubre el progreso en texto de `curl`, `git`, `winget`,
 
 ---
 
-## 5. Instalación (fase 10)
+## 5. Instalación (fase 10) — **comprobado**
 
-*Pendiente de escribir cuando la fase esté hecha.*
+El paquete se arma con lo que haya compilado, y necesita el puente publicado:
+
+```powershell
+.\build.ps1 -Config Release
+.\instalador\construir.ps1
+# -> instalador\Lemon-<version>.msi
+```
+
+Instalar y desinstalar **piden administrador**: la instalación es del equipo
+entero. Con `/qn` hay que lanzarlo ya elevado, o sale el error 1925.
+
+```powershell
+# Instalar, con registro por si algo falla.
+Start-Process msiexec -Verb RunAs -Wait -ArgumentList `
+  '/i "D:\Lemon\instalador\Lemon-0.1.0.msi" /qn /l*v "C:\Temp\lemon.log"'
+
+# 1. Los programas donde toca, y sin las pruebas dentro.
+Test-Path "$env:ProgramFiles\Lemon\lemon.exe"                       # True
+Test-Path "$env:ProgramFiles\Lemon\linea\lemon.exe"                 # True
+Test-Path "$env:ProgramFiles\Lemon\psbridge\lemon-psbridge.exe"     # True
+Test-Path "$env:ProgramFiles\Lemon\lemon-tests.exe"                 # False
+
+# 2. En el PATH del equipo, apuntando a la carpeta de la linea de ordenes.
+[Environment]::GetEnvironmentVariable('PATH','Machine') -split ';' |
+  Where-Object { $_ -match 'Lemon' }                # ...\Lemon\linea\
+
+# 3. Arranque automatico.
+(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name Lemon).Lemon
+```
+
+**La prueba que pide la especificación.** En una consola **nueva**, para que
+tenga el PATH nuevo:
+
+```powershell
+lemon search "*.pdf" --json --limit 3
+```
+
+Tiene que contestar JSON. La primera vez tarda unos cinco segundos porque
+levanta Lemon; a partir de ahí, unas decenas de milisegundos.
+
+```powershell
+lemon doctor    # las ocho comprobaciones en verde
+```
+
+**Actualizar sin perder nada.** Se instala encima y se compara antes y después:
+
+```powershell
+(Get-Item "$env:ProgramData\Lemon\index.db").Length
+# ...instalar de nuevo...
+(Get-Item "$env:ProgramData\Lemon\index.db").Length   # el mismo numero
+```
+
+**Desinstalar sin dejar rastro.** Por el código del producto, no por el archivo:
+cada compilación del MSI genera un código distinto y `/x <archivo>` daría 1605.
+
+```powershell
+$c = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' |
+     ForEach-Object { Get-ItemProperty $_.PSPath } |
+     Where-Object { $_.DisplayName -eq 'Lemon' }
+Start-Process msiexec -Verb RunAs -Wait -ArgumentList "/x $($c.PSChildName) /qn"
+
+# Y que no queda nada:
+Test-Path "$env:ProgramFiles\Lemon"                                      # False
+Test-Path "$env:ProgramData\Lemon"                                       # False
+[Environment]::GetEnvironmentVariable('PATH','Machine') -match 'Lemon'   # False
+Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name Lemon -EA SilentlyContinue
+```
+
+> **Cuidado.** Desinstalar borra `%ProgramData%\Lemon` **entero**: el índice, la
+> configuración, **los favoritos y los alias**. Si vas a probar esto en un equipo
+> donde usas Lemon de verdad, cópiate antes `index.db` a otro sitio.
+
+**La bienvenida.** Solo sale con el índice recién hecho. Para volver a verla:
+
+```powershell
+lemon quit
+Remove-Item "$env:ProgramData\Lemon\index.db*" -Force
+# y abrir Lemon otra vez
+```
+
+No se ve si hay un juego a pantalla completa exclusiva delante: eso se pone por
+encima de todo, también de las ventanas que piden estar siempre delante.
+
+**Fallo conocido:** la casilla «Abrir Lemon ahora» del final no hace nada. Hay
+que abrirlo a mano la primera vez.
 
 ---
 

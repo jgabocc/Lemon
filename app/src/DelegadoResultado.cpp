@@ -209,10 +209,14 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
     const QRect cajaIcono(area.left() + kSangriaTexto, area.center().y() - kLadoIcono / 2,
                           kLadoIcono, kLadoIcono);
     QPixmap icono;
-    if (m_iconos) {
+    // Una cuenta y lo que se hizo no son cosas del disco: no tienen icono que
+    // pedirle a Windows, se dibuja el suyo.
+    const bool sinArchivo =
+        r.esCuenta() || r.esActividad() || r.esHerramienta() || r.esCopiado();
+    if (m_iconos && !sinArchivo) {
         icono = r.esAplicacion
-                    ? m_iconos->paraAplicacion(r.app.icono, r.app.ejecutable, kLadoIcono,
-                                               densidad)
+                    ? m_iconos->paraAplicacion(r.app.icono, r.app.ejecutable,
+                                               r.app.lanzador, kLadoIcono, densidad)
                     : m_iconos->paraRuta(r.entrada.ruta, r.entrada.esCarpeta(), kLadoIcono,
                                          densidad);
     }
@@ -223,6 +227,49 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
         const QSize destino = icono.deviceIndependentSize().toSize();
         p->drawPixmap(cajaIcono.center().x() - destino.width() / 2,
                       cajaIcono.center().y() - destino.height() / 2, icono);
+    } else if (r.esCuenta()) {
+        // El signo de igual: lo que se ve es el resultado de una cuenta.
+        QColor fondo = m_tema.pulpa;
+        fondo.setAlphaF(0.18f);
+        p->fillRect(cajaIcono, fondo);
+        p->setPen(QPen(m_tema.pulpa, 2.0, Qt::SolidLine, Qt::RoundCap));
+        const QPointF centro = QRectF(cajaIcono).center();
+        p->drawLine(centro + QPointF(-5, -3), centro + QPointF(5, -3));
+        p->drawLine(centro + QPointF(-5, 3), centro + QPointF(5, 3));
+    } else if (r.esCopiado()) {
+        // Dos hojas, una detrás de otra: lo que se copia y lo que se pega.
+        QColor fondo = r.copiado.fijado ? m_tema.pulpa : m_tema.cascara;
+        fondo.setAlphaF(0.18f);
+        p->fillRect(cajaIcono, fondo);
+        p->setPen(QPen(r.copiado.fijado ? m_tema.pulpa : m_tema.cascara, 1.5));
+        p->setBrush(Qt::NoBrush);
+        const QRectF centro(QRectF(cajaIcono).center() - QPointF(6, 7), QSizeF(9, 11));
+        p->drawRoundedRect(centro.translated(3, 3), 2, 2);
+        p->fillRect(centro, m_tema.solido);
+        p->drawRoundedRect(centro, 2, 2);
+    } else if (r.esHerramienta()) {
+        // Una flecha hacia abajo, sobre una línea: algo que viene de fuera y
+        // se posa en el equipo.
+        QColor fondo = m_tema.miel;
+        fondo.setAlphaF(0.20f);
+        p->fillRect(cajaIcono, fondo);
+        p->setPen(QPen(m_tema.miel, 1.8, Qt::SolidLine, Qt::RoundCap));
+        const QPointF centro = QRectF(cajaIcono).center();
+        p->drawLine(centro + QPointF(0, -7), centro + QPointF(0, 1));
+        p->drawLine(centro + QPointF(-4, -3), centro + QPointF(0, 1));
+        p->drawLine(centro + QPointF(4, -3), centro + QPointF(0, 1));
+        p->drawLine(centro + QPointF(-6, 5), centro + QPointF(6, 5));
+    } else if (r.esActividad()) {
+        // Un reloj: esto es algo que ya pasó.
+        QColor fondo = m_tema.cascara;
+        fondo.setAlphaF(0.16f);
+        p->fillRect(cajaIcono, fondo);
+        p->setPen(QPen(m_tema.cascara, 1.6));
+        p->setBrush(Qt::NoBrush);
+        const QPointF centro = QRectF(cajaIcono).center();
+        p->drawEllipse(centro, 6.5, 6.5);
+        p->drawLine(centro, centro + QPointF(0, -4));
+        p->drawLine(centro, centro + QPointF(3, 1));
     } else {
         // Mientras no hay icono, un cuadrado con la inicial, como la maqueta.
         QColor fondo = r.entrada.esCarpeta() ? m_tema.miel : m_tema.cascara;
@@ -351,11 +398,23 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
     const QFont fRuta = Fuentes::datos(tipo::ruta);
     p->setFont(fRuta);
     p->setPen(m_tema.textoTenue);
-    const QString debajo = r.esAplicacion
-                               ? (r.app.ejecutable.isEmpty()
-                                      ? QStringLiteral("Aplicación instalada")
-                                      : r.app.ejecutable)
-                               : r.entrada.carpetaContenedora();
+    QString debajo;
+    if (r.esCopiado()) {
+        debajo = r.copiado.deQueTamano();
+    } else if (r.esHerramienta()) {
+        debajo = r.herramienta.que;
+    } else if (r.esCuenta() || r.esActividad()) {
+        debajo = r.subtitulo;
+    } else if (r.esAplicacion) {
+        debajo = r.app.ejecutable.isEmpty() ? QStringLiteral("Aplicación instalada")
+                                            : r.app.ejecutable;
+    } else {
+        debajo = r.entrada.carpetaContenedora();
+    }
+    // Si se encontró por un alias, se dice: si no, sale algo que no se llama
+    // como lo que se escribió y no se entiende por qué está ahí.
+    if (!r.alias.isEmpty())
+        debajo = QStringLiteral("%1  ·  %2").arg(r.alias, debajo);
     p->drawText(QRect(textoX, area.top() + 20, anchoTexto, 14),
                 Qt::AlignLeft | Qt::AlignVCenter,
                 recortar(QFontMetrics(fRuta), debajo, anchoTexto));

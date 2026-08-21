@@ -12,6 +12,9 @@ namespace {
 
 // Versión del esquema. Si sube, el índice se descarta y se vuelve a escanear:
 // reconstruirlo cuesta segundos y migrar cuesta errores.
+// Se queda en 3 a propósito aunque se haya añadido un índice: subir la versión
+// tira la base entera, y con ella los favoritos y las asociaciones del usuario.
+// Un índice nuevo se crea solo al abrir, sin perder nada.
 constexpr int kVersionEsquema = 3;
 
 QString textoDe(sqlite3_stmt* s, int col) {
@@ -98,10 +101,44 @@ bool Indice::abrir(const QString& ruta) {
 
     // WAL para que buscar no espere a que termine de escribir el escaneo.
     ejecutar(QStringLiteral("PRAGMA journal_mode=WAL"));
+
+    // Y esperar en vez de rendirse.
+    //
+    // Al índice le hablan varios a la vez: la ventana, el vigilante y el
+    // indexador, cada uno por su conexión. Sin esto, en cuanto dos coinciden
+    // el segundo falla en el acto —y lo que se veía era el vigilante perdiendo
+    // por dónde iba y releyendo el diario entero una y otra vez—. Cinco
+    // segundos es de sobra para cualquier escritura de las que se hacen aquí.
+    ejecutar(QStringLiteral("PRAGMA busy_timeout=5000"));
+    // El diario de escritura, con un tope.
+    //
+    // Sin tope crece y no se recorta nunca: mientras el lector de contenido
+    // escribia, Lemon tenia siempre alguna lectura abierta, asi que el diario
+    // no podia consolidarse y llego a pesar casi tanto como el indice entero.
+    // Con esto, en cuanto se consolida vuelve a su tamano.
+    ejecutar(QStringLiteral("PRAGMA journal_size_limit=67108864"));  // 64 MB
     ejecutar(QStringLiteral("PRAGMA synchronous=NORMAL"));
     ejecutar(QStringLiteral("PRAGMA temp_store=MEMORY"));
     ejecutar(QStringLiteral("PRAGMA cache_size=-32000"));  // 32 MB
     ejecutar(QStringLiteral("PRAGMA foreign_keys=ON"));
+
+    // El numero de una ruta, tambien desde dentro de la base.
+    //
+    // Renombrar una carpeta reescribe de golpe la ruta de todo lo que cuelga
+    // de ella, con una sola orden. Sin poder calcular el numero ahi dentro
+    // habria que traerse las filas una a una para recalcularlo fuera.
+    sqlite3_create_function_v2(
+        m_db, "lemon_num", 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC, nullptr,
+        [](sqlite3_context* ctx, int, sqlite3_value** args) {
+            const auto* texto = reinterpret_cast<const char*>(sqlite3_value_text(args[0]));
+            if (!texto) {
+                sqlite3_result_int64(ctx, 0);
+                return;
+            }
+            const quint64 n = numeroDeLaRuta(QString::fromUtf8(texto));
+            sqlite3_result_int64(ctx, static_cast<sqlite3_int64>(n));
+        },
+        nullptr, nullptr, nullptr);
 
     if (!crearEsquema()) {
         cerrar();
@@ -131,6 +168,59 @@ bool Indice::ejecutar(const QString& sql) {
     return true;
 }
 
+// ¿Tiene esta tabla esa columna? Sirve para reconocer un esquema viejo sin
+// tener que tirar la base entera por ello.
+bool Indice::hayColumnaEnTabla(const QString& tabla, const QString& columna) const {
+    if (!m_db) return false;
+
+    sqlite3_stmt* s = nullptr;
+    const QString sql = QStringLiteral("PRAGMA table_info(%1)").arg(tabla);
+    if (sqlite3_prepare_v2(m_db, sql.toUtf8().constData(), -1, &s, nullptr) != SQLITE_OK)
+        return false;
+
+    bool esta = false;
+    while (sqlite3_step(s) == SQLITE_ROW) {
+        const auto* nombre = reinterpret_cast<const char*>(sqlite3_column_text(s, 1));
+        if (nombre && columna.compare(QString::fromUtf8(nombre), Qt::CaseInsensitive) == 0)
+            esta = true;
+    }
+    sqlite3_finalize(s);
+    return esta;
+}
+
+// ¿Existe esa tabla? Para no intentar cambiar lo que todavia no esta.
+bool Indice::hayTabla(const QString& tabla) const {
+    if (!m_db) return false;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                           -1, &s, nullptr) != SQLITE_OK)
+        return false;
+    ligarTexto(s, 1, tabla);
+    const bool esta = sqlite3_step(s) == SQLITE_ROW;
+    sqlite3_finalize(s);
+    return esta;
+}
+
+// Rellena el numero de la ruta de todo lo que ya estaba guardado.
+void Indice::ponerLosNumerosDeRuta() {
+    ejecutar(QStringLiteral(
+        "UPDATE entradas SET ruta_hash = lemon_num(ruta) WHERE ruta_hash = 0"));
+}
+
+quint64 Indice::numeroDeLaRuta(const QString& ruta) {
+    // FNV-1a de 64 bits sobre el texto en UTF-8. Se escribe aqui a mano, y no
+    // se usa el de Qt, porque el de Qt cambia de un arranque a otro y estos
+    // numeros se guardan en disco: tienen que salir siempre iguales.
+    const QByteArray bytes = ruta.toUtf8();
+    quint64 h = 14695981039346656037ULL;
+    for (const char c : bytes) {
+        h ^= static_cast<quint8>(c);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
 bool Indice::crearEsquema() {
     // Si el esquema guardado es de otra versión, se tira y se empieza de cero.
     const QString version = meta(QStringLiteral("esquema"));
@@ -146,6 +236,26 @@ bool Indice::crearEsquema() {
                 "DROP TABLE IF EXISTS meta;")))
             return false;
     }
+
+    // Las entradas de antes no tienen el numero de su ruta. Se les anade la
+    // columna y se rellena de una pasada, que es cosa de unos segundos y pasa
+    // una sola vez. El indice viejo —el que iba sobre el texto de la ruta— se
+    // tira: ocupaba de mas y ya no se usa.
+    if (hayTabla(QStringLiteral("entradas"))
+        && !hayColumnaEnTabla(QStringLiteral("entradas"), QStringLiteral("ruta_hash"))) {
+        ejecutar(QStringLiteral("DROP INDEX IF EXISTS idx_entradas_ruta"));
+        if (ejecutar(QStringLiteral("ALTER TABLE entradas"
+                                    " ADD COLUMN ruta_hash INTEGER NOT NULL DEFAULT 0")))
+            ponerLosNumerosDeRuta();
+    }
+
+    // La tabla del contenido cambio de forma: antes guardaba el texto entero de
+    // cada archivo y la ruta dentro de la propia tabla de texto completo. Si se
+    // encuentra la forma vieja se tira y se vuelve a hacer: lo que hay ahi es
+    // todo derivado de los archivos, no se pierde nada que no se pueda repetir.
+    if (hayColumnaEnTabla(QStringLiteral("contenido"), QStringLiteral("ruta")))
+        ejecutar(QStringLiteral("DROP TABLE IF EXISTS contenido;"
+                                "DROP TABLE IF EXISTS contenido_rutas;"));
 
     const bool ok = ejecutar(QStringLiteral(R"(
 CREATE TABLE IF NOT EXISTS meta (
@@ -167,7 +277,8 @@ CREATE TABLE IF NOT EXISTS entradas (
   tipo           INTEGER NOT NULL,
   ref            INTEGER NOT NULL,
   ref_padre      INTEGER NOT NULL,
-  sistema        INTEGER NOT NULL DEFAULT 0
+  sistema        INTEGER NOT NULL DEFAULT 0,
+  ruta_hash      INTEGER NOT NULL DEFAULT 0
 );
 
 -- El nombre se busca con GLOB sobre la columna plegada.
@@ -175,6 +286,21 @@ CREATE INDEX IF NOT EXISTS idx_entradas_nombre ON entradas(nombre_plegado);
 CREATE INDEX IF NOT EXISTS idx_entradas_ext    ON entradas(extension);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_entradas_ref ON entradas(volumen, ref);
 CREATE INDEX IF NOT EXISTS idx_entradas_padre  ON entradas(volumen, ref_padre);
+-- Buscar algo por su ruta exacta.
+--
+-- Sin esto se recorrian las seiscientas mil filas enteras, una vez por cada
+-- ruta preguntada. Y se pregunta mucho y de golpe: cada favorito, cada cosa
+-- abierta hace poco, cada alias y cada archivo que casa por lo que dice por
+-- dentro. Ochenta preguntas costaban diez segundos, y pasaban en el hilo de la
+-- ventana; era el atasco que se notaba a partir de la tercera letra.
+--
+-- Se indexa el numero de la ruta, no la ruta: indexar el texto costaba cuarenta
+-- megas por millon de elementos, y por encima del sitio que se puede ocupar.
+CREATE INDEX IF NOT EXISTS idx_entradas_ruta   ON entradas(ruta_hash);
+-- Para poder contar cuantos archivos y cuantas carpetas hay sin recorrer la
+-- tabla entera: con seiscientas mil entradas eso son cientos de megas de disco,
+-- y la cuenta se pide cada vez que se detecta un cambio.
+CREATE INDEX IF NOT EXISTS idx_entradas_tipo   ON entradas(tipo);
 
 CREATE TABLE IF NOT EXISTS aplicaciones (
   id             INTEGER PRIMARY KEY,
@@ -216,11 +342,54 @@ CREATE TABLE IF NOT EXISTS favoritos (
   posicion INTEGER NOT NULL DEFAULT 0
 );
 
+-- Los nombres cortos con los que se llama a un favorito.
+--
+-- Una carpeta puede llamarse "TollSuite.IntegrationTests" y uno tenerla en la
+-- cabeza como "tolls". Con un alias se escribe lo segundo y sale lo primero.
+-- Tabla aparte y no una columna de favoritos, porque un favorito puede tener
+-- varios y porque asi no hay que tocar el esquema de nada que ya exista.
+CREATE TABLE IF NOT EXISTS alias (
+  alias         TEXT PRIMARY KEY,
+  alias_plegado TEXT NOT NULL,
+  ruta          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_alias_ruta ON alias(ruta);
+
+-- Lo que se ha ido haciendo: cuentas resueltas, cosas abiertas, comandos.
+--
+-- Es lo que Lemon ensena al abrirse sin nada escrito, para que la ventana no
+-- este vacia: lo ultimo en lo que se estaba.
+CREATE TABLE IF NOT EXISTS actividad (
+  id     INTEGER PRIMARY KEY,
+  cuando INTEGER NOT NULL,
+  clase  INTEGER NOT NULL,
+  texto  TEXT    NOT NULL,
+  detalle TEXT   NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_actividad_cuando ON actividad(cuando DESC);
+
 -- El texto de dentro de los archivos, aparte del resto. Aqui si manda la
 -- busqueda de texto completo; el nombre nunca se busca por aqui.
+--
+-- Las rutas van en su propia tabla, con su indice, y la de texto completo no
+-- guarda el texto original: solo lo que hace falta para encontrarlo.
+--
+-- Guardarlo costaba carisimo. Con doscientas cuarenta mil rutas indexadas, el
+-- texto original ocupaba mas de dos gigas, y no se usa para nada: de aqui solo
+-- se pregunta que archivos casan, nunca se lee lo que decian. `content=''` lo
+-- quita, y `contentless_delete=1` deja poder borrar sin tenerlo.
+--
+-- Y de paso, saber si un archivo ya esta se pregunta a una tabla normal con su
+-- clave, en vez de recorrer la de texto completo entera.
+CREATE TABLE IF NOT EXISTS contenido_rutas (
+  id   INTEGER PRIMARY KEY,
+  ruta TEXT NOT NULL UNIQUE
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS contenido USING fts5(
-  ruta UNINDEXED,
   texto,
+  content = '',
+  contentless_delete = 1,
   tokenize = 'unicode61 remove_diacritics 2'
 );
 )"));
@@ -237,6 +406,13 @@ bool Indice::deshacerTransaccion() { return ejecutar(QStringLiteral("ROLLBACK"))
 
 // ── escritura en lote ───────────────────────────────────────────────────────
 
+// Cuantas filas van en cada tanda del escaneo.
+//
+// Veinte mil son unas treinta y tres tandas para un disco normal: suficientes
+// para que el cerrojo y el diario respiren, y pocas como para que confirmar no
+// se lleve un trozo apreciable del tiempo total.
+constexpr qint64 kFilasPorTanda = 20000;
+
 bool Indice::comenzarLote() {
     if (!m_db || m_lote) return false;
     if (!comenzarTransaccion()) return false;
@@ -245,8 +421,8 @@ bool Indice::comenzarLote() {
     static constexpr char kSql[] =
         "INSERT OR REPLACE INTO entradas"
         " (volumen, ruta, nombre, nombre_plegado, extension, tamano, elementos,"
-        "  creado, modificado, tipo, ref, ref_padre, sistema)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)";
+        "  creado, modificado, tipo, ref, ref_padre, sistema, ruta_hash)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
     if (sqlite3_prepare_v2(m_db, kSql, -1, &lote->insertar, nullptr) != SQLITE_OK) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
         ejecutar(QStringLiteral("ROLLBACK"));
@@ -275,12 +451,30 @@ bool Indice::anadir(const Entrada& e) {
     sqlite3_bind_int64(s, 11, static_cast<sqlite3_int64>(e.ref));
     sqlite3_bind_int64(s, 12, static_cast<sqlite3_int64>(e.refPadre));
     sqlite3_bind_int(s, 13, e.sistema ? 1 : 0);
+    sqlite3_bind_int64(s, 14, static_cast<sqlite3_int64>(numeroDeLaRuta(e.ruta)));
 
     if (sqlite3_step(s) != SQLITE_DONE) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
         return false;
     }
     ++m_lote->filas;
+
+    // De tanto en tanto se confirma lo que va habiendo y se empieza otra vez.
+    //
+    // Antes el escaneo entero era una sola transaccion, y eso tiene dos
+    // consecuencias que se notan mucho: el cerrojo de escritura queda tomado
+    // los quince minutos que dura —cualquier otra escritura espera o falla— y
+    // el diario no puede consolidarse, asi que crece sin tope y cada lectura
+    // se va haciendo mas lenta. Lo que se veia era Lemon poniendose pesado
+    // segun indexaba y calmandose de golpe al terminar.
+    //
+    // Partirlo suelta el cerrojo entre tanda y tanda, deja que el diario vuelva
+    // a su tamano, y de paso hace que lo ya guardado se pueda buscar sin
+    // esperar al final.
+    if (m_lote->filas % kFilasPorTanda == 0) {
+        if (!ejecutar(QStringLiteral("COMMIT"))) return false;
+        if (!ejecutar(QStringLiteral("BEGIN IMMEDIATE"))) return false;
+    }
     return true;
 }
 
@@ -313,13 +507,47 @@ bool Indice::vaciarVolumen(const QString& volumen) {
     return ok;
 }
 
-bool Indice::vaciarTodo() { return ejecutar(QStringLiteral("DELETE FROM entradas")); }
+bool Indice::vaciarTodo() {
+    olvidarLaCuenta();
+    return ejecutar(QStringLiteral("DELETE FROM entradas"));
+}
 
 // ── consulta ────────────────────────────────────────────────────────────────
+
+void Indice::olvidarLaCuenta() const { m_cuandoSeConto.invalidate(); }
+
+qint64 Indice::espacioSinUsar() const {
+    if (!m_db) return 0;
+    qint64 libres = 0, tamanoPagina = 0;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "PRAGMA freelist_count", -1, &s, nullptr) == SQLITE_OK) {
+        if (sqlite3_step(s) == SQLITE_ROW) libres = sqlite3_column_int64(s, 0);
+        sqlite3_finalize(s);
+    }
+    if (sqlite3_prepare_v2(m_db, "PRAGMA page_size", -1, &s, nullptr) == SQLITE_OK) {
+        if (sqlite3_step(s) == SQLITE_ROW) tamanoPagina = sqlite3_column_int64(s, 0);
+        sqlite3_finalize(s);
+    }
+    return libres * tamanoPagina;
+}
+
+// Reescribe el archivo dejando solo lo que hay dentro. Tarda y necesita sitio
+// en el disco, así que se hace al final de una revisión completa, que ya es una
+// operación larga que el usuario ha pedido.
+bool Indice::compactar() {
+    if (!m_db) return false;
+    olvidarLaCuenta();
+    return ejecutar(QStringLiteral("VACUUM"));
+}
 
 EstadoIndice Indice::estado() const {
     EstadoIndice e;
     if (!m_db) return e;
+
+    // Cada cinco segundos como mucho. Ver el comentario de la cabecera.
+    constexpr qint64 kValeMs = 5000;
+    if (m_cuandoSeConto.isValid() && m_cuandoSeConto.elapsed() < kValeMs)
+        return m_cuenta;
 
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(m_db,
@@ -358,6 +586,9 @@ EstadoIndice Indice::estado() const {
     if (!cuando.isEmpty())
         e.ultimaRevision = QDateTime::fromMSecsSinceEpoch(cuando.toLongLong(),
                                                           QTimeZone::UTC);
+
+    m_cuenta = e;
+    m_cuandoSeConto.restart();
     return e;
 }
 
@@ -393,13 +624,17 @@ bool Indice::recorrer(const QString& volumen,
 Entrada Indice::porRuta(const QString& ruta) const {
     Entrada e;
     if (!m_db) return e;
+    // Por el numero se llega enseguida; la ruta se compara despues, que es lo
+    // que decide de verdad si es esa —dos rutas distintas podrian dar el mismo
+    // numero, y aunque no pase casi nunca, aqui no se adivina.
     const QString sql =
-        QStringLiteral("SELECT %1 FROM entradas WHERE ruta = ? LIMIT 1")
+        QStringLiteral("SELECT %1 FROM entradas WHERE ruta_hash = ? AND ruta = ? LIMIT 1")
             .arg(QLatin1String(kColumnas));
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(m_db, sql.toUtf8().constData(), -1, &s, nullptr) != SQLITE_OK)
         return e;
-    ligarTexto(s, 1, ruta);
+    sqlite3_bind_int64(s, 1, static_cast<sqlite3_int64>(numeroDeLaRuta(ruta)));
+    ligarTexto(s, 2, ruta);
     if (sqlite3_step(s) == SQLITE_ROW) e = leerEntrada(s);
     sqlite3_finalize(s);
     return e;
@@ -540,6 +775,7 @@ bool Indice::actualizarTamanoCarpeta(const QString& volumen, quint64 ref, qint64
 // ── aplicaciones ────────────────────────────────────────────────────────────
 
 bool Indice::reemplazarAplicaciones(const QList<Aplicacion>& apps) {
+    olvidarLaCuenta();
     if (!m_db) return false;
     if (!ejecutar(QStringLiteral("BEGIN IMMEDIATE"))) return false;
     if (!ejecutar(QStringLiteral("DELETE FROM aplicaciones"))) {
@@ -693,6 +929,5 @@ bool Indice::establecerMeta(const QString& clave, const QString& valor) {
     return ok;
 }
 
-bool Indice::compactar() { return ejecutar(QStringLiteral("VACUUM")); }
 
 }  // namespace lemon

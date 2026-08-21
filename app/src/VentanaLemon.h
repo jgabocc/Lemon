@@ -17,6 +17,7 @@
 class QGraphicsOpacityEffect;
 class QParallelAnimationGroup;
 class QPropertyAnimation;
+class QSoundEffect;
 class QTimer;
 
 namespace lemon {
@@ -71,7 +72,7 @@ public:
     //
     // Tres estados: buscando, mirando lo que se va a ejecutar, y con la
     // sesión abierta. La barra se vuelve azul en los dos últimos.
-    enum class Modo { Buscando, VistaPrevia, EnSesion };
+    enum class Modo { Buscando, VistaPrevia, EnSesion, Portapapeles, Aviso };
 
     void establecerModo(Modo modo);
     Modo modo() const { return m_modo; }
@@ -86,16 +87,60 @@ public:
     void establecerMonitor(const QString& donde);
 
     void aplicarTema(const Tema& tema);
+
+    // Decir algo en el pie de la ventana.
+    //
+    // Es el único sitio donde Lemon habla. No hay globos de la bandeja: un
+    // aviso que salta encima de lo que estés haciendo es justo lo que un
+    // buscador no tiene que hacer. Si la ventana no está delante, no se dice
+    // nada, que es lo correcto: nadie estaba mirando.
+    void decir(const QString& texto);
+
+    // Decir algo y desaparecer.
+    //
+    // Es la forma que tiene Lemon de contarte que algo pasó: aparece con su
+    // animación de siempre, la barra dice una frase en lugar del hueco de
+    // escribir, y al segundo se va con la misma animación al revés. Sin panel,
+    // sin lista, sin robar el foco a nadie.
+    //
+    // Es lo que se usa para «Captura guardada» o «Copiado», y lo que se usará
+    // para cualquier otra cosa que Lemon tenga que decir.
+    void avisarYDesaparecer(const QString& texto, int cuantoMs = 1000);
+
+    // La ruedita del pie, mientras Lemon mira el disco.
+    void establecerMirandoElDisco(bool mirando, const QString& queCuenta = QString());
+
+    // Deja listo el sonido de aparecer.
+    //
+    // Va aparte del constructor a propósito. Preparar el aparato de sonido de
+    // Windows cuesta bastante y para el hilo que lo pide; hacerlo al construir
+    // la ventana se comía los primeros fotogramas de la animación de abrir, y
+    // hacerlo al abrir, más todavía. Se pide una vez al arrancar Lemon, que
+    // pasa en la bandeja y sin nada que animar.
+    // Donde esta cada pieza en la pantalla.
+    //
+    // Lo pide la bienvenida, que dibuja un velo por encima de todo y abre un
+    // hueco justo sobre la pieza de la que esta hablando. Van en coordenadas
+    // de pantalla porque el velo es otra ventana, no un hijo de esta.
+    enum class Pieza { Todo, Barra, Pestanas, Lista, Engranaje };
+    QRect zonaEnPantalla(Pieza cual) const;
+
+    void prepararElSonido();
+    void establecerSonido(bool suena) { m_sonarAlAbrir = suena; }
     const Tema& tema() const { return m_tema; }
 
     // Lo que hay escrito ahora mismo.
     QString consulta() const;
     void establecerConsulta(const QString& texto);
     void limpiarConsulta();
+
+    // La fila elegida ahora mismo, o nada.
+    const Resultado* loElegido() const;
     // Enseña unos resultados y actualiza pestañas y pie.
     void mostrarResultados(const Resultados& resultados);
-    // El texto del estado del índice, sin jerga.
-    void establecerEstadoDelIndice(const QString& texto, bool trabajando);
+    // Igual, pero sin perder lo que estuviera elegido. Se usa cuando la lista
+    // se rehace sin que el usuario haya tocado nada.
+    void mostrarResultadosSinPerderLoElegido(const Resultados& resultados);
 
     Pestana pestanaActiva() const;
     ListaResultados* lista() const { return m_lista; }
@@ -122,6 +167,10 @@ signals:
     void configuracionPedida();
     void ajusteCambiado(const QString& clave, const QVariant& valor);
     void revisionIndicePedida();
+    // En el portapapeles: fijar o soltar, editar, y quitar lo elegido.
+    void fijarPedido();
+    void editarPedido();
+    void quitarDelPortapapelesPedido();
     // Algo dejó de existir: hay que volver a buscar.
     void algoDesaparecio(const QString& ruta);
     void avisoPedido(const QString& texto);
@@ -143,8 +192,10 @@ private:
 
     void crearContenido(Indice* indice, ProveedorIconos* iconos, Miniaturas* miniaturas);
     void abrirODerrarLosDetalles();
+    void irseComoVino();
     void recolocarContenido();
     void actualizarPie();
+    void trasMostrarResultados(const Resultados& resultados);
 
     void prepararAnimaciones();
     void arrancarApertura();
@@ -186,7 +237,15 @@ private:
     ListaResultados* m_lista = nullptr;
     PieVentana* m_pie = nullptr;
     PanelDetalles* m_detalles = nullptr;
+    // El sonido de aparecer. Nulo mientras nadie lo pida.
+    QSoundEffect* m_sonidoAbrir = nullptr;
+    bool m_sonarAlAbrir = true;
+
+    QString m_aviso;            // lo que dice la barra en el modo aviso
+    QTimer* m_relojDelAviso = nullptr;
+
     BotonBarra* m_engranaje = nullptr;
+    BotonBarra* m_salirSesion = nullptr;  // la cruz de volver de los comandos
     VistaComandos* m_comandos = nullptr;
     VistaConfiguracion* m_config = nullptr;
     Modo m_modo = Modo::Buscando;

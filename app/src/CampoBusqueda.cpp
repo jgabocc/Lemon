@@ -77,6 +77,16 @@ QPlainTextEdit {
 void CampoBusqueda::keyPressEvent(QKeyEvent* e) {
     const bool conMayusculas = e->modifiers().testFlag(Qt::ShiftModifier);
 
+    // Ctrl+C con algo seleccionado en el campo copia eso, como en cualquier
+    // sitio. Sin nada seleccionado no habria nada que copiar, y es entonces
+    // cuando se entiende que lo que se quiere es la salida de los comandos.
+    if (e->key() == Qt::Key_C && e->modifiers().testFlag(Qt::ControlModifier)
+        && !textCursor().hasSelection()) {
+        emit copiarLaSalidaPedida();
+        e->accept();
+        return;
+    }
+
     switch (e->key()) {
         case Qt::Key_Down:
             // Con varias líneas, bajar dentro del texto es lo natural; solo se

@@ -629,3 +629,75 @@ fila saltando las cabeceras y el pie cambia a "Enter abre la carpeta".
   herramienta que dibuje su progreso **solo** con retornos de carro y sin
   ningún salto de línea no se ve avanzar hasta que suelta una línea entera.
   `curl`, `git` y `winget` sí sueltan líneas, y por eso se reconocen.
+
+---
+
+## Fase 10 — Línea de órdenes, instalador y empaquetado
+
+**Hecho**
+
+- **`lemon` en la consola**: las 22 órdenes de la especificación, cliente del
+  conducto con nombre. `--json` en todas, códigos de salida coherentes
+  (`0` bien, `1` fallo, `2` mal escrito, `3` no está, `4` sin Lemon) y `--help`
+  por orden. Levanta el proceso residente si no está corriendo.
+- **`lemon doctor`**: permisos, índice, sitio que ocupa, atajo, comandos, PATH y
+  detección de cambios. Ocho comprobaciones, cada una con lo que hay que hacer
+  si falla.
+- **Instalador MSI** hecho con WiX 5. Programas en `%ProgramFiles%\Lemon`, datos
+  en `%ProgramData%\Lemon`, `lemon` en el PATH del equipo, arranque automático,
+  acceso en el menú de inicio y desinstalación limpia.
+- **El icono**, dibujado por `tools/iconos.ps1` con los mismos colores y las
+  mismas medidas que la rodaja de la bandeja. Siete tamaños; los de hasta 128
+  en el formato clásico y solo el de 256 en PNG, porque hay programas que no
+  saben leer PNG dentro de un icono.
+- **Manifiesto** con permisos de administrador, compatibilidad con Windows 10 y
+  11, y consciencia de la densidad por monitor.
+- **La bienvenida de la primera vez**: seis pasos sobre la ventana de verdad,
+  velo oscuro con un hueco encima de la pieza de la que habla. Empieza por
+  `Alt + Espacio`, se avanza con cualquier tecla y se sale con Escape. Que ya se
+  vio se apunta en el índice, no en la configuración.
+
+**Medido**
+
+- Instalación: 544 archivos, 193 MB puestos, 66,9 MB el paquete.
+- Desde una consola nueva, con `lemon` recién puesto en el PATH:
+  `lemon search "*.pdf" --json` contesta en **5,5 s la primera vez** —levanta
+  Lemon— y en **37 ms** las siguientes.
+- Actualizar sobre una instalación anterior: índice y configuración idénticos,
+  y una sola entrada en el PATH.
+
+**Decisiones propias**
+
+- *La línea de órdenes vive en `linea\`, una carpeta más adentro, y es esa la
+  que entra en el PATH.* La ventana y la consola son dos programas distintos
+  que se llaman igual, y en Windows no pueden estar juntos. Lo que se escribe
+  es `lemon`, que es lo que importa.
+- *Sin pantalla de licencia.* Lemon no trae ninguna, y enseñar un texto
+  inventado bajo el rótulo de «contrato» sería decir algo que nadie ha
+  decidido. De la bienvenida se pasa directo a elegir la carpeta.
+- *La imagen de los diálogos va clara donde el instalador escribe.* El texto lo
+  pinta Windows en negro encima, así que la franja oscura de Lemon se queda a
+  la izquierda, donde no escribe nada.
+- *El arranque automático va en la parte del equipo* y, al instalar, se quita el
+  que el usuario tuviera puesto por su cuenta: dejar los dos arrancaría dos
+  Lemon apuntando a sitios distintos.
+
+**Fallos conocidos**
+
+- **La casilla «Abrir Lemon ahora» del final del instalador no hace nada.** Se
+  marca, se pulsa Terminar y Lemon no se abre; hay que abrirlo a mano la
+  primera vez. No rompe la instalación ni deja nada a medias. La acción es un
+  `WixShellExec` sobre `[INSTALLFOLDER]lemon.exe`, y lo más probable es que la
+  propiedad con la ruta no esté puesta todavía en la secuencia de la interfaz,
+  o que el lanzamiento suplantando al usuario no pueda con un programa que pide
+  administrador. Se arregla con una acción de tipo `ExeCommand`, que no depende
+  de esa propiedad.
+
+**Lo que no hace**
+
+- Desinstalar se lleva `%ProgramData%\Lemon` **entero**, y ahí dentro están
+  también los favoritos y los alias. Es lo que pide la especificación —«que no
+  quede nada»— y funciona, pero borra cosas que el usuario hizo a mano y que no
+  se derivan de nada. Hay que separar lo que se crea de lo que se deriva antes
+  de la fase de macros, que guarda archivos ahí.
+- El paquete no va firmado. Windows avisará de que el editor es desconocido.

@@ -2,6 +2,7 @@
 // que solo se parece.
 #include <QtTest>
 
+#include "lemon/Ajustes.h"
 #include "lemon/Exclusiones.h"
 #include "lemon/Indice.h"
 #include "prueba.h"
@@ -12,7 +13,7 @@ class PruebaExclusiones : public QObject {
     Q_OBJECT
 
 private slots:
-    void deFabricaSoloSobraWindows();
+    void deFabricaSobranWindowsYLaCarpetaDeLemon();
     void sinReglasNoExcluyeNada();
     void porRuta();
     void unaRutaParecidaNoCuenta();
@@ -24,13 +25,26 @@ private slots:
     void coincidePatronSuelto();
 };
 
-// De fabrica sobra una sola cosa: la carpeta de Windows. Todo lo demas —y
-// sobre todo, todo lo del usuario— se indexa igual.
-void PruebaExclusiones::deFabricaSoloSobraWindows() {
+// De fabrica sobran dos cosas, y las dos por un motivo concreto.
+//
+// La carpeta de Windows, porque ahi dentro no hay nada que el usuario busque.
+// Y la carpeta donde Lemon guarda lo suyo, porque se escribe sin parar: si
+// entrara, cada escritura del propio indice acabaria en el diario del disco, el
+// vigilante la leeria, y Lemon se pasaria el dia detectandose a si mismo.
+//
+// Todo lo demas —y sobre todo, todo lo del usuario— se indexa igual.
+void PruebaExclusiones::deFabricaSobranWindowsYLaCarpetaDeLemon() {
     const Exclusiones e = Exclusiones::porDefecto();
     QVERIFY(!e.vacio());
-    QCOMPARE(e.reglas().size(), 1);
-    QVERIFY(e.reglas().at(0).clase == ClaseExclusion::Ruta);
+    QCOMPARE(e.reglas().size(), 2);
+    for (const Exclusion& r : e.reglas())
+        QVERIFY(r.clase == ClaseExclusion::Ruta);
+
+    // La carpeta de Lemon, con lo que haya dentro.
+    const QString suya = Ajustes::carpetaDatos();
+    QVERIFY(!suya.isEmpty());
+    QVERIFY(e.excluye(suya, QStringLiteral("Lemon")));
+    QVERIFY(e.excluye(suya + QStringLiteral("\\index.db"), QStringLiteral("index.db")));
 
     // Donde esta Windows se le pregunta al sistema, no se supone.
     const QString windows = Exclusiones::carpetaDeWindows();
@@ -56,9 +70,12 @@ void PruebaExclusiones::deFabricaSoloSobraWindows() {
     // Una carpeta que solo empieza parecido tampoco cuenta.
     QVERIFY(!e.excluye(windows + QStringLiteral("Viejo\\a.dll"), QStringLiteral("a.dll")));
 
-    // Es una regla como cualquier otra: se puede quitar.
+    // Son reglas como cualquier otra: se pueden quitar las dos.
     Exclusiones sinEllas = Exclusiones::porDefecto();
-    QVERIFY(sinEllas.quitar(sinEllas.reglas().at(0)));
+    while (!sinEllas.reglas().isEmpty()) {
+        const Exclusion primera = sinEllas.reglas().at(0);
+        QVERIFY(sinEllas.quitar(primera));
+    }
     QVERIFY(sinEllas.vacio());
     QVERIFY(!sinEllas.excluye(windows + QStringLiteral("\\System32\\kernel32.dll"),
                               QStringLiteral("kernel32.dll")));

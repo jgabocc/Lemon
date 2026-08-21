@@ -38,6 +38,9 @@ signals:
     void subirPedido();
     void aceptarPedido();
     void cerrarPedido();
+    // Ctrl+C sin nada seleccionado aquí: lo que se quiere copiar es la salida
+    // de los comandos, no el hueco vacío del campo.
+    void copiarLaSalidaPedida();
     void textEdited(const QString& texto);
     // El texto creció o menguó de líneas: la barra tiene que crecer con él.
     void altoCambio();

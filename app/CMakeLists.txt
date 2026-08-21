@@ -3,6 +3,10 @@
 add_library(lemon-app STATIC
   src/AplicacionLemon.h src/AplicacionLemon.cpp
   src/VentanaLemon.h    src/VentanaLemon.cpp
+  src/Bienvenida.h      src/Bienvenida.cpp
+  src/VigilanteDelPortapapeles.h src/VigilanteDelPortapapeles.cpp
+  src/Pegar.h           src/Pegar.cpp
+  src/Recorte.h         src/Recorte.cpp
   src/IconoBandeja.h    src/IconoBandeja.cpp
   src/Fuentes.h         src/Fuentes.cpp
   src/PintorSombra.h    src/PintorSombra.cpp
@@ -20,17 +24,20 @@ add_library(lemon-app STATIC
   src/Miniaturas.h      src/Miniaturas.cpp
   src/ReproductorAudio.h src/ReproductorAudio.cpp
   src/PanelDetalles.h   src/PanelDetalles.cpp
+  src/BotonAccion.h     src/BotonAccion.cpp
   src/BotonBarra.h      src/BotonBarra.cpp
   src/ControlesConfig.h src/ControlesConfig.cpp
   src/PiezasConfig.h    src/PiezasConfig.cpp
   src/VistaConfiguracion.h src/VistaConfiguracion.cpp
   src/PiezasComandos.h  src/PiezasComandos.cpp
   src/VistaComandos.h   src/VistaComandos.cpp
+  src/ServidorOrdenes.h src/ServidorOrdenes.cpp
+  src/AtenderOrdenes.cpp
   resources/lemon.qrc
 )
 target_include_directories(lemon-app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(lemon-app PUBLIC lemon-core Qt6::Widgets Qt6::Svg
-                      Qt6::Multimedia Qt6::Concurrent PRIVATE lemon-avisos)
+                      Qt6::Multimedia Qt6::Concurrent Qt6::Network PRIVATE lemon-avisos)
 target_compile_definitions(lemon-app PUBLIC LEMON_VERSION="${PROJECT_VERSION}")
 
 set(LEMON_FUENTES_APP src/main.cpp)
@@ -48,6 +55,11 @@ if(WIN32)
     set(LEMON_NIVEL_EJECUCION "asInvoker")
     message(STATUS "Lemon se compila SIN elevación: solo para desarrollo")
   endif()
+
+  # El icono se guarda ya dibujado en el repositorio: lo genera
+  # `tools/iconos.ps1` y solo hace falta volver a lanzarlo si cambia el dibujo.
+  set(LEMON_ICONO "${CMAKE_CURRENT_SOURCE_DIR}/resources/lemon.ico")
+  string(REPLACE "/" "\\\\" LEMON_ICONO "${LEMON_ICONO}")
 
   set(LEMON_MANIFIESTO "${CMAKE_CURRENT_BINARY_DIR}/lemon.manifest")
   configure_file(lemon.manifest.in "${LEMON_MANIFIESTO}" @ONLY)

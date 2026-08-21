@@ -44,13 +44,6 @@ void BarraPestanas::establecerContadores(int todo, int apps, int archivos, int f
     update();
 }
 
-void BarraPestanas::establecerEstado(const QString& texto, bool trabajando) {
-    if (m_estado == texto && m_trabajando == trabajando) return;
-    m_estado = texto;
-    m_trabajando = trabajando;
-    update();
-}
-
 QList<BarraPestanas::Trozo> BarraPestanas::repartir() const {
     QList<Trozo> trozos;
     const QFont fuente = Fuentes::interfaz(tipo::pestana, QFont::Medium);
@@ -123,24 +116,13 @@ void BarraPestanas::paintEvent(QPaintEvent*) {
         }
     }
 
-    // El estado del índice, a la derecha. Nada de jerga: "al día · N elementos".
-    if (!m_estado.isEmpty()) {
-        const QFont fuenteEstado = Fuentes::datos(9.5);
-        p.setFont(fuenteEstado);
-        const QFontMetrics fm(fuenteEstado);
-        const int ancho = fm.horizontalAdvance(m_estado);
-        const int x = width() - kMargen - ancho;
-        const int y = height() / 2 + fm.ascent() / 2 - 1;
-
-        // El puntito que late mientras trabaja.
-        const QPointF centro(x - 11, height() / 2.0);
-        p.setPen(Qt::NoPen);
-        p.setBrush(m_trabajando ? m_tema.pulpa : m_tema.cascara);
-        p.drawEllipse(centro, 3, 3);
-
-        p.setPen(m_tema.textoTenue);
-        p.drawText(x, y, m_estado);
-    }
+    // A la derecha no se pone nada.
+    //
+    // Ahí estaban el punto de "detectando cambios" y la cuenta de elementos
+    // indexados. Se quitaron por indicación expresa: son datos del programa,
+    // no del usuario, y estaban en la línea que uno mira mientras busca. Quien
+    // los necesite los tiene en «lemon index status» y en «lemon doctor», que
+    // es donde se va a mirar cómo está el índice.
 
     // La línea que separa las pestañas de la lista.
     p.setPen(QPen(m_tema.membrana, 1));

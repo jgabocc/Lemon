@@ -108,9 +108,23 @@ public:
 
     // Lee lo ocurrido desde `desdeUsn`. Deja en `siguiente` por dónde seguir
     // la próxima vez. Si `porCada` devuelve false, se corta.
+    //
+    // `comoMucho` acota cuántos apuntes se leen de una vez. Es importante que
+    // lo haga: si la posición guardada se queda atrás —tras rehacer el índice,
+    // o si el equipo estuvo apagado— el diario de un disco con trabajo puede
+    // tener millones de apuntes, y leerlos todos de una sentada se lleva un
+    // núcleo entero y cientos de megas de disco. Se lee un trozo, se apunta
+    // por dónde se iba, y el resto se coge en la siguiente vuelta.
     virtual bool leerCambios(qint64 desdeUsn,
                              const std::function<bool(const CambioArchivo&)>& porCada,
-                             qint64* siguiente) = 0;
+                             qint64* siguiente, int comoMucho = 0) = 0;
+
+    // El número de referencia de algo a partir de su ruta. 0 si no se puede.
+    //
+    // Es el camino inverso al de abajo, y hace falta para poder reconocer en el
+    // diario lo que pasa dentro de una carpeta concreta sin tener que resolver
+    // la ruta de cada apunte, que es lo caro.
+    virtual quint64 referenciaDe(const QString& ruta) = 0;
 
     // La ruta de algo a partir de su número de referencia.
     //

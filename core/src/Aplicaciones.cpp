@@ -9,6 +9,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QUuid>
 
 #ifdef Q_OS_WIN
 
@@ -97,6 +98,39 @@ QString versionDe(const QString& ejecutable) {
         .arg(HIWORD(fijo->dwFileVersionMS))
         .arg(LOWORD(fijo->dwFileVersionMS))
         .arg(HIWORD(fijo->dwFileVersionLS));
+}
+
+// Convierte «{GUID}\\loquesea\\programa.exe» en una ruta de verdad.
+//
+// La lista de aplicaciones de Windows no da rutas: da nombres de análisis, y
+// muchos empiezan por el identificador de una carpeta conocida —System32,
+// Archivos de programa— seguido de lo que cuelga. Tal cual no existen como
+// archivo, así que ni se les puede pedir el icono ni se sabe dónde están.
+QString expandirCarpetaConocida(const QString& nombre) {
+    if (!nombre.startsWith(QLatin1Char('{'))) return nombre;
+    const int cierra = nombre.indexOf(QLatin1Char('}'));
+    if (cierra < 0) return nombre;
+
+    const QString entreLlaves = nombre.mid(1, cierra - 1);
+    const QUuid uuid(entreLlaves);
+    if (uuid.isNull()) return nombre;
+
+    const QString conLlaves = uuid.toString(QUuid::WithBraces);
+    GUID id{};
+    if (FAILED(::IIDFromString(reinterpret_cast<LPCOLESTR>(conLlaves.utf16()), &id)))
+        return nombre;
+
+    wchar_t* carpeta = nullptr;
+    if (FAILED(::SHGetKnownFolderPath(id, 0, nullptr, &carpeta)) || !carpeta)
+        return nombre;
+
+    QString base = QString::fromWCharArray(carpeta);
+    ::CoTaskMemFree(carpeta);
+
+    QString resto = nombre.mid(cierra + 1);
+    while (resto.startsWith(QLatin1Char('\\'))) resto.remove(0, 1);
+    if (resto.isEmpty()) return base;
+    return QDir::toNativeSeparators(base + QLatin1Char('\\') + resto);
 }
 
 // A dónde apunta de verdad un acceso directo, y de dónde saca su icono.
@@ -193,8 +227,11 @@ public:
                 QString porElAcceso;
                 resolverAccesoDirecto(lanzador, &porElAcceso, &app.icono);
                 if (app.ejecutable.isEmpty()) app.ejecutable = porElAcceso;
-            } else if (app.ejecutable.isEmpty() && QFileInfo(lanzador).isFile()) {
-                app.ejecutable = lanzador;
+            } else if (app.ejecutable.isEmpty()) {
+                // Puede venir con el identificador de una carpeta conocida
+                // delante; si se expande, resulta una ruta que sí existe.
+                const QString quizas = expandirCarpetaConocida(lanzador);
+                if (QFileInfo(quizas).isFile()) app.ejecutable = quizas;
             }
             if (app.icono.isEmpty())
                 app.icono = app.ejecutable.isEmpty() ? lanzador : app.ejecutable;

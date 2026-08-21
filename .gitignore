@@ -7,3 +7,7 @@ psbridge/bin/
 psbridge/obj/
 aqtinstall.log
 *.log
+
+# Lo que sale del instalador: se construye, no se guarda.
+instalador/*.msi
+instalador/*.wixpdb

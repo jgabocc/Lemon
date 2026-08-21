@@ -15,6 +15,7 @@
 #pragma once
 
 #include <QObject>
+#include <QHash>
 #include <QSet>
 #include <QString>
 
@@ -47,7 +48,7 @@ struct ResumenDeCambios {
     int total() const { return anadidos + borrados + renombrados + actualizados; }
     // ¿Se puede aplicar de uno en uno, o hay que rehacerlo todo?
     bool sePuedeAplicarSuelto() const {
-        return !demasiados && !huboQueRehacer && renombrados == 0;
+        return !demasiados && !huboQueRehacer;
     }
 };
 
@@ -59,6 +60,15 @@ public:
     ~Vigilante() override;
 
     void establecerExclusiones(const Exclusiones& reglas);
+
+    // La carpeta donde Lemon guarda lo suyo.
+    //
+    // Lo que pasa ahí dentro no se mira siquiera. No basta con dejarlo fuera
+    // del índice: para saber que un apunte del diario es de esa carpeta habría
+    // que resolver su ruta, y eso es justo lo caro. Escribiendo el índice se
+    // generan miles de apuntes por segundo, y Lemon se pasaba un núcleo entero
+    // mirándose escribir.
+    void establecerCarpetaPropia(const QString& ruta);
 
     // Empieza a mirar. `cadaMs` es cada cuánto se pregunta al diario: con 250
     // ms, lo que se descarga aparece antes de un segundo.
@@ -76,6 +86,10 @@ public:
     // Los que no lo tienen, para poder decírselo al usuario.
     QStringList volumenesSinDiario() const;
 
+    // Cuánto le falta por leer del diario de cada volumen. Sirve para saber si
+    // se ha quedado atrás, que es lo que explica que el disco no pare.
+    QHash<QString, qint64> loQueFaltaPorLeer() const;
+
 signals:
     // Algo cambió: la interfaz enseña "detectando cambios…" y vuelve a
     // "al día · N elementos".
@@ -90,6 +104,10 @@ private:
     Indice& m_indice;
     Volumenes& m_volumenes;
     Exclusiones m_exclusiones;
+    QString m_carpetaPropia;
+    // El número de esa carpeta en cada volumen, para reconocerla sin resolver
+    // ninguna ruta. -1 quiere decir "todavía no se ha mirado".
+    QHash<QString, quint64> m_refPropia;
     QTimer* m_reloj = nullptr;
     std::atomic<bool> m_ocupado{false};
 };

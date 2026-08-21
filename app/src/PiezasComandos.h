@@ -66,6 +66,10 @@ public:
     void acabar(int codigo, qint64 ms, bool cancelado);
     bool acabado() const { return m_acabado; }
 
+    // El comando y lo que contestó, en texto liso, para llevárselo a otro
+    // sitio. Sin colores ni barras: lo que se pega en otra ventana.
+    QString textoPlano() const;
+
     int heightForWidth(int ancho) const override;
     bool hasHeightForWidth() const override { return true; }
     QSize sizeHint() const override;
@@ -82,6 +86,8 @@ private:
 
     void recolocar();
     int altoDelTexto(int ancho) const;
+    static int altoDeUnaLinea(const QString& texto, int util);
+    static int anchoUtil(int ancho);
     QColor colorDe(Flujo f) const;
 
     Tema m_tema = Tema::oscuro();
@@ -91,6 +97,10 @@ private:
     // La última línea "reescrita" se sustituye en vez de acumularse: es un
     // programa dibujando encima de sí mismo.
     bool m_ultimaEsReescrita = false;
+    // Lo que mide el texto ahora mismo, y para que ancho se midio. Asi una
+    // linea nueva solo se mide a si misma.
+    mutable int m_altoMedido = 0;
+    mutable int m_utilMedido = -1;
 
     QList<BarraDeProgreso*> m_barras;
 

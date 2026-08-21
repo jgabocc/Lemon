@@ -7,12 +7,14 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
+#include <QHBoxLayout>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QVBoxLayout>
 
 #include "Acciones.h"
+#include "BotonAccion.h"
 #include "Fuentes.h"
 #include "Miniaturas.h"
 #include "ModeloResultados.h"
@@ -28,6 +30,9 @@ constexpr int kMargen = 13;
 constexpr int kAltoVistaPrevia = 98;
 
 // Una fila de "clave — valor" de las de arriba del panel.
+// Lo que se lleva la barra de desplazamiento del panel.
+constexpr int kAnchoDeLaBarra = 8;
+
 QWidget* filaDeDato(const QString& clave, const QString& valor, const Tema& tema,
                     QWidget* padre) {
     auto* fila = new QWidget(padre);
@@ -45,11 +50,17 @@ QWidget* filaDeDato(const QString& clave, const QString& valor, const Tema& tema
     dato->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     dato->setStyleSheet(
         QStringLiteral("color: %1;").arg(tema.textoSuave.name(QColor::HexArgb)));
-    dato->setWordWrap(false);
+    // Se parte si no cabe.
+    //
+    // Una etiqueta que no se puede encoger obliga a todo el panel a ser tan
+    // ancho como su texto más largo, y lo que sobra se corta por la derecha:
+    // era lo que dejaba la ruta y el tipo a medias.
+    dato->setWordWrap(true);
 
+    // El hueco que sobra se lo queda el valor, no un separador: si se lo lleva
+    // un separador, al valor no le queda sitio y desaparece.
     caja->addWidget(etiqueta);
-    caja->addStretch(1);
-    caja->addWidget(dato);
+    caja->addWidget(dato, 1);
     return fila;
 }
 
@@ -133,7 +144,8 @@ protected:
             const QPixmap icono =
                 m_actual.esAplicacion
                     ? m_iconos->paraAplicacion(m_actual.app.icono,
-                                               m_actual.app.ejecutable, 48, densidad)
+                                               m_actual.app.ejecutable,
+                                               m_actual.app.lanzador, 48, densidad)
                     : m_iconos->paraRuta(ruta, m_actual.entrada.esCarpeta(), 48, densidad);
             if (!icono.isNull()) {
                 const QSize lado = icono.deviceIndependentSize().toSize();
@@ -191,6 +203,7 @@ void PanelDetalles::construir() {
     auto* dentro = new QWidget(m_area);
     dentro->setAttribute(Qt::WA_TranslucentBackground);
     m_area->setWidget(dentro);
+    m_dentro = dentro;
 
     auto* caja = new QVBoxLayout(dentro);
     caja->setContentsMargins(kMargen, kMargen, kMargen, 10);
@@ -227,10 +240,15 @@ void PanelDetalles::construir() {
 
     auto* titulo = new QLabel(tr("ABRIR CON"), m_abrirCon);
     titulo->setFont(Fuentes::datos(8.5));
+    // Que no se le recorte el alto cuando el panel va justo.
+    titulo->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    titulo->setMinimumHeight(QFontMetrics(Fuentes::datos(8.5)).height());
     cajaAbrirCon->addWidget(titulo);
 
     m_botonAbrirCon = new QPushButton(m_abrirCon);
     m_botonAbrirCon->setCursor(Qt::PointingHandCursor);
+    // El nombre de una aplicacion puede ser largo: que no arrastre al panel.
+    m_botonAbrirCon->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     connect(m_botonAbrirCon, &QPushButton::clicked, this, &PanelDetalles::pedirAbrirCon);
     cajaAbrirCon->addWidget(m_botonAbrirCon);
 
@@ -238,6 +256,7 @@ void PanelDetalles::construir() {
     m_siempreEsta->setCheckable(true);
     m_siempreEsta->setCursor(Qt::PointingHandCursor);
     m_siempreEsta->setFont(Fuentes::interfaz(10.5));
+    m_siempreEsta->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     cajaAbrirCon->addWidget(m_siempreEsta);
     caja->addWidget(m_abrirCon);
 
@@ -247,39 +266,56 @@ void PanelDetalles::construir() {
     cajaAcciones->setContentsMargins(0, 3, 0, 0);
     cajaAcciones->setSpacing(5);
 
-    auto boton = [&](const QString& texto) {
-        auto* b = new QPushButton(texto, acciones);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setFont(Fuentes::interfaz(11.5));
-        cajaAcciones->addWidget(b);
+    // En fila, y con el nombre de cada una al pasar por encima.
+    auto* fila = new QHBoxLayout;
+    fila->setContentsMargins(0, 0, 0, 0);
+    fila->setSpacing(6);
+
+    auto boton = [&](BotonAccion::Dibujo dibujo, const QString& queHace) {
+        auto* b = new BotonAccion(dibujo, queHace, acciones);
+        fila->addWidget(b);
         return b;
     };
-    m_abrir = boton(tr("Abrir"));
-    m_verCarpeta = boton(tr("Ver la carpeta que lo contiene"));
-    m_copiarRuta = boton(tr("Copiar la ruta"));
-    m_favorito = boton(tr("Añadir a favoritos"));
-    m_papelera = boton(tr("Enviar a la papelera"));
-    m_borrar = boton(tr("Eliminar del disco"));
+    m_abrir = boton(BotonAccion::Dibujo::Abrir, tr("Abrir"));
+    m_verCarpeta = boton(BotonAccion::Dibujo::Carpeta,
+                         tr("Ver la carpeta que lo contiene"));
+    m_copiarRuta = boton(BotonAccion::Dibujo::Copiar, tr("Copiar la ruta"));
+    m_favorito = boton(BotonAccion::Dibujo::Estrella, tr("Añadir a favoritos"));
+    m_papelera = boton(BotonAccion::Dibujo::Papelera, tr("Enviar a la papelera"));
+    m_borrar = boton(BotonAccion::Dibujo::Borrar, tr("Eliminar del disco"));
+    fila->addStretch(1);
+    cajaAcciones->addLayout(fila);
+
     caja->addWidget(acciones);
     caja->addStretch(1);
 
-    connect(m_abrir, &QPushButton::clicked, this, [this] {
+    connect(m_abrir, &BotonAccion::pulsado, this, [this] {
         if (m_hayAlgo) emit abrirPedido(m_actual);
     });
-    connect(m_verCarpeta, &QPushButton::clicked, this, [this] {
+    connect(m_verCarpeta, &BotonAccion::pulsado, this, [this] {
         if (m_hayAlgo && !Acciones::verLaCarpetaQueLoContiene(m_actual.entrada.ruta))
             emit aviso(tr("No se pudo abrir la carpeta."));
     });
-    connect(m_copiarRuta, &QPushButton::clicked, this, [this] {
+    connect(m_copiarRuta, &BotonAccion::pulsado, this, [this] {
         if (!m_hayAlgo) return;
         Acciones::copiarLaRuta(m_actual.ruta());
         emit aviso(tr("Ruta copiada."));
     });
-    connect(m_favorito, &QPushButton::clicked, this, [this] {
+    connect(m_favorito, &BotonAccion::pulsado, this, [this] {
         if (m_hayAlgo) emit favoritoAlternado(m_actual);
     });
-    connect(m_papelera, &QPushButton::clicked, this, &PanelDetalles::confirmarPapelera);
-    connect(m_borrar, &QPushButton::clicked, this, &PanelDetalles::confirmarBorrado);
+    connect(m_papelera, &BotonAccion::pulsado, this, &PanelDetalles::confirmarPapelera);
+    connect(m_borrar, &BotonAccion::pulsado, this, &PanelDetalles::confirmarBorrado);
+}
+
+void PanelDetalles::resizeEvent(QResizeEvent* e) {
+    QWidget::resizeEvent(e);
+    if (!m_dentro) return;
+
+    // El ancho de dentro se calcula, no se pregunta: cuando esto ocurre el
+    // area de desplazamiento todavia no ha colocado su interior y contestaria
+    // con un ancho de nada.
+    m_dentro->setFixedWidth(qMax(80, width() - kAnchoDeLaBarra));
 }
 
 void PanelDetalles::aplicarTema(const Tema& tema) {
@@ -290,11 +326,9 @@ void PanelDetalles::aplicarTema(const Tema& tema) {
     m_ruta->setStyleSheet(
         QStringLiteral("color: %1;").arg(tema.textoTenue.name(QColor::HexArgb)));
 
-    m_abrir->setStyleSheet(hojaDeBoton(tema, true, false));
-    for (QPushButton* b : {m_verCarpeta, m_copiarRuta, m_favorito})
-        b->setStyleSheet(hojaDeBoton(tema, false, false));
-    for (QPushButton* b : {m_papelera, m_borrar})
-        b->setStyleSheet(hojaDeBoton(tema, false, true));
+    for (BotonAccion* b : {m_abrir, m_verCarpeta, m_copiarRuta, m_favorito, m_papelera,
+                          m_borrar})
+        b->aplicarTema(tema);
 
     m_botonAbrirCon->setStyleSheet(hojaDeBoton(tema, false, false));
     m_siempreEsta->setStyleSheet(QStringLiteral(R"(
@@ -402,10 +436,12 @@ void PanelDetalles::rehacer() {
         m_siempreEsta->setChecked(!propia.isEmpty());
     }
 
-    m_abrir->setText(esCarpeta ? tr("Abrir en el Explorador") : tr("Abrir"));
+    m_abrir->establecerQueHace(esCarpeta ? tr("Abrir en el Explorador") : tr("Abrir"));
     m_verCarpeta->setVisible(!esCarpeta && !r.esAplicacion);
-    m_favorito->setText(m_indice.esFavorito(ruta) ? tr("Quitar de favoritos")
-                                                  : tr("Añadir a favoritos"));
+    const bool esFav = m_indice.esFavorito(ruta);
+    m_favorito->establecerMarcado(esFav);
+    m_favorito->establecerQueHace(esFav ? tr("Quitar de favoritos")
+                                        : tr("Añadir a favoritos"));
 
     // Una aplicación instalada no se borra desde aquí: eso es cosa de Windows.
     const bool sePuedeBorrar = !r.esAplicacion;

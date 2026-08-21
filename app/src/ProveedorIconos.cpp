@@ -1,4 +1,6 @@
 #include "ProveedorIconos.h"
+#include <QFutureWatcher>
+#include <QtConcurrent>
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -11,7 +13,9 @@
 #include <windows.h>
 
 #include <shellapi.h>
+#include <shlobj.h>
 #include <shlwapi.h>
+#include <shobjidl.h>
 #endif
 
 namespace lemon {
@@ -32,14 +36,17 @@ bool tieneIconoPropio(const QString& extension) {
 // Pasa un HICON a un pixmap, respetando el canal alfa. La conversión que trae
 // Qt pierde la transparencia en algunos iconos del sistema, así que se lee el
 // mapa de bits a mano.
-QPixmap deHicon(HICON icono) {
+// Se usa mas arriba de donde esta escrita.
+QImage iconoDeLaListaDeAplicaciones(const QString& lanzador, int lado, qreal densidad);
+
+QImage deHicon(HICON icono) {
     if (!icono) return {};
 
     ICONINFO info{};
     if (!::GetIconInfo(icono, &info)) return {};
 
     BITMAP bm{};
-    QPixmap resultado;
+    QImage resultado;
     if (::GetObjectW(info.hbmColor, sizeof(bm), &bm) && bm.bmWidth > 0) {
         const int ancho = bm.bmWidth;
         const int alto = bm.bmHeight;
@@ -79,7 +86,7 @@ QPixmap deHicon(HICON icono) {
                         }
                 }
             }
-            resultado = QPixmap::fromImage(img);
+            resultado = img;
         }
         ::ReleaseDC(nullptr, dc);
     }
@@ -92,7 +99,7 @@ QPixmap deHicon(HICON icono) {
 // El icono que Windows le pone a algo. Con `soloPorTipo` no se toca el disco:
 // se le pide el icono del tipo de archivo, que es lo que hace falta para
 // pintar una lista deprisa.
-QPixmap iconoDelSistema(const QString& ruta, bool esCarpeta, bool soloPorTipo, bool grande) {
+QImage iconoDelSistema(const QString& ruta, bool esCarpeta, bool soloPorTipo, bool grande) {
     SHFILEINFOW info{};
     UINT banderas = SHGFI_ICON | (grande ? SHGFI_LARGEICON : SHGFI_SMALLICON);
     DWORD atributos = 0;
@@ -105,7 +112,7 @@ QPixmap iconoDelSistema(const QString& ruta, bool esCarpeta, bool soloPorTipo, b
                           sizeof(info), banderas))
         return {};
 
-    const QPixmap px = deHicon(info.hIcon);
+    const QImage px = deHicon(info.hIcon);
     if (info.hIcon) ::DestroyIcon(info.hIcon);
     return px;
 }
@@ -132,15 +139,78 @@ QString nombreDeLaAppAsociada(const QString& extension) {
     return salida.trimmed();
 }
 
+QImage iconoDeLaListaDeAplicaciones(const QString& lanzador, int lado, qreal densidad) {
+    if (lanzador.isEmpty()) return {};
+
+    // Así es como se nombra a una aplicación cualquiera en el shell.
+    const QString comoLoNombraElShell =
+        QStringLiteral("shell:AppsFolder\\") + lanzador;
+
+    IShellItemImageFactory* fabrica = nullptr;
+    if (FAILED(::SHCreateItemFromParsingName(
+            reinterpret_cast<const wchar_t*>(comoLoNombraElShell.utf16()), nullptr,
+            IID_PPV_ARGS(&fabrica)))
+        || !fabrica)
+        return {};
+
+    const int pedido = qRound(lado * densidad);
+    QImage px;
+    SIZE tamano{pedido, pedido};
+    HBITMAP mapa = nullptr;
+    // Que lo escale si hace falta y que no devuelva nada si de verdad no hay.
+    if (SUCCEEDED(fabrica->GetImage(tamano, SIIGBF_BIGGERSIZEOK | SIIGBF_ICONONLY, &mapa))
+        && mapa) {
+        BITMAP bm{};
+        if (::GetObjectW(mapa, sizeof(bm), &bm) && bm.bmWidth > 0) {
+            BITMAPINFO cabecera{};
+            cabecera.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            cabecera.bmiHeader.biWidth = bm.bmWidth;
+            cabecera.bmiHeader.biHeight = -bm.bmHeight;  // de arriba abajo
+            cabecera.bmiHeader.biPlanes = 1;
+            cabecera.bmiHeader.biBitCount = 32;
+            cabecera.bmiHeader.biCompression = BI_RGB;
+
+            QImage img(bm.bmWidth, bm.bmHeight, QImage::Format_ARGB32_Premultiplied);
+            const HDC dc = ::GetDC(nullptr);
+            if (::GetDIBits(dc, mapa, 0, static_cast<UINT>(bm.bmHeight), img.bits(),
+                            &cabecera, DIB_RGB_COLORS))
+                px = img.copy();
+            ::ReleaseDC(nullptr, dc);
+        }
+        ::DeleteObject(mapa);
+    }
+    fabrica->Release();
+    return px;
+}
+
 #endif  // Q_OS_WIN
 
 }  // namespace
 
-ProveedorIconos::ProveedorIconos(QObject* padre) : QObject(padre) {}
-ProveedorIconos::~ProveedorIconos() = default;
+ProveedorIconos::ProveedorIconos(QObject* padre) : QObject(padre) {
+    // Dos a la vez y no mas. Preguntarle iconos a Windows no va mas rapido por
+    // preguntarle de veinte sitios, y con la lista rehaciendose en cada tecla
+    // habria decenas de peticiones en vuelo sin que a nadie le sirvieran.
+    m_hilos.setMaxThreadCount(2);
+}
+ProveedorIconos::~ProveedorIconos() {
+    // Que no quede ninguno a medias hablando con un objeto que ya no esta.
+    m_hilos.clear();
+    m_hilos.waitForDone(3000);
+}
 
 QString ProveedorIconos::carpetaDeCache() {
     return QDir(Ajustes::carpetaDatos()).filePath(QStringLiteral("iconos"));
+}
+
+void ProveedorIconos::establecerCarpetaDeCache(const QString& carpeta) {
+    m_carpeta = carpeta;
+    vaciarMemoria();
+}
+
+// La que toca: la puesta a mano si la hay, y si no la de siempre.
+QString ProveedorIconos::miCarpeta() const {
+    return m_carpeta.isEmpty() ? carpetaDeCache() : m_carpeta;
 }
 
 bool ProveedorIconos::olvidarCacheDeDisco() {
@@ -151,6 +221,7 @@ bool ProveedorIconos::olvidarCacheDeDisco() {
 void ProveedorIconos::vaciarMemoria() {
     m_memoria.clear();
     m_nombresDeApp.clear();
+    m_enCamino.clear();
 }
 
 QString ProveedorIconos::claveDe(const QString& ruta, bool esCarpeta) const {
@@ -172,7 +243,7 @@ QPixmap ProveedorIconos::desdeCache(const QString& clave, int lado, qreal densid
         QString::fromLatin1(
             QCryptographicHash::hash(clave.toUtf8(), QCryptographicHash::Sha1).toHex())
         + QStringLiteral("-%1.png").arg(qRound(lado * densidad));
-    const QString ruta = QDir(carpetaDeCache()).filePath(nombre);
+    const QString ruta = QDir(miCarpeta()).filePath(nombre);
 
     QPixmap px;
     if (px.load(ruta)) {
@@ -184,13 +255,89 @@ QPixmap ProveedorIconos::desdeCache(const QString& clave, int lado, qreal densid
 
 void ProveedorIconos::guardarEnCache(const QString& clave, const QPixmap& px) {
     if (px.isNull()) return;
-    QDir().mkpath(carpetaDeCache());
+    QDir().mkpath(miCarpeta());
 
     const QString nombre =
         QString::fromLatin1(
             QCryptographicHash::hash(clave.toUtf8(), QCryptographicHash::Sha1).toHex())
         + QStringLiteral("-%1.png").arg(px.width());
-    px.save(QDir(carpetaDeCache()).filePath(nombre), "PNG");
+    px.save(QDir(miCarpeta()).filePath(nombre), "PNG");
+}
+
+// ── pedirle un icono a Windows sin parar la ventana ─────────────────────────
+
+void ProveedorIconos::pedirloAparte(const QString& clave, const QString& claveConTamano,
+                                    int lado, qreal densidad, bool porElNombre,
+                                    bool soloPorTipo, const QString& ruta, bool esCarpeta,
+                                    const QString& lanzador) {
+#ifndef Q_OS_WIN
+    Q_UNUSED(clave); Q_UNUSED(claveConTamano); Q_UNUSED(lado); Q_UNUSED(densidad);
+    Q_UNUSED(porElNombre); Q_UNUSED(soloPorTipo); Q_UNUSED(ruta); Q_UNUSED(esCarpeta);
+    Q_UNUSED(lanzador);
+#else
+    // Si ya se esta pidiendo, no se pide otra vez: la lista se rehace con cada
+    // tecla y pediria el mismo icono veinte veces.
+    if (m_enCamino.contains(claveConTamano)) return;
+    m_enCamino.insert(claveConTamano);
+
+    auto* vigia = new QFutureWatcher<QImage>(this);
+    connect(vigia, &QFutureWatcherBase::finished, this,
+            [this, vigia, clave, claveConTamano, lado, densidad] {
+                const QImage imagen = vigia->result();
+                vigia->deleteLater();
+                m_enCamino.remove(claveConTamano);
+                guardarLoQueLlego(clave, claveConTamano, imagen, lado, densidad);
+            });
+
+    vigia->setFuture(QtConcurrent::run(&m_hilos, [=]() -> QImage {
+        // COM es de cada hilo, y las dos maneras de pedir un icono lo usan.
+        const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        const bool nuestro = SUCCEEDED(hr);
+
+        QImage salida;
+        if (porElNombre) {
+            salida = iconoDeLaListaDeAplicaciones(lanzador, lado, densidad);
+        } else {
+            salida = iconoDelSistema(ruta, esCarpeta, soloPorTipo, lado > 24);
+            // Si el archivo no quiso dar el suyo, el generico de su tipo.
+            if (salida.isNull() && !soloPorTipo)
+                salida = iconoDelSistema(ruta, esCarpeta, true, lado > 24);
+        }
+
+        if (nuestro) CoUninitialize();
+        return salida;
+    }));
+#endif
+}
+
+void ProveedorIconos::guardarLoQueLlego(const QString& clave,
+                                        const QString& claveConTamano,
+                                        const QImage& imagen, int lado, qreal densidad) {
+    QPixmap px;
+    if (!imagen.isNull()) {
+        px = QPixmap::fromImage(imagen);
+
+        // Primero al tamano en que se va a pedir, y **luego** se guarda.
+        //
+        // Al reves no servia de nada: el nombre del archivo lleva el tamano, y
+        // guardarlo antes de escalar lo dejaba con el que Windows hubiera dado
+        // —32 o 48— mientras la lista lo busca a 27. La cache de disco no
+        // acertaba nunca, y cada arranque volvia a preguntarle a Windows por
+        // los ciento veintitres iconos. Los que no llegaban a tiempo se
+        // quedaban con el cuadrado de la inicial.
+        const int aLoQueSePide = qRound(lado * densidad);
+        if (px.width() != aLoQueSePide) {
+            px = px.scaled(aLoQueSePide, aLoQueSePide, Qt::KeepAspectRatio,
+                           Qt::SmoothTransformation);
+        }
+        guardarEnCache(clave, px);
+        px.setDevicePixelRatio(densidad);
+    }
+
+    // Lo que no tiene icono se guarda igual, vacio: asi no se vuelve a pedir en
+    // cada tecla algo que ya sabemos que no existe.
+    m_memoria.insert(claveConTamano, px);
+    if (!px.isNull()) emit iconoListo();
 }
 
 // ── iconos ──────────────────────────────────────────────────────────────────
@@ -206,41 +353,49 @@ QPixmap ProveedorIconos::paraRuta(const QString& ruta, bool esCarpeta, int lado,
     const auto enMemoria = m_memoria.constFind(claveConTamano);
     if (enMemoria != m_memoria.constEnd()) return *enMemoria;
 
+    // La cache de disco si se lee aqui: es abrir un PNG de dos kilobytes, y
+    // esperar a eso no se nota. Lo que no se puede esperar es a Windows.
     QPixmap px = desdeCache(clave, lado, densidad);
-
-#ifdef Q_OS_WIN
-    if (px.isNull()) {
-        // Solo se toca el disco cuando el icono es propio del archivo; para el
-        // resto basta con el icono del tipo, que no abre nada.
-        const bool propio = clave.startsWith(QLatin1String("propio:"));
-        px = iconoDelSistema(ruta, esCarpeta, !propio, lado > 24);
-        if (px.isNull() && propio)
-            px = iconoDelSistema(ruta, esCarpeta, true, lado > 24);
-        if (!px.isNull()) guardarEnCache(clave, px);
+    if (!px.isNull()) {
+        if (px.width() != qRound(lado * densidad)) {
+            px = px.scaled(qRound(lado * densidad), qRound(lado * densidad),
+                           Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        }
+        px.setDevicePixelRatio(densidad);
+        m_memoria.insert(claveConTamano, px);
+        return px;
     }
-#endif
 
-    if (!px.isNull() && px.width() != qRound(lado * densidad)) {
-        px = px.scaled(qRound(lado * densidad), qRound(lado * densidad),
-                       Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    }
-    if (!px.isNull()) px.setDevicePixelRatio(densidad);
-
-    m_memoria.insert(claveConTamano, px);
-    return px;
+    // No esta: se pide aparte y por ahora no hay icono. La lista pinta el
+    // cuadrado con la inicial y se vuelve a pintar sola cuando llegue.
+    // De un archivo normal basta el icono de su tipo; solo lo que tiene icono
+    // propio —un .exe, un acceso directo— se abre para mirarlo por dentro.
+    const bool propio = clave.startsWith(QLatin1String("propio:"));
+    pedirloAparte(clave, claveConTamano, lado, densidad, /*porElNombre=*/false,
+                  /*soloPorTipo=*/!propio, ruta, esCarpeta, QString());
+    return {};
 }
 
+
 QPixmap ProveedorIconos::paraAplicacion(const QString& icono, const QString& ejecutable,
-                                        int lado, qreal densidad) {
-    // Las aplicaciones dicen de dónde sacar su icono con "ruta,indice"; si no
+                                        const QString& lanzador, int lado,
+                                        qreal densidad) {
+    // Las aplicaciones dicen de donde sacar su icono con "ruta,indice"; si no
     // se puede, se recurre a su ejecutable.
     QString ruta = icono;
     const int coma = ruta.lastIndexOf(QLatin1Char(','));
     if (coma > 2) ruta = ruta.left(coma);
     if (ruta.isEmpty() || !QFileInfo::exists(ruta)) ruta = ejecutable;
-    if (ruta.isEmpty()) return {};
 
-    const QString clave = QStringLiteral("app:") + ruta.toLower();
+    // Sin archivo detras no se le puede pedir el icono a una ruta. Se le pide
+    // al sistema por el nombre con el que el mismo la conoce, que es lo que
+    // hace falta para las aplicaciones de la Tienda y para las que Windows
+    // nombra con el identificador de una carpeta conocida.
+    const bool porElNombre = ruta.isEmpty() || !QFileInfo::exists(ruta);
+    if (porElNombre && lanzador.isEmpty()) return {};
+
+    const QString clave = porElNombre ? QStringLiteral("app!") + lanzador.toLower()
+                                      : QStringLiteral("app:") + ruta.toLower();
     const QString claveConTamano = QStringLiteral("%1|%2|%3").arg(clave).arg(lado)
                                        .arg(densidad, 0, 'f', 2);
 
@@ -248,20 +403,23 @@ QPixmap ProveedorIconos::paraAplicacion(const QString& icono, const QString& eje
     if (enMemoria != m_memoria.constEnd()) return *enMemoria;
 
     QPixmap px = desdeCache(clave, lado, densidad);
-#ifdef Q_OS_WIN
-    if (px.isNull()) {
-        px = iconoDelSistema(ruta, false, false, lado > 24);
-        if (!px.isNull()) guardarEnCache(clave, px);
+    if (!px.isNull()) {
+        if (px.width() != qRound(lado * densidad)) {
+            px = px.scaled(qRound(lado * densidad), qRound(lado * densidad),
+                           Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        }
+        px.setDevicePixelRatio(densidad);
+        m_memoria.insert(claveConTamano, px);
+        return px;
     }
-#endif
-    if (!px.isNull() && px.width() != qRound(lado * densidad)) {
-        px = px.scaled(qRound(lado * densidad), qRound(lado * densidad),
-                       Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    }
-    if (!px.isNull()) px.setDevicePixelRatio(densidad);
 
-    m_memoria.insert(claveConTamano, px);
-    return px;
+    // Y esta es la que de verdad dolia: preguntarle a Windows por una
+    // aplicacion de la Tienda son cientos de milisegundos. Fuera del hilo de la
+    // ventana.
+    // Una aplicacion siempre da el suyo, nunca el generico de los .exe.
+    pedirloAparte(clave, claveConTamano, lado, densidad, porElNombre,
+                  /*soloPorTipo=*/false, ruta, /*esCarpeta=*/false, lanzador);
+    return {};
 }
 
 QString ProveedorIconos::aplicacionQueAbre(const QString& ruta) {

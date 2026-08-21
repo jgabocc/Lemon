@@ -3,7 +3,15 @@
 #include <QApplication>
 #include <QKeySequence>
 #include <QThread>
+#include <QClipboard>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMessageBox>
+#include <QProcess>
+#include <QtConcurrent>
 #include <QTimer>
 
 #include "Acciones.h"
@@ -13,13 +21,18 @@
 #include "ModeloResultados.h"
 #include "Miniaturas.h"
 #include "ProveedorIconos.h"
+#include "Bienvenida.h"
+#include "Pegar.h"
+#include "Recorte.h"
+#include "VigilanteDelPortapapeles.h"
 #include "VentanaLemon.h"
+#include "ServidorOrdenes.h"
 #include "VistaComandos.h"
 #include "lemon/Aplicaciones.h"
 #include "lemon/Exclusiones.h"
-#include "lemon/LectorDeContenido.h"
 #include "lemon/ProgresoDeTexto.h"
 #include "lemon/Vigilante.h"
+#include "lemon/plataforma/IntegracionWindows.h"
 
 namespace lemon {
 
@@ -95,6 +108,12 @@ bool AplicacionLemon::arrancar() {
             &AplicacionLemon::alPedirComandoAnterior);
     connect(m_ventana.get(), &VentanaLemon::revisionIndicePedida, this,
             &AplicacionLemon::revisarElIndice);
+    connect(m_ventana.get(), &VentanaLemon::fijarPedido, this,
+            &AplicacionLemon::fijarLoElegido);
+    connect(m_ventana.get(), &VentanaLemon::editarPedido, this,
+            &AplicacionLemon::editarLoElegido);
+    connect(m_ventana.get(), &VentanaLemon::quitarDelPortapapelesPedido, this,
+            &AplicacionLemon::quitarLoElegido);
     connect(m_ventana.get(), &VentanaLemon::ajusteCambiado, this,
             [this](const QString& clave, const QVariant&) {
                 // Los favoritos se tocan desde la propia pantalla: al volver,
@@ -109,17 +128,66 @@ bool AplicacionLemon::arrancar() {
                 volverABuscar();
             });
     connect(m_ventana.get(), &VentanaLemon::avisoPedido, this,
-            [this](const QString& texto) { m_bandeja->avisar(tr("Lemon"), texto); });
+            [this](const QString& texto) { decirEnLaVentana(texto); });
+
+    // El sonido de aparecer se deja listo en cuanto haya un hueco, con Lemon
+    // todavía en la bandeja: así la primera vez que se abre ya suena, y sin
+    // que preparar el aparato de sonido le quite fotogramas a la animación.
+    QTimer::singleShot(0, this, [this] {
+        if (m_ventana) m_ventana->prepararElSonido();
+    });
 
     m_atajo = crearAtajoGlobal(this);
-    connect(m_atajo.get(), &AtajoGlobal::activado, this,
-            [this] { m_ventana->alternar(); });
+    connect(m_atajo.get(), &AtajoGlobal::activado, this, [this] {
+        // Antes de nada, apuntar donde estabas: en cuanto Lemon aparece, el
+        // foco es suyo y ya no hay forma de saberlo.
+        pegar::recordarDondeEstabas();
+        m_ventana->alternar();
+    });
+
+    // ── el portapapeles ─────────────────────────────────────────────────
+    //
+    // Lo que copias se apunta siempre, este Lemon abierto o no: de eso se trata.
+    m_portapapeles.usarElIndice(&m_indice);
+    m_vigilanteDelPortapapeles = new VigilanteDelPortapapeles(m_portapapeles, this);
+    m_vigilanteDelPortapapeles->arrancar();
+    connect(&m_portapapeles, &Portapapeles::cambio, this, [this] {
+        // Si esta abierto ensenando la lista, que se vea al momento.
+        if (estoyEnElPortapapeles()) mostrarElPortapapeles();
+    });
+    // Y cuando entra algo nuevo, Lemon lo dice y se va.
+    //
+    // Solo si esta escondido: si alguien tiene Lemon abierto buscando, saltarle
+    // encima con un aviso seria justo lo contrario de ayudar.
+    connect(&m_portapapeles, &Portapapeles::llegoAlgo, this, [this](bool esImagen) {
+        if (!m_ventana || m_ventana->isVisible()) return;
+        if (esImagen) return;   // la captura ya avisa por su cuenta
+        m_ventana->avisarYDesaparecer(tr("Copiado a Lemon Clipboard."));
+    });
+
+    m_atajoDelPortapapeles = crearAtajoGlobal(this);
+    connect(m_atajoDelPortapapeles.get(), &AtajoGlobal::activado, this,
+            &AplicacionLemon::abrirElPortapapeles);
+
+    m_atajoDeLaCaptura = crearAtajoGlobal(this);
+    connect(m_atajoDeLaCaptura.get(), &AtajoGlobal::activado, this,
+            &AplicacionLemon::recortarLaPantalla);
 
     recalcularTema();
     registrarAtajo();
     abrirElIndice();
 
     m_bandeja->mostrar();
+    aplicarLoGuardado();
+    quizaDarLaBienvenida();
+
+    // La otra puerta: la consola. Si otro Lemon ya está escuchando, este se
+    // queda sin ella y sigue funcionando igual; el que manda es el primero.
+    m_servidor = std::make_unique<ServidorOrdenes>();
+    m_servidor->establecerAtendedor(
+        [this](const Peticion& orden) { return atenderOrden(orden); });
+    m_servidor->escuchar();
+
     return true;
 }
 
@@ -127,16 +195,23 @@ bool AplicacionLemon::arrancar() {
 
 void AplicacionLemon::abrirElIndice() {
     if (!m_indice.abrir(Indice::rutaPredeterminada())) {
-        m_bandeja->avisar(tr("Lemon"),
-                          tr("No se pudo preparar la lista de lo que hay en el equipo."));
+        decirEnLaVentana(tr("No se pudo preparar la lista de lo que hay en el equipo."));
         return;
     }
 
     m_volumenes = crearVolumenes();
+
+    // Las aplicaciones se vuelven a mirar en cada arranque.
+    //
+    // Detectarlas cuesta un instante —se le pregunta a Windows, no se recorre
+    // el disco— y cambian a menudo: instalar algo no puede tardar en verse
+    // hasta la próxima revisión completa del equipo.
+    if (auto detector = crearDetectorAplicaciones())
+        m_indice.reemplazarAplicaciones(detector->detectar());
+
     m_buscador = std::make_unique<Buscador>(m_indice);
     m_buscador->recargar();
 
-    actualizarEstadoDelIndice();
 
     // Si todavía no hay nada, se mira el disco. Si ya lo hay, Lemon está listo
     // desde el primer segundo y la revisión puede esperar a que la pidan.
@@ -162,6 +237,9 @@ void AplicacionLemon::lanzarElEscaneo(bool desdeCero) {
     Exclusiones reglas;
     if (!reglas.cargar(m_indice) || reglas.reglas().isEmpty())
         reglas = Exclusiones::porDefecto();
+    // La carpeta de Lemon queda fuera siempre, se haya guardado o no: no es
+    // una preferencia, es que si no Lemon se detecta a sí mismo escribiendo.
+    reglas.anadirRuta(Ajustes::carpetaDatos());
     m_escaner->establecerExclusiones(reglas);
     reglas.guardar(m_indice);
 
@@ -183,59 +261,227 @@ void AplicacionLemon::lanzarElEscaneo(bool desdeCero) {
             if (m_escaner->cancelado()) break;
             m_escaner->rellenarDetalles(letra);
         }
+        // Y se le devuelve al disco lo que el índice ya no usa. Se hace aquí,
+        // en el hilo del escaneo y al final de una revisión que el usuario ha
+        // pedido, porque reescribe el archivo entero y tarda.
+        if (!m_escaner->cancelado() && m_indice.espacioSinUsar() > 64 * 1024 * 1024)
+            m_indice.compactar();
+
         QMetaObject::invokeMethod(this, "alTerminarElEscaneo", Qt::QueuedConnection);
     });
 
     m_hiloEscaneo->start();
-    actualizarEstadoDelIndice();
 }
 
 void AplicacionLemon::revisarElIndice() {
     if (m_escaneando) return;
     lanzarElEscaneo(/*desdeCero=*/true);
-    m_bandeja->avisar(tr("Lemon"), tr("Revisando lo que hay en el equipo…"));
+    decirEnLaVentana(tr("Revisando lo que hay en el equipo…"));
 }
 
 void AplicacionLemon::alAvanzarElEscaneo(ProgresoEscaneo estado) {
     m_ultimoProgreso = estado;
-    actualizarEstadoDelIndice();
+    if (!m_ventana) return;
+
+    m_ventana->establecerMirandoElDisco(
+        true, tr("Lemon esta mirando lo que hay en el equipo: %1 hasta ahora. "
+                 "Puedes buscar mientras tanto; aparece lo que ya encontro.")
+                  .arg(comoNumero(estado.guardados)));
+
+    // Y de vez en cuando se recoge lo que ya hay, para que se pueda buscar sin
+    // esperar a que termine.
+    //
+    // Rehacer la copia en memoria cuesta un segundo largo cuando ya hay medio
+    // millon de cosas, asi que no se hace mientras alguien escribe: se espera a
+    // que pare. Con la ventana cerrada no molesta a nadie y se hace igual.
+    constexpr qint64 kCadaCuanto = 20000;   // ms entre recogidas
+    constexpr qint64 kSinTeclear = 2500;    // ms de calma antes de recoger
+    if (!m_buscador) return;
+    if (m_desdeLaUltimaRecogida.isValid()
+        && m_desdeLaUltimaRecogida.elapsed() < kCadaCuanto)
+        return;
+    const bool molesta = m_ventana->isVisible() && m_desdeLaUltimaTecla.isValid()
+                         && m_desdeLaUltimaTecla.elapsed() < kSinTeclear;
+    if (molesta) return;
+
+    m_desdeLaUltimaRecogida.restart();
+    m_buscador->recargar();
+    if (m_ventana->isVisible()) volverABuscar(/*sinPerderLoElegido=*/true);
+}
+
+// El lector de contenido vive en su propio proceso.
+//
+// Abrir medio millón de archivos y guardar su texto es un trabajo largo, y
+// dentro de Lemon dejaba la ventana sin responder mientras alguien escribía:
+// las dos cosas se peleaban por la misma conexión a la base. Ahora es un
+// programa aparte, con su propia conexión, y Lemon solo lo lanza y lo escucha.
+// Si se atasca o se cae, aquí no se nota.
+// Buscar dentro de los archivos, sin que la ventana espere.
+//
+// Cuando lo que se escribe casi no aparece en ningún archivo, la tabla de texto
+// completo se recorre entera antes de poder decir que no hay nada: más de un
+// segundo. Con eso en el mismo hilo, la ventana se traba a la tercera letra.
+// Aquí se hace en otro hilo y con otra conexión, y cuando llega el resultado se
+// vuelve a enseñar la lista, ya con lo que dicen los archivos dentro.
+void AplicacionLemon::buscarElContenidoAparte(const QString& texto) {
+    // Con una o dos letras no se busca: devolvería medio índice.
+    if (texto.size() < 3) return;
+    if (m_textoDelContenido == texto) return;   // ya está
+    if (m_contenidoEnMarcha == texto) return;   // ya se está buscando
+
+    if (!m_indiceContenido) {
+        m_indiceContenido = std::make_unique<Indice>();
+        if (!m_indiceContenido->abrir(Indice::rutaPredeterminada())) {
+            m_indiceContenido.reset();
+            return;
+        }
+    }
+
+    if (!m_vigiaDelContenido) {
+        m_vigiaDelContenido = new QFutureWatcher<QStringList>(this);
+        connect(m_vigiaDelContenido, &QFutureWatcherBase::finished, this, [this] {
+            const QString buscado = m_contenidoEnMarcha;
+            m_contenidoEnMarcha.clear();
+
+            m_textoDelContenido = buscado;
+            m_rutasDelContenido = m_vigiaDelContenido->result();
+
+            if (!m_ventana) return;
+
+            // Si mientras tanto se siguió escribiendo, lo que acaba de llegar
+            // ya no vale: se busca lo que hay puesto ahora.
+            const QString ahora = m_ventana->consulta().trimmed();
+            if (ahora != buscado) {
+                buscarElContenidoAparte(ahora);
+                return;
+            }
+            // La lista se rehace sola: no se puede perder lo que estuviera
+            // elegido, o el panel de detalles se cerraría solo.
+            volverABuscar(/*sinPerderLoElegido=*/true);
+        });
+    }
+
+    // Solo una en marcha. Si llega otra mientras tanto no se pierde: al
+    // terminar esta se mira qué hay escrito y se busca eso.
+    if (m_vigiaDelContenido->isRunning()) return;
+
+    m_contenidoEnMarcha = texto;
+    Indice* donde = m_indiceContenido.get();
+    m_vigiaDelContenido->setFuture(QtConcurrent::run(
+        [donde, texto] { return donde->buscarEnContenido(texto, 80); }));
 }
 
 void AplicacionLemon::arrancarElLectorDeContenido() {
     if (!m_ajustes.activo(QStringLiteral("search.content"))) return;
-    if (m_hiloContenido) return;
+    if (m_indexador) return;
 
-    // Va detrás de todo lo demás: buscar por nombre nunca espera por esto, y
-    // se puede parar en cualquier momento.
-    m_hiloContenido = new QThread(this);
-    m_lectorContenido = new LectorDeContenido(m_indice);
-    m_lectorContenido->moveToThread(m_hiloContenido);
-    connect(m_hiloContenido, &QThread::finished, m_lectorContenido, &QObject::deleteLater);
-    connect(m_hiloContenido, &QThread::started, m_lectorContenido,
-            [this] { m_lectorContenido->trabajar(); });
-    m_hiloContenido->setPriority(QThread::LowPriority);
-    m_hiloContenido->start();
+    const QString exe =
+        QDir(QCoreApplication::applicationDirPath())
+            .filePath(QStringLiteral("lemon-indexador.exe"));
+    if (!QFileInfo::exists(exe)) return;  // instalación sin él: se sigue igual
+
+    m_indexador = new QProcess(this);
+    integracion::queNoSalgaConsola(m_indexador);
+    m_indexador->setProgram(exe);
+    m_indexador->setArguments({QStringLiteral("--indice"), Indice::rutaPredeterminada()});
+    m_indexador->setProcessChannelMode(QProcess::SeparateChannels);
+
+    connect(m_indexador, &QProcess::readyReadStandardOutput, this, [this] {
+        // Va contando por dónde va. De todo eso, lo que importa es cuánto le
+        // queda: si se corta a medias, hay que volver a llamarlo.
+        const QByteArray crudo = m_indexador->readAllStandardOutput();
+        const QList<QByteArray> lineas = crudo.split('\n');
+        for (const QByteArray& l : lineas) {
+            const QJsonDocument doc = QJsonDocument::fromJson(l);
+            if (!doc.isObject()) continue;
+            m_faltaPorLeer = doc.object().value(QStringLiteral("pendientes")).toInt();
+        }
+    });
+    connect(m_indexador, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
+        m_indexador->deleteLater();
+        m_indexador = nullptr;
+
+        // Si se quedó a medias —porque se cerró Lemon, porque lo pararon— se
+        // sigue dentro de un rato. Sin esto, lo que dicen los archivos se
+        // quedaba a medio leer hasta el siguiente arranque.
+        if (m_faltaPorLeer <= 0) return;
+        QTimer::singleShot(30000, this, [this] {
+            if (!m_indexador) arrancarElLectorDeContenido();
+        });
+    });
+
+    m_indexador->start();
 }
 
 void AplicacionLemon::pararElLectorDeContenido() {
-    if (!m_hiloContenido) return;
-    if (m_lectorContenido) m_lectorContenido->cancelar();
-    m_hiloContenido->quit();
-    m_hiloContenido->wait(3000);
-    m_hiloContenido = nullptr;
-    m_lectorContenido = nullptr;
+    // Cortado a propósito: no se vuelve a llamar solo.
+    m_faltaPorLeer = 0;
+    if (!m_indexador) return;
+
+    QProcess* quien = m_indexador;
+    m_indexador = nullptr;
+    quien->disconnect(this);
+    quien->terminate();
+    if (!quien->waitForFinished(2000)) quien->kill();
+    quien->deleteLater();
+}
+
+// Lo que estaba guardado tiene que valer desde el primer momento.
+//
+// Hasta ahora cada ajuste solo se hacía efectivo al cambiarlo: quien elegía
+// "el monitor principal" y cerraba Lemon, al volver a abrirlo lo encontraba
+// otra vez donde estuviera el cursor.
+void AplicacionLemon::aplicarLoGuardado() {
+    if (m_ventana) {
+        m_ventana->establecerMonitor(m_ajustes.texto(QStringLiteral("monitor")));
+        m_ventana->establecerTransparencia(
+            m_ajustes.activo(QStringLiteral("transparency")));
+        m_ventana->establecerSonido(m_ajustes.activo(QStringLiteral("sound.enabled")));
+    }
+    if (m_bandeja)
+        m_bandeja->establecerVisible(m_ajustes.activo(QStringLiteral("tray.visible")));
+
+    // Que arranque con Windows se vuelve a poner en cada arranque.
+    //
+    // Antes solo se hacia al tocar el interruptor, y en cuanto lo guardado y lo
+    // que Windows tiene puesto se separaban ya no se juntaban nunca: el
+    // interruptor decia que si, Lemon no aparecia, y no habia forma de
+    // enterarse. Instalar, desinstalar o quitarlo desde el administrador de
+    // tareas los separa.
+    const bool quiereArrancar = m_ajustes.activo(QStringLiteral("startup.enabled"));
+    if (quiereArrancar != integracion::arrancaConWindows())
+        integracion::establecerArranqueConWindows(quiereArrancar);
 }
 
 void AplicacionLemon::arrancarElVigilante() {
     if (m_vigilante || !m_volumenes) return;
+    // Quien lo haya apagado en la configuración no quiere que se ponga solo.
+    if (!m_ajustes.activo(QStringLiteral("index.watch"))) return;
+
+    // Su propia conexión al índice, no la de la ventana.
+    //
+    // Compartirla significa compartir también el cerrojo de SQLite: mientras
+    // el vigilante estuviera leyendo el diario, escribir en el buscador se
+    // quedaba esperando su turno, y lo que se veía era que Lemon se colgaba al
+    // teclear. Con dos conexiones y el diario de escritura por delante, cada
+    // uno va a lo suyo.
+    m_indiceVigilante = std::make_unique<Indice>();
+    if (!m_indiceVigilante->abrir(Indice::rutaPredeterminada())) {
+        decirEnLaVentana(tr("Los cambios no se van a detectar solos. %1")
+                             .arg(m_indiceVigilante->ultimoError()));
+        m_indiceVigilante.reset();
+        return;
+    }
 
     m_hiloVigilante = new QThread(this);
-    m_vigilante = new Vigilante(m_indice, *m_volumenes);
+    m_vigilante = new Vigilante(*m_indiceVigilante, *m_volumenes);
 
     Exclusiones reglas;
     if (!reglas.cargar(m_indice) || reglas.reglas().isEmpty())
         reglas = Exclusiones::porDefecto();
+    reglas.anadirRuta(Ajustes::carpetaDatos());
     m_vigilante->establecerExclusiones(reglas);
+    m_vigilante->establecerCarpetaPropia(Ajustes::carpetaDatos());
 
     m_vigilante->moveToThread(m_hiloVigilante);
     connect(m_hiloVigilante, &QThread::finished, m_vigilante, &QObject::deleteLater);
@@ -251,22 +497,11 @@ void AplicacionLemon::arrancarElVigilante() {
     // jerga, en vez de dejar al usuario con un índice que se queda viejo.
     const QStringList sinDiario = m_vigilante->volumenesSinDiario();
     if (!sinDiario.isEmpty())
-        m_bandeja->avisar(tr("Lemon"),
-                          tr("En %1 los cambios no se detectan solos. Usa "
-                             "«Revisar el índice» cuando muevas cosas ahí.")
-                              .arg(sinDiario.join(QStringLiteral(", "))));
+        decirEnLaVentana(tr("En %1 los cambios no se detectan solos. Usa "
+                            "«Revisar el índice» cuando muevas cosas ahí.")
+                             .arg(sinDiario.join(QStringLiteral(", "))));
 
-    // Dos relojes: uno para volver de "detectando cambios…" a "al día", y otro
-    // para rehacer la copia en memoria cuando no moleste.
-    if (!m_relojDeCambios) {
-        m_relojDeCambios = new QTimer(this);
-        m_relojDeCambios->setSingleShot(true);
-        m_relojDeCambios->setInterval(900);
-        connect(m_relojDeCambios, &QTimer::timeout, this, [this] {
-            m_detectandoCambios = false;
-            actualizarEstadoDelIndice();
-        });
-    }
+    // Un reloj, para rehacer la copia en memoria cuando no moleste.
     if (!m_relojDeRecarga) {
         m_relojDeRecarga = new QTimer(this);
         m_relojDeRecarga->setSingleShot(true);
@@ -292,20 +527,19 @@ void AplicacionLemon::alHaberCambios(ResumenDeCambios resumen) {
     // de cambios de golpe— deja la copia vieja y se rehace luego.
     if (resumen.sePuedeAplicarSuelto()) {
         for (const qint64 id : resumen.idsQuitados) m_buscador->quitarEntrada(id);
-        for (const qint64 id : resumen.idsAnadidos) {
-            const Entrada e = m_indice.porId(id);
+
+        // Las que entran se leen de una vez, no una por una: con una tanda
+        // grande, preguntar por cada número serían miles de consultas seguidas
+        // y se notaría igual que rehacer la copia entera.
+        const QList<Entrada> entran = m_indice.porIds(resumen.idsAnadidos);
+        for (const Entrada& e : entran)
             if (!e.ruta.isEmpty()) m_buscador->anadirEntrada(e);
-        }
     } else {
         m_buscador->marcarSucio();
         if (m_relojDeRecarga) m_relojDeRecarga->start();
     }
 
-    m_detectandoCambios = true;
-    actualizarEstadoDelIndice();
-    if (m_relojDeCambios) m_relojDeCambios->start();
-
-    if (m_ventana && m_ventana->isVisible()) volverABuscar();
+    if (m_ventana && m_ventana->isVisible()) volverABuscar(/*sinPerderLoElegido=*/true);
 }
 
 void AplicacionLemon::alHacerFaltaRehacer(const QString& volumen) {
@@ -326,42 +560,13 @@ void AplicacionLemon::alTerminarElEscaneo() {
         m_escaner = nullptr;
     }
 
+    if (m_ventana) m_ventana->establecerMirandoElDisco(false);
     if (m_buscador) m_buscador->recargar();
     arrancarElVigilante();
     arrancarElLectorDeContenido();
-    actualizarEstadoDelIndice();
     volverABuscar();
 }
 
-QString AplicacionLemon::textoDelEstado() const {
-    // Sin jerga: ni índice, ni tabla maestra, ni base de datos.
-    if (m_escaneando) {
-        switch (m_ultimoProgreso.fase) {
-            case FaseEscaneo::LeyendoDisco:
-            case FaseEscaneo::ArmandoRutas:
-                return m_ultimoProgreso.leidos > 0
-                           ? tr("mirando el equipo · %1")
-                                 .arg(comoNumero(m_ultimoProgreso.leidos))
-                           : tr("mirando el equipo…");
-            case FaseEscaneo::Guardando:
-                return tr("guardando · %1").arg(comoNumero(m_ultimoProgreso.guardados));
-            case FaseEscaneo::Detalles:
-                return tr("calculando tamaños…");
-            default:
-                return tr("mirando el equipo…");
-        }
-    }
-
-    if (m_detectandoCambios) return tr("detectando cambios…");
-
-    const EstadoIndice e = m_indice.estado();
-    if (e.elementos() == 0) return tr("todavía sin revisar");
-    return tr("al día · %1 elementos").arg(comoNumero(e.elementos()));
-}
-
-void AplicacionLemon::actualizarEstadoDelIndice() {
-    if (m_ventana) m_ventana->establecerEstadoDelIndice(textoDelEstado(), m_escaneando);
-}
 
 // ── búsqueda ────────────────────────────────────────────────────────────────
 
@@ -395,6 +600,8 @@ void AplicacionLemon::alEscribir(const QString& texto) {
 
     // Con la sesion abierta todo lo que se escribe es comando: no se busca.
     if (m_ventana->modo() == VentanaLemon::Modo::EnSesion) return;
+    // Y en el portapapeles la barra es para editar lo elegido, no para buscar.
+    if (estoyEnElPortapapeles()) return;
 
     QString comando;
     if (esUnComando(texto, &comando)) {
@@ -404,6 +611,7 @@ void AplicacionLemon::alEscribir(const QString& texto) {
     }
 
     m_ventana->establecerModo(VentanaLemon::Modo::Buscando);
+    m_desdeLaUltimaTecla.restart();
     volverABuscar();
 }
 
@@ -455,7 +663,7 @@ void AplicacionLemon::asegurarElPuente() {
             });
 
     connect(m_puente.get(), &PuentePowerShell::averia, this,
-            [this](const QString& t) { m_bandeja->avisar(tr("Lemon"), t); });
+            [this](const QString& t) { decirEnLaVentana(t); });
 
     m_puente->arrancar();
 }
@@ -465,12 +673,12 @@ void AplicacionLemon::lanzarElComando(const QString& comando) {
 
     m_herramientaEnCurso = herramientaDe(comando);
     if (m_ajustes.activo(QStringLiteral("ps.history"))) m_puente->recordar(comando);
+    m_indice.apuntarActividad(ClaseActividad::Comando, comando);
     m_dondeDelHistorial = -1;
 
     const qint64 id = m_puente->ejecutar(comando);
     if (id == 0) {
-        m_bandeja->avisar(tr("Lemon"),
-                          tr("La sesion de comandos todavia no esta lista."));
+        decirEnLaVentana(tr("La sesión de comandos todavía no está lista."));
         return;
     }
     m_ventana->comandos()->empezarComando(id, comando);
@@ -569,8 +777,183 @@ void AplicacionLemon::alPedirComandoAnterior(int haciaAtras) {
                                       : historial.at(m_dondeDelHistorial));
 }
 
-void AplicacionLemon::volverABuscar() {
+// Lemon habla en el pie de su propia ventana, y en ningun otro sitio.
+//
+// Antes esto salia como un globo de la bandeja del sistema. Un buscador que
+// interrumpe lo que estas haciendo para contarte algo es exactamente lo que no
+// se quiere: si la ventana no esta delante, no se dice nada.
+// La primera vez que Lemon arranca, se presenta.
+//
+// Y solo la primera: quien acaba de instalarlo no tiene forma de saber que se
+// abre con Alt + Espacio, y un buscador que nadie sabe abrir no sirve de nada.
+// Que ya se vio se apunta en el indice, no en la configuracion: no es algo que
+// nadie vaya a querer cambiar, es algo que paso.
+void AplicacionLemon::quizaDarLaBienvenida() {
+    if (!m_ventana) return;
+    if (!m_indice.meta(QStringLiteral("bienvenida")).isEmpty()) return;
+
+    m_bienvenida = new Bienvenida;
+    m_bienvenida->aplicarTema(m_tema);
+    connect(m_bienvenida, &Bienvenida::terminada, this, [this] {
+        m_indice.establecerMeta(QStringLiteral("bienvenida"), QStringLiteral("vista"));
+        m_bienvenida->deleteLater();
+        m_bienvenida = nullptr;
+        // Y se queda esperando, que es donde vive.
+        if (m_ventana) m_ventana->ocultar();
+    });
+
+    m_ventana->mostrar();
+    // Despues de la animacion de abrir: el velo se dibuja sobre las piezas ya
+    // colocadas, no sobre una ventana a medio crecer.
+    QTimer::singleShot(700, this, [this] {
+        if (m_bienvenida && m_ventana) m_bienvenida->empezar(m_ventana.get());
+    });
+}
+
+// ── el portapapeles de Lemon ────────────────────────────────────────────────
+
+bool AplicacionLemon::estoyEnElPortapapeles() const {
+    return m_ventana && m_ventana->modo() == VentanaLemon::Modo::Portapapeles;
+}
+
+// LemonShot: recortar un trozo de la pantalla y guardarlo.
+void AplicacionLemon::recortarLaPantalla() {
+    if (m_recorte && m_recorte->isVisible()) return;
+
+    // Con Lemon delante no se recorta Lemon: se aparta primero.
+    if (m_ventana && m_ventana->isVisible()) m_ventana->ocultar();
+
+    if (!m_recorte) {
+        m_recorte = new Recorte;
+        m_recorte->aplicarTema(m_tema);
+        connect(m_recorte, &Recorte::recortado, this, [this](const QImage& trozo) {
+            if (trozo.isNull()) return;
+
+            m_portapapeles.anadirImagen(trozo);
+            // Y tambien en el portapapeles de Windows, para que Ctrl+V pegue la
+            // captura en cualquier sitio sin pasar por Lemon.
+            if (QClipboard* p = QGuiApplication::clipboard()) p->setImage(trozo);
+
+            if (m_ventana)
+                m_ventana->avisarYDesaparecer(tr("Captura guardada en Lemon Clipboard."));
+        });
+        connect(m_recorte, &Recorte::cancelado, this, [] {});
+    }
+
+    m_recorte->aplicarTema(m_tema);
+    // Un respiro para que Lemon termine de irse antes de congelar la pantalla:
+    // si no, sale el en la foto.
+    QTimer::singleShot(140, this, [this] { m_recorte->empezar(); });
+}
+
+void AplicacionLemon::abrirElPortapapeles() {
+    if (!m_ventana) return;
+
+    // El atajo estando ya dentro lo cierra, como el de buscar.
+    if (estoyEnElPortapapeles() && m_ventana->isVisible()) {
+        m_ventana->ocultar();
+        return;
+    }
+
+    pegar::recordarDondeEstabas();
+    m_editando = 0;
+    m_ventana->establecerModo(VentanaLemon::Modo::Portapapeles);
+    m_ventana->limpiarConsulta();
+    mostrarElPortapapeles();
+    if (!m_ventana->isVisible()) m_ventana->mostrar();
+}
+
+void AplicacionLemon::mostrarElPortapapeles() {
+    if (!m_ventana) return;
+
+    Resultados res;
+    res.sinTexto = true;
+
+    Grupo g;
+    g.clase = ClaseGrupo::Portapapeles;
+    for (const Copiado& c : m_portapapeles.todo()) {
+        Resultado r;
+        r.clase = ClaseGrupo::Portapapeles;
+        r.copiado = c;
+        r.favorito = c.fijado;   // la estrella ya significa "esto se queda"
+        g.filas.append(r);
+    }
+    if (!g.filas.isEmpty()) res.grupos.append(g);
+    res.totalArchivos = static_cast<int>(g.filas.size());
+
+    m_ventana->mostrarResultadosSinPerderLoElegido(res);
+
+    // El pie, en este modo, dice cuantas cosas hay. Se pone despues de ensenar
+    // la lista porque ensenarla escribe ahi su propia cuenta.
+    const int cuantos = static_cast<int>(g.filas.size());
+    if (cuantos == 0) {
+        decirEnLaVentana(tr("Todavia no has copiado nada"));
+    } else {
+        decirEnLaVentana(cuantos == 1 ? tr("1 copiado")
+                                      : tr("%1 copiados").arg(cuantos));
+    }
+}
+
+void AplicacionLemon::pegarLoElegido(const Resultado& r) {
+    if (!m_ventana) return;
+
+    const QString texto = r.copiado.texto;
+    m_ventana->ocultar();
+
+    // Se pega despues de que Lemon se haya quitado de delante: si no, la
+    // pulsacion le llega a el.
+    QTimer::singleShot(90, this, [this, texto] {
+        if (pegar::ahiDonde(texto)) return;
+
+        // No se pudo. Decirlo en el pie de una ventana escondida no lo lee
+        // nadie: se vuelve a ensenar con el motivo, y el texto ya esta copiado.
+        if (m_ventana) {
+            m_ventana->mostrar();
+            decirEnLaVentana(tr("Copiado. No se pudo pegar ahi: hazlo con Ctrl+V."));
+        }
+    });
+}
+
+void AplicacionLemon::fijarLoElegido() {
+    if (!m_ventana) return;
+    const Resultado* r = m_ventana->loElegido();
+    if (!r || !r->esCopiado()) return;
+    m_portapapeles.fijar(r->copiado.id, !r->copiado.fijado);
+}
+
+void AplicacionLemon::quitarLoElegido() {
+    if (!m_ventana) return;
+    const Resultado* r = m_ventana->loElegido();
+    if (!r || !r->esCopiado()) return;
+    m_portapapeles.quitar(r->copiado.id);
+}
+
+// Editar es traer el texto a la barra y dejar que se escriba ahi.
+//
+// Sin ventanas nuevas: la barra ya acepta varias lineas y crece con el texto,
+// que es exactamente lo que hace falta.
+void AplicacionLemon::editarLoElegido() {
+    if (!m_ventana) return;
+    const Resultado* r = m_ventana->loElegido();
+    if (!r || !r->esCopiado()) return;
+
+    m_editando = r->copiado.id;
+    m_ventana->establecerConsulta(r->copiado.texto);
+    decirEnLaVentana(tr("Escribe y pulsa Enter para guardarlo."));
+}
+
+void AplicacionLemon::decirEnLaVentana(const QString& texto) {
+    if (m_ventana) m_ventana->decir(texto);
+}
+
+void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
     if (!m_buscador || !m_ventana) return;
+
+    // En el portapapeles la lista es de lo que copiaste, no de lo que hay en el
+    // disco. Aqui se llega tambien sin que nadie escriba —cada vez que el
+    // vigilante ve moverse un archivo, y mientras se indexa— y sin esto la
+    // lista se llenaba de resultados de busqueda a los dos segundos de abrirla.
+    if (estoyEnElPortapapeles()) return;
 
     Consulta c;
     c.texto = m_ventana->consulta();
@@ -579,6 +962,11 @@ void AplicacionLemon::volverABuscar() {
     // Lo que diga la configuración manda sobre cómo se busca.
     c.comodines = m_ajustes.activo(QStringLiteral("search.wildcards"));
     c.contenido = m_ajustes.activo(QStringLiteral("search.content"));
+    // Lo de dentro de los archivos no se busca aquí: se pide aparte y se usa
+    // lo que ya haya llegado, si es de lo que hay escrito ahora mismo.
+    c.buscarElContenidoAqui = false;
+    if (c.contenido && m_textoDelContenido == c.texto.trimmed())
+        c.rutasDeContenido = m_rutasDelContenido;
     c.aplicacionesPrimero = m_ajustes.activo(QStringLiteral("search.appsFirst"));
     c.sugerirWeb = m_ajustes.activo(QStringLiteral("search.web"));
     c.favoritosAlAbrir = m_ajustes.activo(QStringLiteral("favorites.showOnOpen"));
@@ -597,19 +985,95 @@ void AplicacionLemon::volverABuscar() {
             break;
     }
 
-    m_ventana->mostrarResultados(m_buscador->buscar(c));
+    const Resultados r = m_buscador->buscar(c);
+    // Una cuenta resuelta se apunta: al abrir Lemon sin escribir nada, lo
+    // último que se calculó sigue ahí.
+    if (r.hayCuenta)
+        m_indice.apuntarActividad(ClaseActividad::Cuenta,
+                                  QStringLiteral("%1 = %2").arg(c.texto.trimmed(),
+                                                                r.cuenta),
+                                  r.cuenta);
+    if (sinPerderLoElegido)
+        m_ventana->mostrarResultadosSinPerderLoElegido(r);
+    else
+        m_ventana->mostrarResultados(r);
+
+    // Y lo de dentro de los archivos, aparte, para que esto no espere.
+    if (c.contenido) buscarElContenidoAparte(c.texto.trimmed());
 }
 
 void AplicacionLemon::alAbrir(const Resultado& r) {
+    // En el portapapeles, Enter pega. Y si se estaba editando, primero guarda.
+    if (r.esCopiado()) {
+        if (m_editando != 0) {
+            m_portapapeles.cambiar(m_editando, m_ventana->consulta());
+            m_editando = 0;
+            m_ventana->limpiarConsulta();
+            mostrarElPortapapeles();
+            return;
+        }
+        pegarLoElegido(r);
+        return;
+    }
+
+    // Una cuenta no se abre: se copia. Es lo que se quiere hacer con un
+    // numero que se acaba de calcular.
+    if (r.esCuenta()) {
+        if (QClipboard* portapapeles = QGuiApplication::clipboard()) {
+            portapapeles->setText(r.nombre());
+            decirEnLaVentana(tr("Copiado: %1").arg(r.nombre()));
+        }
+        m_ventana->ocultar();
+        return;
+    }
+
+    // Y lo que ya se hizo lleva a donde llevaba, si sigue estando.
+    // Una herramienta se instala: se abre la sesión y se lanza, con su barra de
+    // progreso, igual que cualquier otro comando.
+    //
+    // Las respuestas van dichas de antemano porque aquí no hay nadie para
+    // contestarlas: esto no es una consola, es una sesión por tubería, y sin
+    // eso se quedaría esperando para siempre a que alguien escriba "sí".
+    if (r.esHerramienta()) {
+        m_ventana->establecerModo(VentanaLemon::Modo::EnSesion);
+        m_ventana->comandos()->mostrarSesion();
+        alPedirComando(QStringLiteral("winget install --id %1 --exact"
+                                      " --accept-package-agreements"
+                                      " --accept-source-agreements"
+                                      " --disable-interactivity")
+                           .arg(r.herramienta.id));
+        return;
+    }
+
+    // Un comando de los de antes lleva a donde se hizo: se abre la sesión y se
+    // vuelve a ejecutar, que es lo mismo que subir con la flecha y dar Enter.
+    if (r.esComandoDeAntes()) {
+        m_ventana->establecerModo(VentanaLemon::Modo::EnSesion);
+        m_ventana->comandos()->mostrarSesion();
+        alPedirComando(r.titulo);
+        return;
+    }
+
+    if (r.esActividad()) {
+        const QString donde = r.subtitulo;
+        if (donde.isEmpty() || !QFileInfo::exists(donde)) return;
+        if (Acciones::abrir(donde)) {
+            m_buscador->registrarApertura(donde);
+            m_ventana->ocultar();
+        }
+        return;
+    }
+
     const bool ok = r.esAplicacion ? Acciones::abrirAplicacion(r.app.lanzador)
                                    : Acciones::abrir(r.entrada.ruta);
     if (ok) {
         // Lo que se abre sube en la lista la próxima vez.
         m_buscador->registrarApertura(r.ruta());
+        // Y queda apuntado, para poder enseñarlo al abrir sin escribir nada.
+        m_indice.apuntarActividad(ClaseActividad::Abierto, r.nombre(), r.ruta());
         m_ventana->ocultar();
     } else {
-        m_bandeja->avisar(tr("No se pudo abrir"),
-                          tr("%1 ya no está donde estaba.").arg(r.nombre()));
+        decirEnLaVentana(tr("%1 ya no está donde estaba.").arg(r.nombre()));
     }
 }
 
@@ -629,16 +1093,32 @@ void AplicacionLemon::registrarAtajo() {
     const QString pedido = m_ajustes.atajoAbrir();
     const AtajoGlobal::Resultado r = m_atajo->registrar(pedido);
 
-    if (r != AtajoGlobal::Resultado::Registrado && m_bandeja) {
+    if (r != AtajoGlobal::Resultado::Registrado) {
         const QString legible = QKeySequence(pedido, QKeySequence::PortableText)
                                     .toString(QKeySequence::NativeText);
-        m_bandeja->avisar(tr("No se pudo asignar el atajo"),
-                          AtajoGlobal::explicar(r, legible));
+        decirEnLaVentana(AtajoGlobal::explicar(r, legible));
     }
     if (m_bandeja)
         m_bandeja->establecerAtajo(m_atajo->atajoActual().isEmpty()
                                        ? pedido
                                        : m_atajo->atajoActual());
+
+    // Y los otros dos. Si alguno no se puede registrar se dice, pero no se
+    // insiste: Lemon sigue sirviendo igual sin el.
+    struct Otro {
+        AtajoGlobal* cual;
+        const char* ajuste;
+    };
+    for (const Otro& o : {Otro{m_atajoDelPortapapeles.get(), "hotkey.clipboard"},
+                          Otro{m_atajoDeLaCaptura.get(), "hotkey.capture"}}) {
+        if (!o.cual) continue;
+        const QString suyo = m_ajustes.texto(QString::fromLatin1(o.ajuste));
+        const AtajoGlobal::Resultado c = o.cual->registrar(suyo);
+        if (c == AtajoGlobal::Resultado::Registrado) continue;
+        const QString legible = QKeySequence(suyo, QKeySequence::PortableText)
+                                    .toString(QKeySequence::NativeText);
+        decirEnLaVentana(AtajoGlobal::explicar(c, legible));
+    }
 }
 
 void AplicacionLemon::recalcularTema() {
@@ -657,18 +1137,20 @@ void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant& valo
         // Sin icono en la bandeja solo queda el atajo, así que se recuerda.
         m_bandeja->establecerVisible(valor.toBool());
         if (!valor.toBool())
-            m_bandeja->avisar(tr("Lemon"),
-                              tr("El icono se esconde. Sigue abriéndose con %1.")
-                                  .arg(QKeySequence(m_ajustes.atajoAbrir(),
-                                                    QKeySequence::PortableText)
-                                           .toString(QKeySequence::NativeText)));
+            decirEnLaVentana(tr("El icono se esconde. Sigue abriéndose con %1.")
+                                 .arg(QKeySequence(m_ajustes.atajoAbrir(),
+                                                   QKeySequence::PortableText)
+                                          .toString(QKeySequence::NativeText)));
     } else if (clave == QLatin1String("transparency")) {
         m_ventana->establecerTransparencia(valor.toBool());
+    } else if (clave == QLatin1String("sound.enabled")) {
+        m_ventana->establecerSonido(valor.toBool());
     } else if (clave == QLatin1String("monitor")) {
         m_ventana->establecerMonitor(valor.toString());
     } else if (clave == QLatin1String("index.watch")) {
         if (!m_vigilante) {
-            // todavía no hay nada que vigilar
+            // No existía porque estaba apagado al arrancar: se crea ahora.
+            if (valor.toBool()) arrancarElVigilante();
         } else if (valor.toBool()) {
             QMetaObject::invokeMethod(m_vigilante, [this] { m_vigilante->arrancar(250); });
         } else {

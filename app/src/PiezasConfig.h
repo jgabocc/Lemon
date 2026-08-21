@@ -38,12 +38,15 @@ public:
 
 signals:
     void quitado(const QString& ruta);
+    // Doble clic en una fila: se le quiere poner un nombre corto.
+    void aliasPedido(const QString& ruta, const QString& aliasDeAhora);
     // El usuario los recolocó: hay que guardar el orden nuevo.
     void reordenados();
 
 protected:
     void paintEvent(QPaintEvent* e) override;
     void mousePressEvent(QMouseEvent* e) override;
+    void mouseDoubleClickEvent(QMouseEvent* e) override;
     void mouseMoveEvent(QMouseEvent* e) override;
     void mouseReleaseEvent(QMouseEvent* e) override;
     void leaveEvent(QEvent* e) override;
@@ -52,6 +55,7 @@ private:
     struct Fila {
         QString ruta;
         QString nombre;
+        QString alias;   // el nombre corto, si tiene
         QPixmap icono;
         int veces = 0;
     };

@@ -9,6 +9,8 @@
 
 namespace lemon::integracion {
 
+void queNoSalgaConsola(QProcess*) {}
+
 bool arrancaConWindows() { return false; }
 
 bool establecerArranqueConWindows(bool, const QString&) { return false; }

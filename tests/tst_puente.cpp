@@ -5,6 +5,8 @@
 // puente exista. Si `$x = 5` y luego `$x` no diera 5, no habría sesión, habría
 // comandos sueltos.
 #include <QDir>
+#include <QClipboard>
+#include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -32,6 +34,7 @@ private slots:
     void sePuedeCortarUnComandoLargo();
     void laCarpetaDeLaSesionSeSigue();
     void seDibujaLaSesion();
+    void copiarLaSalidaEsInmediato();
 
 private:
     // Espera a que la sesión esté lista. Devuelve false si no hay puente.
@@ -245,9 +248,12 @@ void PruebaPuente::laCarpetaDeLaSesionSeSigue() {
     QVERIFY(!antes.isEmpty());
 
     correr(puente, QStringLiteral("Set-Location C:\\"));
-    QVERIFY(QTest::qWaitFor(
-        [&] { return puente.carpeta().startsWith(QStringLiteral("C:\\")); }, 10000));
-    QVERIFY(puente.carpeta() != antes);
+
+    // Se espera a que cambie de verdad, no a que empiece por C:\ — la sesion
+    // arranca en la carpeta del usuario, que ya empieza por ahi, y la prueba
+    // se daba por buena antes de que el comando hubiera hecho nada.
+    QVERIFY(QTest::qWaitFor([&] { return puente.carpeta() != antes; }, 10000));
+    QCOMPARE(puente.carpeta(), QStringLiteral("C:\\"));
 }
 
 // Deja dos imagenes —lo que se ve al escribir un comando y la sesion ya
@@ -320,6 +326,42 @@ void PruebaPuente::seDibujaLaSesion() {
         QStringLiteral("lemon-comando-sesion.png"));
     QVERIFY(fondo.grab().save(durante));
     qInfo("la sesion, en marcha: %s", qPrintable(durante));
+}
+
+// Copiar lo que dijeron los comandos no puede hacerse esperar.
+//
+// Se mide con una salida grande de verdad y por partes: recibir las lineas es
+// una cosa, armar el texto otra, y ponerlo en el portapapeles lo hace Windows.
+void PruebaPuente::copiarLaSalidaEsInmediato() {
+    VistaComandos vista;
+    vista.empezarComando(1, QStringLiteral("Get-ChildItem C:\ -Recurse"));
+
+    QElapsedTimer reloj;
+    reloj.start();
+    constexpr int kLineas = 20000;
+    for (int i = 0; i < kLineas; ++i)
+        vista.anadirLinea(1, Flujo::Salida,
+                          QStringLiteral("-a---  8/19/2026  12:09 PM  43306 archivo-%1.txt")
+                              .arg(i));
+    const qint64 msRecibir = reloj.elapsed();
+    vista.acabarComando(1, 0, 402, false);
+    qInfo("recibir %d lineas: %lld ms", kLineas, msRecibir);
+
+    reloj.restart();
+    const QString texto = vista.textoPlano();
+    const qint64 msArmar = reloj.elapsed();
+    qInfo("armar el texto (%lld caracteres): %lld ms",
+          static_cast<qint64>(texto.size()), msArmar);
+
+    reloj.restart();
+    QGuiApplication::clipboard()->setText(texto);
+    const qint64 msPortapapeles = reloj.elapsed();
+    qInfo("ponerlo en el portapapeles: %lld ms", msPortapapeles);
+
+    // Recibir tiene que costar lo que las lineas que llegan, no su cuadrado.
+    QVERIFY2(msRecibir < 3000,
+             qPrintable(QStringLiteral("recibirlas tarda %1 ms").arg(msRecibir)));
+    QVERIFY2(msArmar < 200, qPrintable(QStringLiteral("armarlo tarda %1 ms").arg(msArmar)));
 }
 
 LEMON_PRUEBA(PruebaPuente);

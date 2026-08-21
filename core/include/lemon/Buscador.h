@@ -20,6 +20,8 @@
 #include <vector>
 
 #include "lemon/Entrada.h"
+#include "lemon/Herramientas.h"
+#include "lemon/Portapapeles.h"
 
 namespace lemon {
 
@@ -31,8 +33,12 @@ enum class ClaseGrupo {
     Archivos,
     Favoritos,
     Recientes,
-    Patron,   // modo comodín: todo junto, con el total y el peso
-    Web,      // la sugerencia de buscar en la web
+    Patron,     // modo comodín: todo junto, con el total y el peso
+    Web,        // la sugerencia de buscar en la web
+    Cuenta,     // el resultado de una cuenta escrita en el buscador
+    Actividad,    // lo último que se hizo, al abrir sin escribir nada
+    Herramientas, // lo que se puede instalar, al escribir "instalar"
+    Portapapeles, // lo que has copiado, con Ctrl+Alt+V
 };
 
 // Cómo casó el texto buscado, que es lo que ordena los resultados.
@@ -64,6 +70,17 @@ struct Consulta {
 
     bool comodines = true;        // aceptar * y ?
     bool contenido = false;       // buscar también dentro de los archivos
+
+    // Buscar dentro de los archivos puede tardar más de un segundo cuando lo
+    // que se escribe casi no aparece en ninguno: la tabla de texto completo se
+    // recorre entera antes de poder decir que no hay nada. Eso no puede pasar
+    // mientras alguien teclea, así que se busca aparte y el resultado se pasa
+    // aquí ya hecho.
+    //
+    // Con `buscarElContenidoAqui` en false, el buscador no pregunta a la base:
+    // usa lo que venga en `rutasDeContenido` y nada más.
+    bool buscarElContenidoAqui = true;
+    QStringList rutasDeContenido;
     bool aplicacionesPrimero = true;
     bool sugerirWeb = true;
     bool favoritosAlAbrir = true;  // sin texto, enseñar favoritos y recientes
@@ -85,8 +102,45 @@ struct Resultado {
     int resalteLargo = 0;
     bool favorito = false;
 
-    QString nombre() const { return esAplicacion ? app.nombre : entrada.nombre; }
-    QString ruta() const { return esAplicacion ? app.lanzador : entrada.ruta; }
+    // El alias con el que se encontró, si fue por un alias. Se enseña para que
+    // quede claro por qué sale algo que no se llama como lo escrito.
+    QString alias;
+
+    // Cuando esto es una cuenta o algo que se hizo, el texto va aquí: no hay
+    // ninguna entrada del disco detrás.
+    QString titulo;
+    QString subtitulo;
+    // Y de qué clase era lo que se hizo, que decide qué pasa al pulsarlo: un
+    // comando vuelve a la sesión, una cuenta se copia, un archivo se abre.
+    ClaseActividad claseActividad = ClaseActividad::Abierto;
+
+    // Y si es algo que se puede instalar, cuál.
+    Herramienta herramienta;
+
+    // Y si es algo que copiaste, cuál. El texto entero viaja aquí: la fila
+    // enseña la primera línea, pero al pegar hace falta todo.
+    Copiado copiado;
+
+    bool esCuenta() const { return clase == ClaseGrupo::Cuenta; }
+    bool esActividad() const { return clase == ClaseGrupo::Actividad; }
+    bool esHerramienta() const { return clase == ClaseGrupo::Herramientas; }
+    bool esCopiado() const { return clase == ClaseGrupo::Portapapeles; }
+    bool esComandoDeAntes() const {
+        return esActividad() && claseActividad == ClaseActividad::Comando;
+    }
+
+    QString nombre() const {
+        if (esCopiado()) return copiado.comoSeLee();
+        if (esHerramienta()) return herramienta.nombre;
+        if (!titulo.isEmpty()) return titulo;
+        return esAplicacion ? app.nombre : entrada.nombre;
+    }
+    QString ruta() const {
+        if (esCopiado()) return QString();   // no está en ningún sitio del disco
+        if (esHerramienta()) return herramienta.id;
+        if (esCuenta() || esActividad()) return subtitulo;
+        return esAplicacion ? app.lanzador : entrada.ruta;
+    }
 };
 
 struct Grupo {
@@ -103,6 +157,10 @@ struct Resultados {
     QString patron;
     bool sinTexto = false;
     bool sugerenciaWeb = false;
+    // Lo escrito era una cuenta, y este es el resultado. Sirve para poder
+    // apuntarlo en lo que se ha ido haciendo sin volver a calcularlo.
+    bool hayCuenta = false;
+    QString cuenta;
     qint64 msTardados = 0;
 
     // Los contadores de las pestañas.

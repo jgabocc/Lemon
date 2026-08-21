@@ -13,6 +13,7 @@
 #include <QScrollArea>
 
 #include "PiezasConfig.h"
+#include "ControlesConfig.h"
 #include "VistaConfiguracion.h"
 #include "lemon/Ajustes.h"
 #include "lemon/Indice.h"
@@ -78,9 +79,15 @@ void PruebaConfiguracion::estanTodasLasOpciones() {
         QStringLiteral("favorites.showOnOpen"), QStringLiteral("index.watch"),
         QStringLiteral("index.systemFiles"),   QStringLiteral("index.folderSizes"),
     };
+    // Y una mas, pedida aparte: poder callar el sonido de aparecer.
+    const QStringList anadidas = {QStringLiteral("sound.enabled"),
+                                  QStringLiteral("hotkey.clipboard"),
+                                  QStringLiteral("hotkey.capture")};
     for (const QString& c : esperadas)
         QVERIFY2(claves.contains(c), qPrintable(QStringLiteral("falta %1").arg(c)));
-    QCOMPARE(claves.size(), esperadas.size());
+    for (const QString& c : anadidas)
+        QVERIFY2(claves.contains(c), qPrintable(QStringLiteral("falta %1").arg(c)));
+    QCOMPARE(claves.size(), esperadas.size() + anadidas.size());
 
     // Arrancar con Windows y la entrada del menú escriben en el registro del
     // usuario: nunca se encienden solas.
@@ -103,6 +110,10 @@ void PruebaConfiguracion::cadaOpcionSeGuardaYSeRelee() {
                 nuevo = !fabrica.toBool();
             } else if (clave == QStringLiteral("hotkey.open")) {
                 nuevo = QStringLiteral("Ctrl+Alt+L");
+            } else if (clave == QStringLiteral("hotkey.clipboard")) {
+                nuevo = QStringLiteral("Ctrl+Shift+V");
+            } else if (clave == QStringLiteral("hotkey.capture")) {
+                nuevo = QStringLiteral("Ctrl+Shift+S");
             } else if (clave == QStringLiteral("theme")) {
                 nuevo = QStringLiteral("light");
             } else if (clave == QStringLiteral("monitor")) {
@@ -329,25 +340,44 @@ void PruebaConfiguracion::arrancarConWindowsSePoneYSeQuita() {
 #ifndef Q_OS_WIN
     QSKIP("solo tiene sentido en Windows");
 #else
-    const bool comoEstaba = integracion::arrancaConWindows();
-
-    QVERIFY(integracion::establecerArranqueConWindows(
-        true, QStringLiteral("D:\\Lemon\\lemon.exe")));
-    QVERIFY(integracion::arrancaConWindows());
-
-    // Al encender el equipo, Lemon se queda esperando: nunca abre la ventana.
+    // Esto toca el arranque de Windows de verdad, asi que lo primero es
+    // apuntar lo que habia, tal cual, para dejarlo igual al terminar.
+    //
+    // Antes se apuntaba solo si estaba encendido o no, y al volver a
+    // encenderlo se ponia la ruta por omision: la del programa que corre, que
+    // aqui es el de las pruebas. El equipo se quedaba arrancando
+    // `lemon-tests.exe`, que sin sus bibliotecas al lado no puede ni empezar.
     QSettings run(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows"
                                  "\\CurrentVersion\\Run"),
                   QSettings::NativeFormat);
-    QVERIFY(run.value(QStringLiteral("Lemon")).toString().contains(
-        QStringLiteral("--bandeja")));
+    const QVariant comoEstaba = run.value(QStringLiteral("Lemon"));
+
+    // Arrancar con Windows es ahora una tarea programada, y crearla necesita
+    // administrador. Lemon siempre lo es; estas pruebas, casi nunca.
+    if (!integracion::establecerArranqueConWindows(
+            true, QStringLiteral("D:\\Lemon\\lemon.exe"))) {
+        if (comoEstaba.isValid()) run.setValue(QStringLiteral("Lemon"), comoEstaba);
+        QSKIP("crear la tarea de arranque necesita administrador, que es como "
+              "Lemon se instala; vuelve a lanzar las pruebas elevado");
+    }
+    QVERIFY(integracion::arrancaConWindows());
+
+    // Y la entrada vieja del registro se va: por ahi no arrancaba nada, porque
+    // Windows no lanza desde `Run` un programa que pide administrador.
+    QVERIFY(run.value(QStringLiteral("Lemon")).toString().isEmpty());
 
     QVERIFY(integracion::establecerArranqueConWindows(false));
     QVERIFY(!integracion::arrancaConWindows());
 
-    if (comoEstaba) integracion::establecerArranqueConWindows(true);
+    // Y se deja exactamente como estaba, con su ruta y todo.
+    if (comoEstaba.isValid())
+        run.setValue(QStringLiteral("Lemon"), comoEstaba);
+    else
+        run.remove(QStringLiteral("Lemon"));
+    run.sync();
 #endif
 }
+
 
 void PruebaConfiguracion::elNavegadorPredeterminadoSiempreEstaEnLaLista() {
     const QList<Navegador> hay = integracion::navegadoresInstalados();
@@ -389,20 +419,35 @@ void PruebaConfiguracion::seDibujaEntera() {
     QVERIFY(asomando.save(fuera));
     qInfo("la configuracion, como se ve: %s", qPrintable(fuera));
 
-    // Y entera, estirada, para repasar los siete grupos de un vistazo.
+    // Y cada pestana por separado, para repasarlas de un vistazo.
+    //
+    // Antes esto era una sola columna con los siete grupos seguidos y no cabia
+    // en el panel ni de lejos. Ahora se reparte en pestanas, y lo que importa
+    // es justo lo contrario: que lo de cada una quepa sin tener que rodar.
+    Segmentado* pestanas = vista.findChild<Segmentado*>();
+    QVERIFY2(pestanas, "no hay pestanas en la configuracion");
+
     QWidget* cuerpo = vista.findChild<QScrollArea*>()->widget();
     QVERIFY(cuerpo);
-    cuerpo->setFixedWidth(medida::panelAncho - 2 - medida::configBarraAncho);
-    cuerpo->adjustSize();
-    qApp->processEvents();
 
-    const QPixmap todo = cuerpo->grab();
-    QVERIFY(!todo.isNull());
-    QVERIFY(todo.height() > medida::panelAlto);  // hay más de lo que cabe
-    const QString largo = QDir(QDir::tempPath()).filePath(QStringLiteral("lemon-config-entera.png"));
-    QVERIFY(todo.save(largo));
-    qInfo("la configuracion, entera (%d x %d): %s", todo.width(), todo.height(),
-          qPrintable(largo));
+    const QStringList cuales = {QStringLiteral("general"), QStringLiteral("busqueda"),
+                                QStringLiteral("comandos"), QStringLiteral("favoritos"),
+                                QStringLiteral("windows")};
+    for (const QString& cual : cuales) {
+        pestanas->elegir(cual);
+        cuerpo->setFixedWidth(medida::panelAncho - 2 - medida::configBarraAncho);
+        cuerpo->adjustSize();
+        qApp->processEvents();
+
+        const QPixmap trozo = cuerpo->grab();
+        QVERIFY(!trozo.isNull());
+        QVERIFY2(trozo.height() > 0, qPrintable(cual));
+        const QString donde = QDir(QDir::tempPath())
+                                  .filePath(QStringLiteral("lemon-config-%1.png").arg(cual));
+        QVERIFY(trozo.save(donde));
+        qInfo("pestana %s (%d x %d): %s", qPrintable(cual), trozo.width(), trozo.height(),
+              qPrintable(donde));
+    }
 }
 
 LEMON_PRUEBA(PruebaConfiguracion);

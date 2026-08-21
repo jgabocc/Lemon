@@ -43,6 +43,9 @@ public:
     void limpiar();
     bool vacia() const { return m_bloques.isEmpty(); }
 
+    // Todo lo de la sesión en texto liso, para copiarlo.
+    QString textoPlano() const;
+
 signals:
     void ejecutarPedido();
 

@@ -47,14 +47,24 @@ public:
     void establecerTamanoMaximo(qint64 bytes) { m_tamanoMaximo = bytes; }
     qint64 tamanoMaximo() const { return m_tamanoMaximo; }
 
-    // De cada archivo se guarda como mucho este trozo del principio: con esto
-    // se encuentra de lo que habla, sin llenar el índice.
+    // De cada archivo se guarda como mucho este trozo del principio.
+    //
+    // Con 32 KB se encuentra de lo que habla un documento —las primeras
+    // páginas dicen de qué va— sin que el índice se dispare. Guardando 256 KB
+    // de cada uno, medio millón de archivos de texto engordaban el índice
+    // hasta más del doble de lo que la especificación permite.
     void establecerTrozoMaximo(int bytes) { m_trozoMaximo = bytes; }
 
     // Mira los que falten y los mete. `cuantosComoMucho` acota la vuelta para
     // poder repartir el trabajo; con 0 va hasta terminar. Bloquea: se llama
     // desde su propio hilo.
     ProgresoContenido trabajar(int cuantosComoMucho = 0);
+
+    // Cuántos archivos entran en cada transacción, y cuánto se descansa entre
+    // una y la siguiente. Guardarlos todos de una sentada tiene la base
+    // ocupada durante minutos, y mientras tanto la ventana no puede ni
+    // preguntar cuántos elementos hay: parece que Lemon se ha colgado.
+    void establecerTandaYDescanso(int cuantos, int ms);
 
     // Un archivo suelto, que es lo que se hace cuando cambia en vivo.
     bool leerUno(const QString& ruta);
@@ -77,7 +87,9 @@ private:
     Indice& m_indice;
     QSet<QString> m_extensiones;
     qint64 m_tamanoMaximo = 4 * 1024 * 1024;  // 4 MB
-    int m_trozoMaximo = 256 * 1024;           // 256 KB
+    int m_trozoMaximo = 32 * 1024;            // 32 KB
+    int m_tanda = 100;                        // archivos por transacción
+    int m_descansoMs = 60;                    // lo que se aparta entre tandas
     std::atomic<bool> m_cancelado{false};
 };
 

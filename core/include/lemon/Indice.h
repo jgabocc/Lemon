@@ -8,6 +8,8 @@
 #pragma once
 
 #include <QList>
+#include <QElapsedTimer>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -72,7 +74,24 @@ public:
     bool vaciarTodo();
 
     // ── consulta ────────────────────────────────────────────────────────
+    // Cuánto hay. Es lo que se enseña arriba a la derecha de la ventana.
+    //
+    // Contar las filas de verdad recorre la tabla entera: con seiscientas mil
+    // entradas son cientos de megas de disco. Como esto se pide cada vez que
+    // se detecta un cambio, la cuenta se guarda un rato y se vuelve a hacer
+    // solo de tarde en tarde. Un número unos segundos viejo en un rótulo no le
+    // hace daño a nadie; leer el índice entero cada segundo, sí.
     EstadoIndice estado() const;
+    // Olvida la cuenta guardada. Se llama tras rehacer el índice.
+    void olvidarLaCuenta() const;
+
+    // Cuánto espacio tiene el archivo del índice sin usar.
+    //
+    // Al soltar una tabla, SQLite no devuelve el sitio: se lo queda dentro
+    // para reutilizarlo. Eso está bien mientras se vuelva a llenar, y muy mal
+    // cuando lo que se soltó eran dos gigas que ya no van a volver.
+    // Reescribe el archivo dejando solo lo que hay: ver `compactar` más abajo.
+    qint64 espacioSinUsar() const;
     qint64 contarEnVolumen(const QString& volumen) const;
 
     // Recorre las entradas de un volumen en el orden en que se guardaron.
@@ -80,6 +99,16 @@ public:
                   const std::function<void(const Entrada&)>& porCada) const;
 
     Entrada porRuta(const QString& ruta) const;
+
+    // El número que le toca a una ruta.
+    //
+    // Buscar por la ruta entera hacía falta —los favoritos, lo abierto hace
+    // poco, los alias y lo que casa por dentro se piden así—, pero indexar el
+    // texto de seiscientas mil rutas engordaba el índice cuarenta megas por
+    // millón. Guardando este número se busca igual de rápido por una fracción
+    // del sitio. Es fijo: el mismo texto da siempre el mismo número, hoy y en
+    // la siguiente versión.
+    static quint64 numeroDeLaRuta(const QString& ruta);
     Entrada porId(qint64 id) const;
     QList<Entrada> porIds(const QList<qint64>& ids) const;
 
@@ -107,13 +136,18 @@ public:
     Entrada porRef(const QString& volumen, quint64 ref) const;
     bool quitarPorRef(const QString& volumen, quint64 ref);
     // Quita la entrada y todo lo que cuelga de ella. Devuelve cuántas se fueron.
-    int quitarRama(const QString& volumen, const QString& ruta);
+    // Quita una carpeta y todo lo que cuelga. Si se le pasa `idsFuera`, deja
+    // ahí los números de lo que quitó: con eso el buscador puede ponerse al
+    // día sin rehacer su copia entera, que son cientos de megas de disco.
+    int quitarRama(const QString& volumen, const QString& ruta,
+                   QList<qint64>* idsFuera = nullptr);
 
     // Cambia la ruta de una entrada y la de todo lo que cuelga. Es lo que pasa
     // al renombrar o mover una carpeta: diez mil archivos cambian de sitio sin
     // que haya que volver a mirar el disco.
     int renombrarRama(const QString& volumen, const QString& rutaVieja,
-                      const QString& rutaNueva, const QString& nombreNuevo);
+                      const QString& rutaNueva, const QString& nombreNuevo,
+                      QList<qint64>* idsFuera = nullptr);
 
     // ── tamaños que llegan después ──────────────────────────────────────
     bool actualizarDetalle(const QString& volumen, quint64 ref, qint64 tamano,
@@ -143,12 +177,43 @@ public:
     QStringList favoritos() const;  // en el orden manual guardado
     bool moverFavorito(const QString& ruta, int posicion);
 
+    // ── alias ───────────────────────────────────────────────────────────
+    // Un nombre corto para llegar a un favorito. Una carpeta que se llama
+    // "TollSuite.IntegrationTests" se busca escribiendo "tolls".
+    bool ponerAlias(const QString& alias, const QString& ruta);
+    bool quitarAlias(const QString& alias);
+    QStringList aliasDe(const QString& ruta) const;
+    // Todos, con la ruta a la que llevan.
+    QList<QPair<QString, QString>> alias() const;
+
+    // ── lo que se ha ido haciendo ───────────────────────────────────────
+    bool apuntarActividad(ClaseActividad clase, const QString& texto,
+                          const QString& detalle = QString());
+    QList<Actividad> ultimaActividad(int cuantas) const;
+    bool olvidarLaActividad();
+
     // ── contenido de los archivos ───────────────────────────────────────
     // Tabla aparte, solo para el texto de dentro. El nombre nunca se busca
     // aquí: para eso está GLOB sobre la columna plegada.
+    // Mete el texto de un archivo, quitando antes lo que hubiera de él.
     bool indexarContenido(const QString& ruta, const QString& texto);
+    // Lo mete dando por hecho que no estaba.
+    //
+    // Quitar antes obliga a recorrer la tabla entera —ahí la ruta no está
+    // indexada—, y hacerlo por cada archivo con medio millón de ellos es leer
+    // el disco a un giga por segundo sin llegar a ninguna parte. Quien ya sabe
+    // que el archivo no estaba usa esta.
+    bool anadirContenido(const QString& ruta, const QString& texto);
     bool olvidarContenido(const QString& ruta);
     bool tieneContenido(const QString& ruta) const;
+    // Todas las rutas que ya tienen su texto dentro, de una vez.
+    //
+    // Preguntar de una en una con `tieneContenido` recorre la tabla entera
+    // cada vez —ahí la ruta no está indexada, es una tabla de texto completo—,
+    // y con medio millón de archivos eso son horas de disco para nada.
+    QSet<QString> rutasConContenido() const;
+    // Los números de lo que cuelga de una carpeta, ella incluida.
+    QList<qint64> idsDeLaRama(const QString& volumen, const QString& ruta) const;
     qint64 archivosConContenido() const;
     // Las rutas cuyo texto contiene lo buscado.
     QStringList buscarEnContenido(const QString& texto, int limite) const;
@@ -184,7 +249,15 @@ private:
 
     sqlite3* m_db = nullptr;
     QString m_ruta;
+    bool hayColumnaEnTabla(const QString& tabla, const QString& columna) const;
+    bool hayTabla(const QString& tabla) const;
+    void ponerLosNumerosDeRuta();
+    // El número con el que se guarda el texto de un archivo, o 0 si no está.
+    qint64 idDeLaRutaConContenido(const QString& ruta) const;
+
     mutable QString m_error;
+    mutable EstadoIndice m_cuenta;
+    mutable QElapsedTimer m_cuandoSeConto;
 
     struct Lote;
     std::unique_ptr<Lote> m_lote;

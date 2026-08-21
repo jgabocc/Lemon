@@ -3,6 +3,9 @@
   <qresource prefix="/">
     <file>rodaja.svg</file>
   </qresource>
+  <qresource prefix="/sonidos">
+    <file alias="abrir.wav">../../Sounds/lemon_abrir.wav</file>
+  </qresource>
   <qresource prefix="/fuentes">
     <file alias="BricolageGrotesque.ttf">fuentes/BricolageGrotesque-Variable.ttf</file>
     <file alias="InterTight.ttf">fuentes/InterTight-Variable.ttf</file>

@@ -176,7 +176,7 @@ public:
 
     bool leerCambios(qint64 desdeUsn,
                      const std::function<bool(const CambioArchivo&)>& porCada,
-                     qint64* siguiente) override {
+                     qint64* siguiente, int comoMucho = 0) override {
         if (m_volumen == INVALID_HANDLE_VALUE) return false;
         const EstadoDiario estado = estadoDelDiario();
         if (!estado.existe) return false;
@@ -191,8 +191,10 @@ public:
 
         std::vector<char> buffer(1u << 18);  // 256 KB
         qint64 hasta = desdeUsn;
+        int leidos = 0;
 
         for (;;) {
+            if (comoMucho > 0 && leidos >= comoMucho) break;
             DWORD devueltos = 0;
             if (!::DeviceIoControl(m_volumen, FSCTL_READ_USN_JOURNAL, &consulta,
                                    sizeof(consulta), buffer.data(),
@@ -211,6 +213,8 @@ public:
             while (p + sizeof(USN_RECORD_V2) <= fin) {
                 const auto* reg = reinterpret_cast<const USN_RECORD_V2*>(p);
                 if (reg->RecordLength == 0) break;
+
+                ++leidos;
 
                 CambioArchivo c;
                 c.ref = reg->FileReferenceNumber;
@@ -234,6 +238,24 @@ public:
 
         if (siguiente) *siguiente = hasta;
         return true;
+    }
+
+    quint64 referenciaDe(const QString& ruta) override {
+        if (ruta.isEmpty()) return 0;
+
+        const QString nativa = QDir::toNativeSeparators(ruta);
+        const HANDLE h = ::CreateFileW(
+            reinterpret_cast<const wchar_t*>(nativa.utf16()), 0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+            OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return 0;
+
+        BY_HANDLE_FILE_INFORMATION info{};
+        quint64 ref = 0;
+        if (::GetFileInformationByHandle(h, &info))
+            ref = (static_cast<quint64>(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+        ::CloseHandle(h);
+        return ref;
     }
 
     QString rutaDeReferencia(quint64 ref) override {
