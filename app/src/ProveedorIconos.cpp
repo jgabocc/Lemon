@@ -38,6 +38,8 @@ bool tieneIconoPropio(const QString& extension) {
 // mapa de bits a mano.
 // Se usa mas arriba de donde esta escrita.
 QImage iconoDeLaListaDeAplicaciones(const QString& lanzador, int lado, qreal densidad);
+// La miniatura de verdad de un archivo: la foto, no el icono de su tipo.
+QImage miniaturaDeVerdad(const QString& ruta, int lado, qreal densidad);
 
 QImage deHicon(HICON icono) {
     if (!icono) return {};
@@ -137,6 +139,50 @@ QString nombreDeLaAppAsociada(const QString& extension) {
 
     salida.resize(static_cast<int>(largo == 0 ? 0 : largo - 1));
     return salida.trimmed();
+}
+
+// Lo que Windows ensena de un archivo cuando lo mira de cerca.
+//
+// Es la misma fabrica que da el icono de una aplicacion, pero sin pedirle que
+// se limite al icono: para una foto devuelve la foto. Es lo que hace que una
+// captura se vea en la lista en vez de salir como un PNG cualquiera.
+QImage miniaturaDeVerdad(const QString& ruta, int lado, qreal densidad) {
+    if (ruta.isEmpty()) return {};
+
+    const QString nativa = QDir::toNativeSeparators(ruta);
+    IShellItemImageFactory* fabrica = nullptr;
+    if (FAILED(::SHCreateItemFromParsingName(
+            reinterpret_cast<const wchar_t*>(nativa.utf16()), nullptr,
+            IID_PPV_ARGS(&fabrica)))
+        || !fabrica)
+        return {};
+
+    const int pedido = qRound(lado * densidad);
+    QImage salida;
+    SIZE tamano{pedido, pedido};
+    HBITMAP mapa = nullptr;
+    if (SUCCEEDED(fabrica->GetImage(tamano, SIIGBF_BIGGERSIZEOK, &mapa)) && mapa) {
+        BITMAP bm{};
+        if (::GetObjectW(mapa, sizeof(bm), &bm) && bm.bmWidth > 0) {
+            BITMAPINFO cabecera{};
+            cabecera.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            cabecera.bmiHeader.biWidth = bm.bmWidth;
+            cabecera.bmiHeader.biHeight = -bm.bmHeight;
+            cabecera.bmiHeader.biPlanes = 1;
+            cabecera.bmiHeader.biBitCount = 32;
+            cabecera.bmiHeader.biCompression = BI_RGB;
+
+            QImage img(bm.bmWidth, bm.bmHeight, QImage::Format_ARGB32_Premultiplied);
+            const HDC dc = ::GetDC(nullptr);
+            if (::GetDIBits(dc, mapa, 0, static_cast<UINT>(bm.bmHeight), img.bits(),
+                            &cabecera, DIB_RGB_COLORS))
+                salida = img.copy();
+            ::ReleaseDC(nullptr, dc);
+        }
+        ::DeleteObject(mapa);
+    }
+    fabrica->Release();
+    return salida;
 }
 
 QImage iconoDeLaListaDeAplicaciones(const QString& lanzador, int lado, qreal densidad) {
@@ -269,11 +315,11 @@ void ProveedorIconos::guardarEnCache(const QString& clave, const QPixmap& px) {
 void ProveedorIconos::pedirloAparte(const QString& clave, const QString& claveConTamano,
                                     int lado, qreal densidad, bool porElNombre,
                                     bool soloPorTipo, const QString& ruta, bool esCarpeta,
-                                    const QString& lanzador) {
+                                    const QString& lanzador, bool esFoto) {
 #ifndef Q_OS_WIN
     Q_UNUSED(clave); Q_UNUSED(claveConTamano); Q_UNUSED(lado); Q_UNUSED(densidad);
     Q_UNUSED(porElNombre); Q_UNUSED(soloPorTipo); Q_UNUSED(ruta); Q_UNUSED(esCarpeta);
-    Q_UNUSED(lanzador);
+    Q_UNUSED(lanzador); Q_UNUSED(esFoto);
 #else
     // Si ya se esta pidiendo, no se pide otra vez: la lista se rehace con cada
     // tecla y pediria el mismo icono veinte veces.
@@ -295,7 +341,11 @@ void ProveedorIconos::pedirloAparte(const QString& clave, const QString& claveCo
         const bool nuestro = SUCCEEDED(hr);
 
         QImage salida;
-        if (porElNombre) {
+        if (esFoto) {
+            salida = miniaturaDeVerdad(ruta, lado, densidad);
+            // Si no hubo miniatura, el icono de su tipo antes que nada.
+            if (salida.isNull()) salida = iconoDelSistema(ruta, false, true, lado > 24);
+        } else if (porElNombre) {
             salida = iconoDeLaListaDeAplicaciones(lanzador, lado, densidad);
         } else {
             salida = iconoDelSistema(ruta, esCarpeta, soloPorTipo, lado > 24);
@@ -342,6 +392,30 @@ void ProveedorIconos::guardarLoQueLlego(const QString& clave,
 
 // ── iconos ──────────────────────────────────────────────────────────────────
 
+// La miniatura de una foto, para que se vea lo que es y no un PNG cualquiera.
+QPixmap ProveedorIconos::paraFoto(const QString& ruta, int lado, qreal densidad) {
+    if (lado <= 0 || ruta.isEmpty()) return {};
+
+    const QString clave = QStringLiteral("foto:") + ruta.toLower();
+    const QString claveConTamano = QStringLiteral("%1|%2|%3").arg(clave).arg(lado)
+                                       .arg(densidad, 0, 'f', 2);
+
+    const auto enMemoria = m_memoria.constFind(claveConTamano);
+    if (enMemoria != m_memoria.constEnd()) return *enMemoria;
+
+    QPixmap px = desdeCache(clave, lado, densidad);
+    if (!px.isNull()) {
+        px.setDevicePixelRatio(densidad);
+        m_memoria.insert(claveConTamano, px);
+        return px;
+    }
+
+    pedirloAparte(clave, claveConTamano, lado, densidad, /*porElNombre=*/false,
+                  /*soloPorTipo=*/false, ruta, /*esCarpeta=*/false, QString(),
+                  /*esFoto=*/true);
+    return {};
+}
+
 QPixmap ProveedorIconos::paraRuta(const QString& ruta, bool esCarpeta, int lado,
                                   qreal densidad) {
     if (lado <= 0) return {};
@@ -372,7 +446,8 @@ QPixmap ProveedorIconos::paraRuta(const QString& ruta, bool esCarpeta, int lado,
     // propio —un .exe, un acceso directo— se abre para mirarlo por dentro.
     const bool propio = clave.startsWith(QLatin1String("propio:"));
     pedirloAparte(clave, claveConTamano, lado, densidad, /*porElNombre=*/false,
-                  /*soloPorTipo=*/!propio, ruta, esCarpeta, QString());
+                  /*soloPorTipo=*/!propio, ruta, esCarpeta, QString(),
+                  /*esFoto=*/false);
     return {};
 }
 
@@ -418,7 +493,8 @@ QPixmap ProveedorIconos::paraAplicacion(const QString& icono, const QString& eje
     // ventana.
     // Una aplicacion siempre da el suyo, nunca el generico de los .exe.
     pedirloAparte(clave, claveConTamano, lado, densidad, porElNombre,
-                  /*soloPorTipo=*/false, ruta, /*esCarpeta=*/false, lanzador);
+                  /*soloPorTipo=*/false, ruta, /*esCarpeta=*/false, lanzador,
+                  /*esFoto=*/false);
     return {};
 }
 

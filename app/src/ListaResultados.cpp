@@ -164,7 +164,17 @@ void ListaResultados::mousePressEvent(QMouseEvent* e) {
         return;
     }
 
-    // Un clic elige y enseña los detalles.
+    // En el portapapeles, un clic pega. Ahí no hay detalles que enseñar —cada
+    // fila ya es su propio detalle— así que pedir doble clic solo sería una
+    // pulsación de más para lo único que se hace ahí.
+    if (f.tipo == ModeloResultados::TipoFila::Resultado && f.resultado.esCopiado()) {
+        elegirFila(indice.row());
+        emit abrirPedido(f.resultado);
+        e->accept();
+        return;
+    }
+
+    // En el resto, un clic elige y enseña los detalles.
     elegirFila(indice.row());
     e->accept();
 }

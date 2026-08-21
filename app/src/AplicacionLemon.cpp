@@ -826,17 +826,21 @@ void AplicacionLemon::recortarLaPantalla() {
     if (!m_recorte) {
         m_recorte = new Recorte;
         m_recorte->aplicarTema(m_tema);
-        connect(m_recorte, &Recorte::recortado, this, [this](const QImage& trozo) {
-            if (trozo.isNull()) return;
+        connect(m_recorte, &Recorte::recortado, this,
+                [this](const QString& ruta, int ancho, int alto) {
+                    m_portapapeles.anadirCaptura(ruta, ancho, alto);
 
-            m_portapapeles.anadirImagen(trozo);
-            // Y tambien en el portapapeles de Windows, para que Ctrl+V pegue la
-            // captura en cualquier sitio sin pasar por Lemon.
-            if (QClipboard* p = QGuiApplication::clipboard()) p->setImage(trozo);
+                    // Y tambien en el portapapeles de Windows, para que Ctrl+V
+                    // pegue la captura en cualquier sitio sin pasar por Lemon.
+                    const QImage trozo(ruta);
+                    if (QClipboard* p = QGuiApplication::clipboard()) {
+                        if (!trozo.isNull()) p->setImage(trozo);
+                    }
 
-            if (m_ventana)
-                m_ventana->avisarYDesaparecer(tr("Captura guardada en Lemon Clipboard."));
-        });
+                    if (m_ventana)
+                        m_ventana->avisarYDesaparecer(
+                            tr("Captura guardada en Lemon Clipboard."));
+                });
         connect(m_recorte, &Recorte::cancelado, this, [] {});
     }
 
@@ -897,8 +901,25 @@ void AplicacionLemon::mostrarElPortapapeles() {
 void AplicacionLemon::pegarLoElegido(const Resultado& r) {
     if (!m_ventana) return;
 
+    // De una captura se pega la imagen, leida del archivo justo ahora. No se
+    // lleva en memoria: para eso esta guardada.
     const QString texto = r.copiado.texto;
+    const QString captura = r.copiado.captura;
     m_ventana->ocultar();
+    if (!captura.isEmpty()) {
+        const QImage foto(captura);
+        if (!foto.isNull()) {
+            if (QClipboard* p = QGuiApplication::clipboard()) p->setImage(foto);
+            QTimer::singleShot(90, this, [this] {
+                if (!pegar::soloPegarAhi() && m_ventana) {
+                    m_ventana->mostrar();
+                    decirEnLaVentana(tr("Copiada. No se pudo pegar ahi: hazlo con "
+                                        "Ctrl+V."));
+                }
+            });
+            return;
+        }
+    }
 
     // Se pega despues de que Lemon se haya quitado de delante: si no, la
     // pulsacion le llega a el.

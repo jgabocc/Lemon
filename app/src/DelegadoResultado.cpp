@@ -211,9 +211,13 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
     QPixmap icono;
     // Una cuenta y lo que se hizo no son cosas del disco: no tienen icono que
     // pedirle a Windows, se dibuja el suyo.
-    const bool sinArchivo =
-        r.esCuenta() || r.esActividad() || r.esHerramienta() || r.esCopiado();
-    if (m_iconos && !sinArchivo) {
+    // Una captura si tiene archivo detras, asi que se le pide su miniatura como
+    // a cualquier otra foto del disco. Lo demas del portapapeles es texto.
+    const bool sinArchivo = r.esCuenta() || r.esActividad() || r.esHerramienta()
+                            || (r.esCopiado() && !r.copiado.esCaptura());
+    if (m_iconos && r.esCopiado() && r.copiado.esCaptura()) {
+        icono = m_iconos->paraFoto(r.copiado.captura, kLadoIcono, densidad);
+    } else if (m_iconos && !sinArchivo) {
         icono = r.esAplicacion
                     ? m_iconos->paraAplicacion(r.app.icono, r.app.ejecutable,
                                                r.app.lanzador, kLadoIcono, densidad)

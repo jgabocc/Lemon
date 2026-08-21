@@ -32,6 +32,10 @@ bool ahiDonde(const QString& texto);
 // Solo deja el texto en el portapapeles, sin pegar.
 void soloCopiar(const QString& texto);
 
+// Vuelve a la ventana de antes y pega lo que ya haya en el portapapeles.
+// Es lo que hace falta para una captura, que no es texto.
+bool soloPegarAhi();
+
 }  // namespace pegar
 
 }  // namespace lemon

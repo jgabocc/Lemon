@@ -18,7 +18,6 @@
 #pragma once
 
 #include <QDateTime>
-#include <QImage>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -30,13 +29,14 @@ class Indice;
 struct Copiado {
     qint64 id = 0;
     QString texto;
-    // Una captura de pantalla. Cuando la hay, `texto` solo dice de qué tamaño
-    // es, para que la fila se lea igual que las demás.
-    QImage imagen;
+    // Si es una captura, dónde quedó el archivo. La imagen **no** se guarda
+    // aquí: se deja en un archivo y se lleva la ruta, que es lo que la lista
+    // necesita para enseñarla y lo único que hace falta recordar.
+    QString captura;
     bool fijado = false;
     QDateTime cuando;
 
-    bool esImagen() const { return !imagen.isNull(); }
+    bool esCaptura() const { return !captura.isEmpty(); }
 
     // Lo que se lee en la lista: la primera línea, y sin espacios de sobra.
     QString comoSeLee() const;
@@ -62,8 +62,9 @@ public:
     // o igual que algo que ya estaba (en cuyo caso sube arriba del todo).
     bool anadir(const QString& texto);
 
-    // Una captura. Nunca se repite con nada: dos capturas parecidas son dos.
-    bool anadirImagen(const QImage& imagen);
+    // Una captura recién hecha. Nunca se repite con nada: dos capturas
+    // parecidas son dos.
+    bool anadirCaptura(const QString& ruta, int ancho, int alto);
 
     // Lo de arriba primero: primero lo fijado, después lo demás por lo reciente.
     QList<Copiado> todo() const;

@@ -39,6 +39,10 @@ public:
     // preguntarle al sistema qué es.
     QPixmap paraRuta(const QString& ruta, bool esCarpeta, int lado, qreal densidad);
 
+    // La miniatura de una foto: lo que se ve, no el icono de su tipo. Es lo que
+    // hace que una captura se reconozca de un vistazo en la lista.
+    QPixmap paraFoto(const QString& ruta, int lado, qreal densidad);
+
     // El icono de una aplicación, a partir de donde ella misma dice que está.
     // El icono de una aplicación.
     //
@@ -90,7 +94,8 @@ private:
     // todas con el cuadrado de la inicial.
     void pedirloAparte(const QString& clave, const QString& claveConTamano, int lado,
                        qreal densidad, bool porElNombre, bool soloPorTipo,
-                       const QString& ruta, bool esCarpeta, const QString& lanzador);
+                       const QString& ruta, bool esCarpeta, const QString& lanzador,
+                       bool esFoto);
     // Lo que llega del otro hilo, ya en el de la ventana.
     void guardarLoQueLlego(const QString& clave, const QString& claveConTamano,
                            const QImage& imagen, int lado, qreal densidad);

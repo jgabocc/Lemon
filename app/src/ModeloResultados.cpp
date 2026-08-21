@@ -136,6 +136,25 @@ QVariant ModeloResultados::data(const QModelIndex& indice, int papel) const {
     switch (papel) {
         case Qt::DisplayRole:
             return f.tipo == TipoFila::Resultado ? f.resultado.nombre() : f.titulo;
+        case Qt::ToolTipRole: {
+            // Lo que copiaste, entero, al pasar por encima.
+            //
+            // Una fila solo puede ensenar la primera linea, y un correo largo o
+            // una consulta de cuatro parrafos se quedan a medias. Aqui no hay
+            // panel de detalles que abrir —cada fila ya es su propio detalle—
+            // asi que el texto completo se ve pasando el raton, sin pulsar nada
+            // y sin quitarle sitio a la lista.
+            if (f.tipo != TipoFila::Resultado || !f.resultado.esCopiado()) return {};
+            if (f.resultado.copiado.esCaptura()) return f.resultado.copiado.captura;
+
+            const QString& todo = f.resultado.copiado.texto;
+            // Un tope: un tooltip de medio mega no lo lee nadie y tarda en
+            // dibujarse.
+            constexpr int kHastaAqui = 4000;
+            if (todo.size() <= kHastaAqui) return todo;
+            return todo.left(kHastaAqui) + QString(2, QLatin1Char(0x0a))
+                                  + QString::fromUtf8("[\xE2\x80\xA6]");
+        }
         case PapelFila:
             return QVariant::fromValue(indice.row());
         default:

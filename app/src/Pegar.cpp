@@ -94,7 +94,10 @@ void soloCopiar(const QString& texto) {
 
 bool ahiDonde(const QString& texto) {
     soloCopiar(texto);
+    return soloPegarAhi();
+}
 
+bool soloPegarAhi() {
 #ifdef Q_OS_WIN
     if (!hayDondeVolver()) return false;
 

@@ -583,10 +583,15 @@ void VentanaLemon::abrirODerrarLosDetalles() {
     // Los detalles son de lo que se puede mirar: un archivo, una carpeta, una
     // aplicación. Una cuenta resuelta, un comando de los de antes o una
     // búsqueda en la web no tienen nada que enseñar en ese panel.
+    //
+    // Y lo que copiaste, menos que nadie: **cada fila ya es su propio detalle**.
+    // Enseñar ahí el tamaño y la fecha de algo que es un trozo de texto sería
+    // ruido, y encima quitaría sitio a la lista.
     const Resultado* elegido = m_lista->elegido();
     const Resultado* r =
         (elegido && !elegido->esCuenta() && !elegido->esActividad()
-         && !elegido->esHerramienta() && elegido->clase != ClaseGrupo::Web)
+         && !elegido->esHerramienta() && !elegido->esCopiado()
+         && elegido->clase != ClaseGrupo::Web)
             ? elegido
             : nullptr;
     if (r)

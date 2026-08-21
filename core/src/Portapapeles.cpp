@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QFileInfo>
 #include <QLocale>
 
 #include "lemon/Indice.h"
@@ -32,17 +33,15 @@ QString Copiado::comoSeLee() const {
     return texto.simplified().left(kLoQueSeLee);
 }
 
-bool Portapapeles::anadirImagen(const QImage& imagen) {
-    if (imagen.isNull()) return false;
+bool Portapapeles::anadirCaptura(const QString& ruta, int ancho, int alto) {
+    if (ruta.isEmpty()) return false;
 
     Copiado nuevo;
     nuevo.id = m_siguienteId++;
-    nuevo.imagen = imagen;
+    nuevo.captura = ruta;
     // El texto es lo que se lee en la fila. Una captura no tiene palabras, asi
     // que dice lo unico que se puede decir de ella sin abrirla.
-    nuevo.texto = QStringLiteral("Captura %1 × %2")
-                      .arg(imagen.width())
-                      .arg(imagen.height());
+    nuevo.texto = QStringLiteral("Captura %1 × %2").arg(ancho).arg(alto);
     nuevo.cuando = QDateTime::currentDateTime();
     m_cosas.prepend(nuevo);
 
@@ -53,9 +52,9 @@ bool Portapapeles::anadirImagen(const QImage& imagen) {
 }
 
 QString Copiado::deQueTamano() const {
-    if (esImagen()) {
-        return QLocale().formattedDataSize(
-            static_cast<qint64>(imagen.sizeInBytes()), 1, QLocale::DataSizeSIFormat);
+    if (esCaptura()) {
+        return QLocale().formattedDataSize(QFileInfo(captura).size(), 1,
+                                           QLocale::DataSizeSIFormat);
     }
 
     const int cuantasLineas = texto.count(QLatin1Char('\n')) + 1;
@@ -190,11 +189,11 @@ void Portapapeles::guardarLoFijado() {
     QJsonArray lista;
     for (const Copiado& c : m_cosas) {
         if (!c.fijado) continue;
-        // Las capturas no se guardan entre sesiones: serian megas por cada una
-        // en un archivo que no esta pensado para eso.
-        if (c.esImagen()) continue;
         QJsonObject o;
         o[QStringLiteral("texto")] = c.texto;
+        // De una captura se guarda su ruta, que son cien bytes. Si el archivo
+        // ya no esta, al leerla se descarta.
+        if (c.esCaptura()) o[QStringLiteral("captura")] = c.captura;
         o[QStringLiteral("cuando")] = c.cuando.toMSecsSinceEpoch();
         lista.append(o);
     }
@@ -221,6 +220,8 @@ void Portapapeles::leerLoFijado() {
         Copiado c;
         c.id = m_siguienteId++;
         c.texto = texto;
+        c.captura = o.value(QStringLiteral("captura")).toString();
+        if (c.esCaptura() && !QFileInfo::exists(c.captura)) continue;
         c.fijado = true;
         c.cuando = QDateTime::fromMSecsSinceEpoch(
             static_cast<qint64>(o.value(QStringLiteral("cuando")).toDouble()));

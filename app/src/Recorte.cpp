@@ -5,6 +5,8 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QDateTime>
+#include <QDir>
 #include <QScreen>
 
 #include "Fuentes.h"
@@ -79,10 +81,21 @@ void Recorte::terminar(bool conRecorte) {
     const qreal d = m_foto.devicePixelRatio();
     const QRect enPixeles(qRound(elegido.left() * d), qRound(elegido.top() * d),
                           qRound(elegido.width() * d), qRound(elegido.height() * d));
-    QImage trozo = m_foto.copy(enPixeles);
-    trozo.setDevicePixelRatio(d);
+    const QImage trozo = m_foto.copy(enPixeles);
     m_foto = QImage();
-    emit recortado(trozo);
+
+    // A un archivo, en una carpeta temporal suya.
+    const QString carpeta = QDir(QDir::tempPath()).filePath(QStringLiteral("Lemon"));
+    QDir().mkpath(carpeta);
+    const QString ruta =
+        QDir(carpeta).filePath(QStringLiteral("captura-%1.png")
+                                   .arg(QDateTime::currentDateTime().toString(
+                                       QStringLiteral("yyyyMMdd-HHmmss-zzz"))));
+    if (!trozo.save(ruta, "PNG")) {
+        emit cancelado();
+        return;
+    }
+    emit recortado(ruta, elegido.width(), elegido.height());
 }
 
 void Recorte::paintEvent(QPaintEvent*) {

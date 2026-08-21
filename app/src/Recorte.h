@@ -28,8 +28,13 @@ public:
     void empezar();
 
 signals:
-    // El trozo elegido. Vacío si no se eligió nada.
-    void recortado(const QImage& trozo);
+    // Dónde quedó el archivo, y de qué tamaño.
+    //
+    // Un archivo y no una imagen en memoria: así la lista lo enseña con la
+    // misma miniatura que cualquier otra foto del disco, sobrevive al cierre
+    // sin guardar megas en ningún sitio, y se puede abrir y mandar como lo que
+    // es. No hay que inventar nada.
+    void recortado(const QString& ruta, int ancho, int alto);
     // Se salió sin recortar.
     void cancelado();
 

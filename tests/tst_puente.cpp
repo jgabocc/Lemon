@@ -334,7 +334,7 @@ void PruebaPuente::seDibujaLaSesion() {
 // una cosa, armar el texto otra, y ponerlo en el portapapeles lo hace Windows.
 void PruebaPuente::copiarLaSalidaEsInmediato() {
     VistaComandos vista;
-    vista.empezarComando(1, QStringLiteral("Get-ChildItem C:\ -Recurse"));
+    vista.empezarComando(1, QStringLiteral("Get-ChildItem C:\\ -Recurse"));
 
     QElapsedTimer reloj;
     reloj.start();
