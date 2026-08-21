@@ -91,6 +91,8 @@ private:
     void elegirAtajo(const QString& cual);
     QString loQueMarcaElAtajo() const;
     void elegirUnidades();
+    // Las reglas de apertura: se enseñan como chapas y se quitan de una en una.
+    void refrescarLasReglas();
 
     QString textoDeMonitor() const;
     QString textoDeNavegador() const;
@@ -130,6 +132,7 @@ private:
     ListaFavoritos* m_favoritos = nullptr;
     RecuadroCifras* m_cifras = nullptr;
     QWidget* m_chapas = nullptr;
+    QWidget* m_reglas = nullptr;
 };
 
 }  // namespace lemon

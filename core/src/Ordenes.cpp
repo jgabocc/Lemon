@@ -92,6 +92,17 @@ QList<DefinicionOrden> construirCatalogo() {
               {QStringLiteral("lemon assoc set .psd Photopea"),
                QStringLiteral("lemon assoc list")}});
 
+    // ── dónde se abren las cosas ──────────────────────────────
+    //
+    // Las reglas —qué abre cada tipo de archivo— siguen en `assoc`, que ya
+    // existía. Aquí solo se ve la lista y se añade o se quita un programa que
+    // Windows no tenga indexado.
+    c.append({QStringLiteral("destinations"), T(Txt::ayuda_destinations),
+              QStringLiteral("lemon destinations list|add <exe>|remove <name>"), 1, 2,
+              {enJson()},
+              {QStringLiteral("lemon destinations list --json"),
+               QStringLiteral("lemon destinations add \"C:\\Apps\\editor.exe\"")}});
+
     // ── favoritos ───────────────────────────────────────────────────────
     c.append({QStringLiteral("fav"), T(Txt::ayuda_fav),
               QStringLiteral("lemon fav add|remove|list|move|order|alias|unalias [...]"),
@@ -197,6 +208,7 @@ QHash<QString, QStringList> aliasDeLasOrdenes() {
         {QStringLiteral("delete"), {QStringLiteral("borrar")}},
         {QStringLiteral("assoc"), {QStringLiteral("asociar")}},
         {QStringLiteral("fav"), {QStringLiteral("favoritos")}},
+        {QStringLiteral("destinations"), {QStringLiteral("destinos")}},
         {QStringLiteral("clip"), {QStringLiteral("portapapeles")}},
         {QStringLiteral("index"), {QStringLiteral("indice")}},
         {QStringLiteral("install"), {QStringLiteral("instalar")}},

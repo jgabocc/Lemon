@@ -450,3 +450,47 @@ revision.sinAvisar = En {que} los cambios no se detectan solos
 # ── lo último de la ventana ───────────────────────────────────────────────────
 config.titulo = Configuración
 cli.unaHerramienta = {nombre}  —  {que}
+
+# ── dónde se abren las cosas ──────────────────────────────────────────────────
+destino.explorador = El Explorador
+destino.navegador = El navegador
+destino.abiertoEn = Abierto en {que}
+destino.noSePudo = {que} no pudo abrirlo.
+destino.siempre = A partir de ahora los {ext} se abren en {que}.
+destino.ninguno = Aquí no hay nada que abra eso.
+
+# ── los destinos, desde la consola ────────────────────────────────────────────
+ayuda.destinations = Dónde se abren las cosas
+cli.destinoAnadido = Añadido: {que}
+cli.destinoQuitado = Quitado: {que}
+cli.destinoNoEsta = «{que}» no es un sitio donde se abra nada.
+cli.destinoLinea = {nombre}  —  {donde}
+cli.destinoRegla = {ext} → {que}
+
+# ── elegir dónde se abre ──────────────────────────────────────────────────────
+grupo.destinos = Abrir en
+atajo.abreEn = lo abre ahí
+atajo.siempreAsi = siempre este
+atajo.volverALista = vuelve a la lista
+pie.eligiendoDestino = dónde se abre {que}
+atajo.elegirDestino = elegir dónde
+
+# ── los dos destinos de fábrica ───────────────────────────────────────────────
+destino.explorador.que = la carpeta que lo contiene, con eso seleccionado
+destino.navegador.que = el navegador que tengas puesto
+destino.deSiempre = el que elegiste
+
+# ── varias cosas a la vez ─────────────────────────────────────────────────────
+pie.elegidos.one = {n} elegido
+pie.elegidos.other = {n} elegidos
+pie.eligiendoDestinoVarios.one = dónde se abre {n} cosa
+pie.eligiendoDestinoVarios.other = dónde se abren {n} cosas
+atajo.varios = elegir varios
+destino.abiertosVarios.one = {n} abierto en {que}
+destino.abiertosVarios.other = {n} abiertos en {que}
+
+# ── las reglas de apertura, en configuración ──────────────────────────────────
+config.conQueSeAbre = Con qué se abre cada cosa
+config.conQueSeAbre.detalle = Lo que elegiste con Ctrl+Enter y «siempre este». Al quitar una vuelve a decidir Windows.
+config.sinReglas = Nada puesto: decide Windows.
+config.reglaQuitada = Los {ext} vuelven a abrirse con lo que diga Windows.

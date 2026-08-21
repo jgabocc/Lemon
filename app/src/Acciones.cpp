@@ -112,6 +112,36 @@ bool Acciones::abrirCon(const QString& ruta, const QString& aplicacion) {
 #endif
 }
 
+bool Acciones::abrirEn(const QString& ruta, const Destino& destino,
+                       const QString& navegador) {
+    if (ruta.isEmpty() || !destino.vale()) return abrir(ruta);
+
+    switch (destino.clase) {
+        case ClaseDestino::Explorador:
+            return verLaCarpetaQueLoContiene(ruta);
+        case ClaseDestino::Navegador:
+            // Un archivo del disco se le pasa como dirección de archivo, no
+            // como búsqueda: el navegador abre un PDF o un HTML tan bien como
+            // cualquier programa.
+            return integracion::abrirEnNavegador(
+                QUrl::fromLocalFile(QDir::toNativeSeparators(ruta)).toString(
+                    QUrl::FullyEncoded),
+                navegador);
+        case ClaseDestino::Aplicacion:
+            break;
+    }
+
+    // Una aplicación de la Tienda no tiene ejecutable con el que llamarla: hay
+    // que pasar por la carpeta de aplicaciones del shell, y entonces lo que se
+    // abre es la aplicación, no el archivo dentro de ella. Con lo que Windows
+    // tenga asociado se abre mejor que sin abrirse.
+    const bool esPaquete = destino.lanzador.contains(QLatin1Char('!'))
+                           || !QFileInfo::exists(destino.lanzador);
+    if (esPaquete) return abrir(ruta);
+
+    return abrirCon(ruta, destino.lanzador);
+}
+
 bool Acciones::abrirAplicacion(const QString& lanzador) {
     if (lanzador.isEmpty()) return false;
 

@@ -72,7 +72,16 @@ public:
     //
     // Tres estados: buscando, mirando lo que se va a ejecutar, y con la
     // sesión abierta. La barra se vuelve azul en los dos últimos.
-    enum class Modo { Buscando, VistaPrevia, EnSesion, Portapapeles, Aviso };
+    // Los modos de la ventana. Una función nueva no trae una pantalla nueva:
+    // es un modo más de estos.
+    enum class Modo {
+        Buscando,
+        VistaPrevia,
+        EnSesion,
+        Portapapeles,
+        Destinos,  // eligiendo dónde abrir lo que estaba elegido
+        Aviso,
+    };
 
     void establecerModo(Modo modo);
     Modo modo() const { return m_modo; }
@@ -186,6 +195,11 @@ signals:
     // Escape dentro de la sesión: cortar lo que corre, o cerrarla.
     void salirDeLaSesionPedido();
     void comandoAnteriorPedido(int haciaAtras);
+    // Ctrl+Enter en la búsqueda: «esto, pero ábrelo en otro sitio».
+    void destinoPedido(const QList<lemon::Resultado>& cuales);
+    // Dentro del selector: abrir ahí, o abrir ahí y quedarse con ese destino
+    // para todos los archivos de ese tipo.
+    void abrirEnElDestinoPedido(const lemon::Destino& destino, bool siempre);
 
 protected:
     void paintEvent(QPaintEvent* e) override;

@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "lemon/Entrada.h"
+#include "lemon/Destinos.h"
 #include "lemon/Herramientas.h"
 #include "lemon/Portapapeles.h"
 
@@ -39,6 +40,7 @@ enum class ClaseGrupo {
     Actividad,    // lo último que se hizo, al abrir sin escribir nada
     Herramientas, // lo que se puede instalar, al escribir "instalar"
     Portapapeles, // lo que has copiado, con Ctrl+Alt+V
+    Destinos,     // dónde abrir lo elegido, con Ctrl+Enter
 };
 
 // Cómo casó el texto buscado, que es lo que ordena los resultados.
@@ -121,21 +123,27 @@ struct Resultado {
     // enseña la primera línea, pero al pegar hace falta todo.
     Copiado copiado;
 
+    // Y si es un sitio donde abrir algo, cuál.
+    Destino destino;
+
     bool esCuenta() const { return clase == ClaseGrupo::Cuenta; }
     bool esActividad() const { return clase == ClaseGrupo::Actividad; }
     bool esHerramienta() const { return clase == ClaseGrupo::Herramientas; }
     bool esCopiado() const { return clase == ClaseGrupo::Portapapeles; }
+    bool esDestino() const { return clase == ClaseGrupo::Destinos; }
     bool esComandoDeAntes() const {
         return esActividad() && claseActividad == ClaseActividad::Comando;
     }
 
     QString nombre() const {
+        if (esDestino()) return destino.nombre;
         if (esCopiado()) return copiado.comoSeLee();
         if (esHerramienta()) return herramienta.nombre;
         if (!titulo.isEmpty()) return titulo;
         return esAplicacion ? app.nombre : entrada.nombre;
     }
     QString ruta() const {
+        if (esDestino()) return destino.lanzador;
         if (esCopiado()) return QString();   // no está en ningún sitio del disco
         if (esHerramienta()) return herramienta.id;
         if (esCuenta() || esActividad()) return subtitulo;

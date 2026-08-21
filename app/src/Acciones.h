@@ -10,6 +10,8 @@
 #include <QList>
 #include <QString>
 
+#include "lemon/Destinos.h"
+
 namespace lemon {
 
 // Una aplicación capaz de abrir un archivo, tal como la ofrece Windows.
@@ -32,6 +34,13 @@ public:
     // Lanza una aplicación. `lanzador` puede ser una ruta o el identificador
     // de un paquete instalado.
     static bool abrirAplicacion(const QString& lanzador);
+
+    // Abre algo en un destino: una aplicación, el Explorador o el navegador.
+    //
+    // `navegador` solo se mira cuando el destino es el navegador, y vacío
+    // significa el que use Windows.
+    static bool abrirEn(const QString& ruta, const Destino& destino,
+                        const QString& navegador = QString());
 
     // Abre el Explorador en la carpeta que contiene la cosa, y la deja
     // seleccionada.

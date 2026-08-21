@@ -96,6 +96,7 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
         return atenderAccion(orden);
     if (que == QLatin1String("assoc")) return atenderAsociaciones(orden);
     if (que == QLatin1String("fav")) return atenderFavoritos(orden);
+    if (que == QLatin1String("destinations")) return atenderDestinos(orden);
     if (que == QLatin1String("index")) return atenderIndice(orden);
     if (que == QLatin1String("clip")) return atenderPortapapeles(orden);
     if (que == QLatin1String("run") || que == QLatin1String("session"))
@@ -334,8 +335,23 @@ Respuesta AplicacionLemon::atenderAccion(const Peticion& orden) {
 
     if (que == QLatin1String("open")) {
         const QString conQue = orden.valor(QStringLiteral("with"));
-        const bool bien = conQue.isEmpty() ? Acciones::abrir(ruta)
-                                           : Acciones::abrirCon(ruta, conQue);
+        // `--with` admite el nombre de un destino —«Code»— además de la ruta
+        // de un programa. Escribir la ruta entera desde un script se puede,
+        // pero nadie se la sabe de memoria.
+        QString idDestino;
+        if (!conQue.isEmpty()) {
+            const QList<Destino> casan = m_destinos.paraAbrir(ruta, conQue, 1);
+            if (!casan.isEmpty()) idDestino = casan.first().id;
+        }
+
+        const bool bien =
+            !idDestino.isEmpty()
+                ? Acciones::abrirEn(ruta, *m_destinos.porId(idDestino),
+                                    m_ajustes.texto(QStringLiteral("browser")))
+                : (conQue.isEmpty() ? Acciones::abrir(ruta)
+                                    : Acciones::abrirCon(ruta, conQue));
+        if (bien && !idDestino.isEmpty())
+            m_destinos.apuntarUso(m_indice, Destinos::extensionDe(ruta), idDestino);
         if (!bien) return Respuesta::error(F(Txt::cli_noSeAbre).con(QStringLiteral("que"), ruta));
         m_indice.registrarApertura(ruta);
         return Respuesta::ok(F(Txt::cli_abiertoQue).con(QStringLiteral("que"), ruta), ruta);
@@ -375,13 +391,18 @@ Respuesta AplicacionLemon::atenderAccion(const Peticion& orden) {
 Respuesta AplicacionLemon::atenderAsociaciones(const Peticion& orden) {
     const QString que = orden.argumentos.value(0);
 
+    // Una regla dice dónde se abre un tipo de archivo, y «dónde» es un destino.
+    // Lo que se escribe aquí es su nombre —«GIMP»—, no la ruta de un programa:
+    // esa no se la sabe nadie de memoria.
     if (que == QLatin1String("list")) {
-        const QList<QPair<QString, QString>> todas = m_indice.asociaciones();
+        const QList<QPair<QString, QString>> todas = m_destinos.reglas();
         QJsonObject datos;
         QString texto;
         for (const auto& a : todas) {
-            datos.insert(a.first, a.second);
-            texto += QStringLiteral("%1  %2\n").arg(a.first, -12).arg(a.second);
+            const Destino* d = m_destinos.porId(a.second);
+            const QString nombre = d ? comoSeLlama(*d) : a.second;
+            datos.insert(a.first, nombre);
+            texto += QStringLiteral("%1  %2\n").arg(a.first, -12).arg(nombre);
         }
         if (todas.isEmpty())
             texto = T(Txt::cli_sinAsociaciones);
@@ -396,11 +417,22 @@ Respuesta AplicacionLemon::atenderAsociaciones(const Peticion& orden) {
                 salida::malEscrito);
         const QString ext = orden.argumentos.at(1);
         const QString app = orden.argumentos.at(2);
-        if (!m_indice.establecerAsociacion(ext, app))
+
+        // Se busca el destino que se llame así. Si no hay ninguno, se dice: una
+        // regla que apunta a algo que no existe no abre nada, y eso no se ve
+        // hasta que alguien pulsa Enter sobre un archivo.
+        const QList<Destino> casan = m_destinos.paraAbrir(QString(), app, 1);
+        if (casan.isEmpty())
+            return Respuesta::error(
+                F(Txt::cli_destinoNoEsta).con(QStringLiteral("que"), app),
+                salida::noEsta);
+
+        if (!m_destinos.establecerRegla(m_indice, ext, casan.first().id))
             return Respuesta::error(T(Txt::cli_noSeGuarda));
         return Respuesta::ok(F(Txt::cli_seAbriraCon)
                                  .con(QStringLiteral("que"), ext)
-                                 .con(QStringLiteral("app"), app));
+                                 .con(QStringLiteral("app"),
+                                      comoSeLlama(casan.first())));
     }
 
     if (que == QLatin1String("clear")) {
@@ -408,7 +440,7 @@ Respuesta AplicacionLemon::atenderAsociaciones(const Peticion& orden) {
             return Respuesta::error(F(Txt::cli_seUsa).con(QStringLiteral("como"),
                           QStringLiteral("lemon assoc clear <extension>")),
                                     salida::malEscrito);
-        m_indice.olvidarAsociacion(orden.argumentos.at(1));
+        m_destinos.establecerRegla(m_indice, orden.argumentos.at(1), QString());
         return Respuesta::ok(F(Txt::cli_vuelveAWindows)
                                  .con(QStringLiteral("que"), orden.argumentos.at(1)));
     }
@@ -619,6 +651,76 @@ Respuesta AplicacionLemon::atenderPortapapeles(const Peticion& orden) {
 
     return Respuesta::error(
         T(Txt::cli_clipNoSeEntiende),
+        salida::malEscrito);
+}
+
+// ── dónde se abren las cosas ─────────────────────────────────
+
+Respuesta AplicacionLemon::atenderDestinos(const Peticion& orden) {
+    const QString que = orden.argumentos.value(0);
+
+    if (que == QLatin1String("list")) {
+        const QList<Destino> todos = m_destinos.paraAbrir(QString());
+        QJsonArray lista;
+        QString texto;
+        for (const Destino& d : todos) {
+            QJsonObject o;
+            o.insert(QStringLiteral("id"), d.id);
+            o.insert(QStringLiteral("name"), comoSeLlama(d));
+            if (!d.lanzador.isEmpty()) o.insert(QStringLiteral("launcher"), d.lanzador);
+            o.insert(QStringLiteral("own"), d.propio);
+            lista.append(o);
+
+            texto += QString(F(Txt::cli_destinoLinea)
+                                 .con(QStringLiteral("nombre"), comoSeLlama(d))
+                                 .con(QStringLiteral("donde"),
+                                      d.lanzador.isEmpty() ? QStringLiteral("—")
+                                                           : d.lanzador))
+                     + QLatin1Char('\n');
+        }
+
+        // Y las reglas, que es lo que de verdad se quiere ver.
+        for (const auto& regla : m_destinos.reglas()) {
+            const Destino* d = m_destinos.porId(regla.second);
+            texto += QLatin1Char('\n')
+                     + QString(F(Txt::cli_destinoRegla)
+                                   .con(QStringLiteral("ext"), regla.first)
+                                   .con(QStringLiteral("que"),
+                                        d ? comoSeLlama(*d) : regla.second));
+        }
+        return Respuesta::ok(texto.trimmed(), lista);
+    }
+
+    if (que == QLatin1String("add")) {
+        const QString exe = orden.argumentos.value(1);
+        if (exe.isEmpty())
+            return Respuesta::error(
+                F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                                      QStringLiteral("lemon destinations add <exe>")),
+                salida::malEscrito);
+        if (!m_destinos.anadirPrograma(m_indice, exe))
+            return Respuesta::error(F(Txt::cli_noSeAbre).con(QStringLiteral("que"), exe),
+                                    salida::noEsta);
+        return Respuesta::ok(F(Txt::cli_destinoAnadido).con(QStringLiteral("que"), exe));
+    }
+
+    if (que == QLatin1String("remove")) {
+        const QString cual = orden.argumentos.value(1);
+        const QList<Destino> casan = m_destinos.paraAbrir(QString(), cual, 1);
+        if (cual.isEmpty() || casan.isEmpty())
+            return Respuesta::error(
+                F(Txt::cli_destinoNoEsta).con(QStringLiteral("que"), cual),
+                salida::noEsta);
+        const QString nombre = comoSeLlama(casan.first());
+        if (!m_destinos.quitar(m_indice, casan.first().id))
+            return Respuesta::error(T(Txt::cli_noSeGuarda));
+        return Respuesta::ok(
+            F(Txt::cli_destinoQuitado).con(QStringLiteral("que"), nombre));
+    }
+
+    return Respuesta::error(
+        F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                              QStringLiteral("lemon destinations list|add|remove")),
         salida::malEscrito);
 }
 

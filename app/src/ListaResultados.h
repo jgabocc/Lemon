@@ -42,6 +42,14 @@ public:
     const Resultado* elegido() const;
     void quitarSeleccion();
 
+    // Y todo lo elegido, cuando hay varias cosas marcadas.
+    //
+    // Con Ctrl y un clic se van sumando; con Mayúsculas y las flechas se coge
+    // un tramo seguido. Es lo que permite mandar diez archivos al mismo sitio
+    // sin repetir la operación diez veces.
+    QList<Resultado> todoLoElegido() const;
+    int cuantosElegidos() const;
+
     // Mueve la selección. Devuelve false si se salió por el final, que es
     // cuando hay que volver a "nada elegido".
     void bajar();

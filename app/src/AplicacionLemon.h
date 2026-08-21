@@ -12,6 +12,7 @@
 #include "lemon/Ajustes.h"
 #include "lemon/Buscador.h"
 #include "lemon/Escaner.h"
+#include "lemon/Destinos.h"
 #include "lemon/Indice.h"
 #include "lemon/Ordenes.h"
 #include "lemon/Portapapeles.h"
@@ -53,6 +54,7 @@ public:
 
     Ajustes& ajustes() { return m_ajustes; }
     Indice& indice() { return m_indice; }
+    Destinos& destinos() { return m_destinos; }
     Buscador& buscador() { return *m_buscador; }
     VentanaLemon* ventana() { return m_ventana.get(); }
     const Tema& tema() const { return m_tema; }
@@ -99,6 +101,7 @@ private:
     Respuesta atenderAccion(const Peticion& orden);
     Respuesta atenderAsociaciones(const Peticion& orden);
     Respuesta atenderFavoritos(const Peticion& orden);
+    Respuesta atenderDestinos(const Peticion& orden);
     Respuesta atenderIndice(const Peticion& orden);
     Respuesta atenderPortapapeles(const Peticion& orden);
     Respuesta atenderComandos(const Peticion& orden);
@@ -113,6 +116,29 @@ private:
     void asegurarElPuente();
     void lanzarElComando(const QString& comando);
     void pararElLectorDeContenido();
+
+    // Los destinos: se rehacen cuando cambian las aplicaciones instaladas o
+    // cuando el usuario añade o quita uno.
+    void rehacerLosDestinos();
+    QString comoSeLlama(const Destino& destino) const;
+    // Abre un resultado en el destino que se diga; vacío, con lo que Windows
+    // tenga. Apunta el uso y la actividad.
+    bool abrirEnElDestino(const Resultado& r, const QString& idDestino);
+
+    // El selector: se entra con Ctrl+Enter sobre algo de la lista, y lo que se
+    // escriba a partir de ahí filtra destinos en vez de buscar en el equipo.
+    void abrirElSelectorDeDestinos(const QList<Resultado>& cuales);
+    void mostrarLosDestinos();
+    void salirDelSelectorDeDestinos();
+    void alElegirDestino(const Destino& destino, bool siempre);
+
+    // De qué se está eligiendo destino. Vacío fuera del selector.
+    //
+    // Es una lista porque se pueden marcar varias cosas y mandarlas todas al
+    // mismo sitio. El orden de los destinos se calcula con la primera: si son
+    // de tipos distintos, no hay una regla que valga para todas.
+    QList<Resultado> m_paraAbrir;
+    bool estoyEligiendoDestino() const;
 
     // Vuelve a llamar al lector porque hay archivos que releer, pero no ahora
     // mismo: guardar un archivo en un editor genera varios cambios seguidos, y
@@ -139,6 +165,8 @@ private:
     Tema m_tema = Tema::oscuro();
 
     Indice m_indice;
+    // Dónde se abre cada cosa. Se rehace cuando cambian las aplicaciones.
+    Destinos m_destinos;
     std::unique_ptr<Volumenes> m_volumenes;
     std::unique_ptr<Buscador> m_buscador;
     std::unique_ptr<ProveedorIconos> m_iconos;

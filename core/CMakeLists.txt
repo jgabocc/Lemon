@@ -40,6 +40,7 @@ add_library(lemon-core STATIC
   include/lemon/Buscador.h
   include/lemon/Calculadora.h
   include/lemon/Portapapeles.h
+  include/lemon/Destinos.h
   include/lemon/Exclusiones.h
   include/lemon/Escaner.h
   include/lemon/Vigilante.h
@@ -62,6 +63,7 @@ add_library(lemon-core STATIC
   src/Calculadora.cpp
   src/Portapapeles.cpp
   src/Herramientas.cpp
+  src/Destinos.cpp
   src/Exclusiones.cpp
   src/Escaner.cpp
   src/Vigilante.cpp

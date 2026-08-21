@@ -278,8 +278,9 @@ bool Indice::adjuntarLoTuyo() {
 // Las versiones anteriores guardaban los favoritos y los alias en el mismo
 // archivo que el indice. Quien actualice no puede perderlos por eso.
 void Indice::traerLoTuyoDeAntes() {
-    static const char* kTablas[] = {"favoritos", "alias", "asociaciones",
-                                    "exclusiones", "usos"};
+    static const char* kTablas[] = {"favoritos", "alias",  "asociaciones",
+                                    "exclusiones", "usos",  "destinos",
+                                    "usos_destino"};
     for (const char* tabla : kTablas) {
         const QString nombre = QString::fromLatin1(tabla);
         // Si la vieja no esta, no hay nada que traer.
@@ -348,10 +349,37 @@ CREATE TABLE IF NOT EXISTS tuyo.usos (
 );
 CREATE INDEX IF NOT EXISTS tuyo.idx_usos_ultima ON usos(ultima DESC);
 
--- Con que abre Lemon cada extension, cuando manda Lemon y no Windows.
+-- Donde se abre cada tipo de archivo, cuando el usuario lo ha dicho.
+--
+-- El valor es el identificador de un destino ("app:C:\...\Code.exe"). Las
+-- versiones anteriores guardaban la ruta del programa a secas; se lee igual,
+-- porque una ruta suelta es exactamente el destino de esa aplicacion.
 CREATE TABLE IF NOT EXISTS tuyo.asociaciones (
   extension   TEXT PRIMARY KEY,
   aplicacion  TEXT NOT NULL
+);
+
+-- Los destinos que el usuario anade a mano: carpetas, casi siempre.
+--
+-- Los de las aplicaciones no se guardan: salen del indice de aplicaciones, que
+-- se rehace solo. Estos no salen de ninguna parte mas que de el.
+CREATE TABLE IF NOT EXISTS tuyo.destinos (
+  id       TEXT PRIMARY KEY,
+  nombre   TEXT NOT NULL,
+  lanzador TEXT NOT NULL,
+  cuando   INTEGER NOT NULL DEFAULT 0
+);
+
+-- Cuantas veces se ha abierto cada tipo de archivo en cada destino.
+--
+-- Es lo que hace que abrir tres veces los .psd con el mismo programa lo deje
+-- arriba sin que nadie configure nada.
+CREATE TABLE IF NOT EXISTS tuyo.usos_destino (
+  extension TEXT NOT NULL,
+  destino   TEXT NOT NULL,
+  veces     INTEGER NOT NULL DEFAULT 0,
+  ultima    INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (extension, destino)
 );
 
 -- Favoritos, con su orden manual.

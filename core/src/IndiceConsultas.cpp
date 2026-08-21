@@ -558,6 +558,124 @@ qint64 Indice::archivosConContenido() const {
     return n;
 }
 
+// ── destinos ────────────────────────────────────────────────────
+
+QList<Destino> Indice::destinosPropios() const {
+    QList<Destino> lista;
+    if (!m_db) return lista;
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "SELECT id, nombre, lanzador FROM tuyo.destinos"
+                           " ORDER BY cuando",
+                           -1, &s, nullptr)
+        != SQLITE_OK)
+        return lista;
+
+    while (sqlite3_step(s) == SQLITE_ROW) {
+        Destino d;
+        d.id = textoDe(s, 0);
+        d.nombre = textoDe(s, 1);
+        d.lanzador = textoDe(s, 2);
+        d.propio = true;
+        lista.append(d);
+    }
+    sqlite3_finalize(s);
+    return lista;
+}
+
+bool Indice::guardarDestinoPropio(const Destino& destino) {
+    if (!m_db || !destino.vale()) return false;
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "INSERT INTO tuyo.destinos (id, nombre, lanzador,"
+                           " cuando) VALUES (?, ?, ?, ?)"
+                           " ON CONFLICT(id) DO UPDATE SET nombre = excluded.nombre,"
+                           " lanzador = excluded.lanzador",
+                           -1, &s, nullptr)
+        != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    ligarTexto(s, 1, destino.id);
+    ligarTexto(s, 2, destino.nombre);
+    ligarTexto(s, 3, destino.lanzador);
+    sqlite3_bind_int64(s, 4, QDateTime::currentMSecsSinceEpoch());
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    if (!ok) m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+    sqlite3_finalize(s);
+    return ok;
+}
+
+bool Indice::olvidarDestinoPropio(const QString& id) {
+    if (!m_db || id.isEmpty()) return false;
+
+    // Se va con todo lo que colgaba de él: las reglas que lo nombraban y lo que
+    // se sabía de cuánto se usaba. Dejarlas apuntando a un destino que ya no
+    // existe haría que abrir un archivo no hiciese nada.
+    sqlite3_stmt* s = nullptr;
+    for (const char* sql : {"DELETE FROM tuyo.destinos WHERE id = ?",
+                            "DELETE FROM tuyo.asociaciones WHERE aplicacion = ?",
+                            "DELETE FROM tuyo.usos_destino WHERE destino = ?"}) {
+        if (sqlite3_prepare_v2(m_db, sql, -1, &s, nullptr) != SQLITE_OK) {
+            m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+            return false;
+        }
+        ligarTexto(s, 1, id);
+        const bool ok = sqlite3_step(s) == SQLITE_DONE;
+        sqlite3_finalize(s);
+        if (!ok) return false;
+    }
+    return true;
+}
+
+QList<UsoDeDestino> Indice::usosDeDestinos() const {
+    QList<UsoDeDestino> lista;
+    if (!m_db) return lista;
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(
+            m_db, "SELECT extension, destino, veces, ultima FROM tuyo.usos_destino", -1,
+            &s, nullptr)
+        != SQLITE_OK)
+        return lista;
+
+    while (sqlite3_step(s) == SQLITE_ROW) {
+        UsoDeDestino u;
+        u.extension = textoDe(s, 0);
+        u.destino = textoDe(s, 1);
+        u.veces = sqlite3_column_int(s, 2);
+        u.ultima = sqlite3_column_int64(s, 3);
+        lista.append(u);
+    }
+    sqlite3_finalize(s);
+    return lista;
+}
+
+bool Indice::apuntarUsoDeDestino(const QString& extension, const QString& destino) {
+    if (!m_db || destino.isEmpty()) return false;
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "INSERT INTO tuyo.usos_destino (extension, destino, veces,"
+                           " ultima) VALUES (?, ?, 1, ?)"
+                           " ON CONFLICT(extension, destino) DO UPDATE SET"
+                           " veces = veces + 1, ultima = excluded.ultima",
+                           -1, &s, nullptr)
+        != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    ligarTexto(s, 1, extension);
+    ligarTexto(s, 2, destino);
+    sqlite3_bind_int64(s, 3, QDateTime::currentMSecsSinceEpoch());
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    if (!ok) m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+    sqlite3_finalize(s);
+    return ok;
+}
+
 // ── lo que hay que volver a leer ────────────────────────────────────
 
 bool Indice::apuntarParaReleer(const QString& ruta) {

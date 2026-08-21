@@ -214,10 +214,18 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
     // pedirle a Windows, se dibuja el suyo.
     // Una captura si tiene archivo detras, asi que se le pide su miniatura como
     // a cualquier otra foto del disco. Lo demas del portapapeles es texto.
+    // Y un destino de fábrica tampoco: no hay ningún programa detrás del
+    // Explorador ni del navegador, se dibujan aquí.
+    const bool destinoDeFabrica =
+        r.esDestino() && r.destino.clase != ClaseDestino::Aplicacion;
     const bool sinArchivo = r.esCuenta() || r.esActividad() || r.esHerramienta()
+                            || destinoDeFabrica
                             || (r.esCopiado() && !r.copiado.esCaptura());
     if (m_iconos && r.esCopiado() && r.copiado.esCaptura()) {
         icono = m_iconos->paraFoto(r.copiado.captura, kLadoIcono, densidad);
+    } else if (m_iconos && r.esDestino()) {
+        icono = m_iconos->paraAplicacion(r.destino.icono, r.destino.lanzador,
+                                         r.destino.lanzador, kLadoIcono, densidad);
     } else if (m_iconos && !sinArchivo) {
         icono = r.esAplicacion
                     ? m_iconos->paraAplicacion(r.app.icono, r.app.ejecutable,
@@ -241,6 +249,19 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
         const QPointF centro = QRectF(cajaIcono).center();
         p->drawLine(centro + QPointF(-5, -3), centro + QPointF(5, -3));
         p->drawLine(centro + QPointF(-5, 3), centro + QPointF(5, 3));
+    } else if (destinoDeFabrica) {
+        // Una flecha que sale de una caja: llevar algo a otro sitio.
+        QColor fondo = m_tema.cascara;
+        fondo.setAlphaF(0.18f);
+        p->fillRect(cajaIcono, fondo);
+        p->setPen(QPen(m_tema.cascara, 1.8, Qt::SolidLine, Qt::RoundCap,
+                       Qt::RoundJoin));
+        p->setBrush(Qt::NoBrush);
+        const QPointF c = QRectF(cajaIcono).center();
+        p->drawLine(c + QPointF(-6, 4), c + QPointF(5, -5));
+        QPolygonF punta;
+        punta << c + QPointF(5, -5) << c + QPointF(0, -5) << c + QPointF(5, 0);
+        p->drawPolyline(punta);
     } else if (r.esCopiado()) {
         // Dos hojas, una detrás de otra: lo que se copia y lo que se pega.
         QColor fondo = r.copiado.fijado ? m_tema.pulpa : m_tema.cascara;
@@ -309,7 +330,12 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
 
     // El tamaño, o la versión si es una aplicación.
     QString arriba, abajo;
-    if (r.esAplicacion) {
+    if (r.esDestino()) {
+        // A la derecha de un destino no hay tamaño ni fecha que enseñar. Lo
+        // único que importa es si es el que manda para este tipo de archivo, y
+        // eso ya lo dice la estrella.
+        abajo = r.favorito ? T(Txt::destino_deSiempre) : QString();
+    } else if (r.esAplicacion) {
         arriba = r.app.version;
         abajo = T(Txt::resultado_aplicacion);
     } else if (r.entrada.esCarpeta()) {
@@ -405,7 +431,19 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
     p->setFont(fRuta);
     p->setPen(m_tema.textoTenue);
     QString debajo;
-    if (r.esCopiado()) {
+    if (r.esDestino()) {
+        switch (r.destino.clase) {
+            case ClaseDestino::Explorador:
+                debajo = T(Txt::destino_explorador_que);
+                break;
+            case ClaseDestino::Navegador:
+                debajo = T(Txt::destino_navegador_que);
+                break;
+            case ClaseDestino::Aplicacion:
+                debajo = r.destino.lanzador;
+                break;
+        }
+    } else if (r.esCopiado()) {
         debajo = r.copiado.deQueTamano();
     } else if (r.esHerramienta()) {
         debajo = r.herramienta.que;

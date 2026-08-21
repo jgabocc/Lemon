@@ -17,6 +17,7 @@
 #include <functional>
 #include <memory>
 
+#include "lemon/Destinos.h"
 #include "lemon/Entrada.h"
 
 struct sqlite3;
@@ -259,6 +260,18 @@ public:
     QString asociacion(const QString& extension) const;
     bool olvidarAsociacion(const QString& extension);
     QList<QPair<QString, QString>> asociaciones() const;
+
+    // ── destinos ────────────────────────────────────────────
+    //
+    // Los que el usuario añade a mano —carpetas, casi siempre— y lo que se
+    // sabe de cuánto usa cada uno. Los de las aplicaciones no se guardan: salen
+    // del índice de aplicaciones, que se rehace solo.
+    QList<Destino> destinosPropios() const;
+    bool guardarDestinoPropio(const Destino& destino);
+    bool olvidarDestinoPropio(const QString& id);
+
+    QList<UsoDeDestino> usosDeDestinos() const;
+    bool apuntarUsoDeDestino(const QString& extension, const QString& destino);
 
     // ── exclusiones ─────────────────────────────────────────────────────
     bool reemplazarExclusiones(const QList<Exclusion>& reglas);

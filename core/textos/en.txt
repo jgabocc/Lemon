@@ -462,3 +462,47 @@ revision.sinAvisar = On {que} changes are not noticed on their own
 # ── the last of the window ────────────────────────────────────────────────────
 config.titulo = Settings
 cli.unaHerramienta = {nombre}  —  {que}
+
+# ── where things open ─────────────────────────────────────────────────────────
+destino.explorador = File Explorer
+destino.navegador = The browser
+destino.abiertoEn = Opened in {que}
+destino.noSePudo = {que} could not open it.
+destino.siempre = From now on, {ext} files open in {que}.
+destino.ninguno = Nothing here opens that.
+
+# ── destinations, from the console ────────────────────────────────────────────
+ayuda.destinations = Where things open
+cli.destinoAnadido = Added: {que}
+cli.destinoQuitado = Removed: {que}
+cli.destinoNoEsta = «{que}» is not one of the places things can open.
+cli.destinoLinea = {nombre}  —  {donde}
+cli.destinoRegla = {ext} → {que}
+
+# ── choosing where to open ────────────────────────────────────────────────────
+grupo.destinos = Open in
+atajo.abreEn = opens it there
+atajo.siempreAsi = always this one
+atajo.volverALista = back to the list
+pie.eligiendoDestino = where to open {que}
+atajo.elegirDestino = choose where
+
+# ── the two built-in destinations ─────────────────────────────────────────────
+destino.explorador.que = the folder it is in, with it selected
+destino.navegador.que = the browser you have set
+destino.deSiempre = the one you chose
+
+# ── several things at once ────────────────────────────────────────────────────
+pie.elegidos.one = {n} chosen
+pie.elegidos.other = {n} chosen
+pie.eligiendoDestinoVarios.one = where to open {n} thing
+pie.eligiendoDestinoVarios.other = where to open {n} things
+atajo.varios = choose several
+destino.abiertosVarios.one = {n} opened in {que}
+destino.abiertosVarios.other = {n} opened in {que}
+
+# ── the opening rules, in settings ────────────────────────────────────────────
+config.conQueSeAbre = What opens what
+config.conQueSeAbre.detalle = What you chose with Ctrl+Enter and «always this one». Remove one and Windows decides again.
+config.sinReglas = Nothing set: Windows decides.
+config.reglaQuitada = {ext} goes back to opening with whatever Windows says.

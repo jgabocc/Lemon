@@ -19,6 +19,7 @@
 #include "Fuentes.h"
 #include "PiezasConfig.h"
 #include "lemon/Ajustes.h"
+#include "lemon/Destinos.h"
 #include "lemon/Exclusiones.h"
 #include "lemon/Indice.h"
 #include "lemon/plataforma/IntegracionWindows.h"
@@ -223,6 +224,30 @@ void VistaConfiguracion::construir() {
                     T(Txt::config_confirmar), T(Txt::config_confirmar_detalle));
     filaInterruptor(QStringLiteral("ps.history"), T(Txt::config_historial), T(Txt::config_historial_detalle));
 
+    // ── Con qué se abre cada cosa ───────────────────────────────────────
+    //
+    // No se añaden reglas desde aquí: se ponen abriendo algo con Ctrl+Enter y
+    // diciendo «siempre este», que es cuando uno sabe lo que quiere. Aquí se
+    // ven las que hay y se quitan.
+    empezarPestana(QStringLiteral("windows"));
+    grupo(T(Txt::config_conQueSeAbre))->setToolTip(T(Txt::config_conQueSeAbre_detalle));
+    {
+        auto* reglas = new Chapas(m_cuerpo);
+        m_reglas = reglas;
+        anadir(reglas);
+        connect(reglas, &Chapas::quitada, this, [this](const QString& texto, bool) {
+            if (!m_indice) return;
+            // La chapa dice «psd → GIMP»; lo que se quita es la regla de esa
+            // extensión.
+            const QString ext = texto.section(QStringLiteral(" → "), 0, 0).trimmed();
+            if (ext.isEmpty()) return;
+            if (!m_indice->olvidarAsociacion(ext)) return;
+            refrescarLasReglas();
+            emit avisoPedido(
+                F(Txt::config_reglaQuitada).con(QStringLiteral("ext"), ext));
+        });
+    }
+
     // ── Integración con Windows ─────────────────────────────────────────
     empezarPestana(QStringLiteral("windows"));
     grupo(T(Txt::config_integracion));
@@ -323,6 +348,7 @@ void VistaConfiguracion::establecerDesplazamiento(qreal v) {
 void VistaConfiguracion::entrar() {
     releerTodo();
     refrescarLoIndexado();
+    refrescarLasReglas();
     m_dentro = true;
     show();
     raise();
@@ -456,6 +482,31 @@ void VistaConfiguracion::refrescarLoIndexado() {
         for (const Exclusion& r : todas) fuera.append(r.valor);
     }
     static_cast<Chapas*>(m_chapas)->establecer(dentro, fuera);
+    m_cuerpo->adjustSize();
+}
+
+void VistaConfiguracion::refrescarLasReglas() {
+    if (!m_reglas || !m_indice) return;
+
+    // Se monta aquí un registro suyo en vez de pedírselo a la ventana: esta
+    // pantalla ya tiene el índice, y con él sale todo lo que hace falta.
+    Destinos destinos;
+    destinos.establecerAplicaciones(m_indice->aplicaciones());
+    destinos.cargar(*m_indice);
+
+    QStringList chapas;
+    for (const auto& regla : destinos.reglas()) {
+        const Destino* d = destinos.porId(regla.second);
+        QString nombre = d ? d->nombre : regla.second;
+        if (d && d->clase == ClaseDestino::Explorador)
+            nombre = T(Txt::destino_explorador);
+        if (d && d->clase == ClaseDestino::Navegador)
+            nombre = T(Txt::destino_navegador);
+        chapas.append(regla.first + QStringLiteral(" → ") + nombre);
+    }
+    if (chapas.isEmpty()) chapas.append(T(Txt::config_sinReglas));
+
+    static_cast<Chapas*>(m_reglas)->establecer(chapas, {});
     m_cuerpo->adjustSize();
 }
 

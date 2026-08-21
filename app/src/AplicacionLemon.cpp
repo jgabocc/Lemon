@@ -106,6 +106,10 @@ bool AplicacionLemon::arrancar() {
             &AplicacionLemon::alAlternarFavorito);
     connect(m_ventana.get(), &VentanaLemon::comandoPedido, this,
             &AplicacionLemon::alPedirComando);
+    connect(m_ventana.get(), &VentanaLemon::destinoPedido, this,
+            &AplicacionLemon::abrirElSelectorDeDestinos);
+    connect(m_ventana.get(), &VentanaLemon::abrirEnElDestinoPedido, this,
+            &AplicacionLemon::alElegirDestino);
     connect(m_ventana.get(), &VentanaLemon::salirDeLaSesionPedido, this,
             &AplicacionLemon::alSalirDeLaSesion);
     connect(m_ventana.get(), &VentanaLemon::comandoAnteriorPedido, this,
@@ -215,6 +219,7 @@ void AplicacionLemon::abrirElIndice() {
 
     m_buscador = std::make_unique<Buscador>(m_indice);
     m_buscador->recargar();
+    rehacerLosDestinos();
 
 
     // Si todavía no hay nada, se mira el disco. Si ya lo hay, Lemon está listo
@@ -227,13 +232,50 @@ void AplicacionLemon::abrirElIndice() {
     }
 }
 
+// Los destinos son las aplicaciones instaladas más lo que el usuario haya
+// puesto. Se rehacen cuando cambia cualquiera de las dos cosas.
+void AplicacionLemon::rehacerLosDestinos() {
+    m_destinos.establecerAplicaciones(m_indice.aplicaciones());
+    m_destinos.cargar(m_indice);
+}
+
+// El nombre de un destino, tal como se lee. Los dos de fábrica no lo traen
+// dentro: aquí es donde se sabe en qué idioma mira alguien.
+QString AplicacionLemon::comoSeLlama(const Destino& d) const {
+    switch (d.clase) {
+        case ClaseDestino::Explorador: return T(Txt::destino_explorador);
+        case ClaseDestino::Navegador: return T(Txt::destino_navegador);
+        case ClaseDestino::Aplicacion: break;
+    }
+    return d.nombre;
+}
+
+// Abre algo donde toque, y lo apunta.
+bool AplicacionLemon::abrirEnElDestino(const Resultado& r, const QString& idDestino) {
+    const QString ruta = r.ruta();
+    const Destino* d = m_destinos.porId(idDestino);
+
+    const bool ok =
+        d ? Acciones::abrirEn(ruta, *d, m_ajustes.texto(QStringLiteral("browser")))
+          : (r.esAplicacion ? Acciones::abrirAplicacion(r.app.lanzador)
+                            : Acciones::abrir(ruta));
+    if (!ok) return false;
+
+    if (d) m_destinos.apuntarUso(m_indice, Destinos::extensionDe(ruta), d->id);
+    m_buscador->registrarApertura(ruta);
+    m_indice.apuntarActividad(ClaseActividad::Abierto, r.nombre(), ruta);
+    return true;
+}
+
 void AplicacionLemon::lanzarElEscaneo(bool desdeCero) {
     if (m_escaneando || !m_volumenes) return;
     m_escaneando = true;
 
     // Las aplicaciones se detectan aquí, que es rápido y no necesita hilo.
-    if (auto detector = crearDetectorAplicaciones())
+    if (auto detector = crearDetectorAplicaciones()) {
         m_indice.reemplazarAplicaciones(detector->detectar());
+        rehacerLosDestinos();
+    }
 
     m_hiloEscaneo = new QThread(this);
     m_escaner = new Escaner(m_indice, *m_volumenes);
@@ -632,6 +674,13 @@ void AplicacionLemon::alEscribir(const QString& texto) {
     // Y en el portapapeles la barra es para editar lo elegido, no para buscar.
     if (estoyEnElPortapapeles()) return;
 
+    // Eligiendo dónde abrir algo, lo que se escribe filtra destinos. Es el
+    // operador de texto: no hay una segunda forma de llegar a lo mismo.
+    if (estoyEligiendoDestino()) {
+        mostrarLosDestinos();
+        return;
+    }
+
     QString comando;
     if (esUnComando(texto, &comando)) {
         m_ventana->establecerModo(VentanaLemon::Modo::VistaPrevia);
@@ -774,6 +823,13 @@ void AplicacionLemon::alPedirComando(const QString& texto) {
 void AplicacionLemon::alSalirDeLaSesion() {
     if (!m_ventana) return;
 
+    // Eligiendo dónde abrir algo, Escape deshace el Ctrl+Enter y devuelve la
+    // lista donde estaba.
+    if (estoyEligiendoDestino()) {
+        salirDelSelectorDeDestinos();
+        return;
+    }
+
     // Con algo corriendo, Escape lo corta y la sesion se queda abierta.
     if (m_puente && m_puente->hayAlgoCorriendo()) {
         m_puente->cancelar(m_puente->loQueCorre());
@@ -877,6 +933,117 @@ void AplicacionLemon::recortarLaPantalla() {
     // Un respiro para que Lemon termine de irse antes de congelar la pantalla:
     // si no, sale el en la foto.
     QTimer::singleShot(140, this, [this] { m_recorte->empezar(); });
+}
+
+// ── el selector de destinos ───────────────────────────────────
+
+bool AplicacionLemon::estoyEligiendoDestino() const {
+    return m_ventana && m_ventana->modo() == VentanaLemon::Modo::Destinos;
+}
+
+void AplicacionLemon::abrirElSelectorDeDestinos(const QList<Resultado>& cuales) {
+    if (!m_ventana) return;
+
+    // De una aplicación o de algo que no está en el disco no hay dónde elegir.
+    QList<Resultado> valen;
+    for (const Resultado& r : cuales)
+        if (!r.esAplicacion && !r.esCopiado() && !r.esDestino() && !r.ruta().isEmpty())
+            valen.append(r);
+    if (valen.isEmpty()) return;
+
+    m_paraAbrir = valen;
+    m_ventana->establecerModo(VentanaLemon::Modo::Destinos);
+    m_ventana->limpiarConsulta();
+    mostrarLosDestinos();
+}
+
+void AplicacionLemon::mostrarLosDestinos() {
+    if (!m_ventana) return;
+
+    if (m_paraAbrir.isEmpty()) return;
+
+    const QString filtro = m_ventana->consulta().trimmed();
+    const QString primera = m_paraAbrir.first().ruta();
+    const QList<Destino> cuales = m_destinos.paraAbrir(primera, filtro);
+
+    Resultados res;
+    res.sinTexto = filtro.isEmpty();
+
+    Grupo g;
+    g.clase = ClaseGrupo::Destinos;
+    for (const Destino& d : cuales) {
+        Resultado r;
+        r.clase = ClaseGrupo::Destinos;
+        r.destino = d;
+        // El nombre se resuelve aquí: los dos de fábrica no lo traen dentro
+        // porque el núcleo no sabe en qué idioma mira nadie.
+        r.destino.nombre = comoSeLlama(d);
+        // La estrella marca el que manda para este tipo de archivo.
+        r.favorito = d.id == m_destinos.elegidoPara(primera);
+        g.filas.append(r);
+    }
+    if (!g.filas.isEmpty()) res.grupos.append(g);
+    res.totalArchivos = static_cast<int>(g.filas.size());
+
+    m_ventana->mostrarResultados(res);
+    const int cuantas = static_cast<int>(m_paraAbrir.size());
+    if (g.filas.isEmpty()) {
+        decirEnLaVentana(T(Txt::destino_ninguno));
+    } else if (cuantas == 1) {
+        decirEnLaVentana(F(Txt::pie_eligiendoDestino)
+                             .con(QStringLiteral("que"), m_paraAbrir.first().nombre()));
+    } else {
+        decirEnLaVentana(F(Txt::pie_eligiendoDestinoVarios, cuantas)
+                             .con(QStringLiteral("n"), cuantas));
+    }
+}
+
+void AplicacionLemon::salirDelSelectorDeDestinos() {
+    if (!m_ventana) return;
+    m_paraAbrir.clear();
+    m_ventana->establecerModo(VentanaLemon::Modo::Buscando);
+    m_ventana->limpiarConsulta();
+    volverABuscar(/*sinPerderLoElegido=*/false);
+}
+
+void AplicacionLemon::alElegirDestino(const Destino& destino, bool siempre) {
+    if (!m_ventana || m_paraAbrir.isEmpty()) return;
+
+    const QList<Resultado> cuales = m_paraAbrir;
+    const QString extension = Destinos::extensionDe(cuales.first().ruta());
+
+    // «Siempre este» se guarda antes de abrir: si el programa tarda en
+    // arrancar, la preferencia ya está puesta igualmente.
+    if (siempre && !extension.isEmpty())
+        m_destinos.establecerRegla(m_indice, extension, destino.id);
+
+    int abiertos = 0;
+    for (const Resultado& r : cuales)
+        if (abrirEnElDestino(r, destino.id)) ++abiertos;
+
+    m_paraAbrir.clear();
+    m_ventana->establecerModo(VentanaLemon::Modo::Buscando);
+
+    if (abiertos == 0) {
+        m_ventana->limpiarConsulta();
+        volverABuscar(/*sinPerderLoElegido=*/false);
+        decirEnLaVentana(
+            F(Txt::destino_noSePudo).con(QStringLiteral("que"), destino.nombre));
+        return;
+    }
+
+    m_ventana->ocultar();
+
+    // Lo de «a partir de ahora» se dice, porque es una decisión que se queda.
+    if (siempre && !extension.isEmpty()) {
+        decirEnLaVentana(F(Txt::destino_siempre)
+                             .con(QStringLiteral("ext"), extension)
+                             .con(QStringLiteral("que"), destino.nombre));
+    } else if (abiertos > 1) {
+        decirEnLaVentana(F(Txt::destino_abiertosVarios, abiertos)
+                             .con(QStringLiteral("n"), abiertos)
+                             .con(QStringLiteral("que"), destino.nombre));
+    }
 }
 
 void AplicacionLemon::abrirElPortapapeles() {
@@ -1053,6 +1220,12 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
 }
 
 void AplicacionLemon::alAbrir(const Resultado& r) {
+    // Un destino no se abre: se abre *en* él lo que se estaba mirando.
+    if (r.esDestino()) {
+        alElegirDestino(r.destino, /*siempre=*/false);
+        return;
+    }
+
     // En el portapapeles, Enter pega. Y si se estaba editando, primero guarda.
     if (r.esCopiado()) {
         if (m_editando != 0) {
@@ -1114,13 +1287,15 @@ void AplicacionLemon::alAbrir(const Resultado& r) {
         return;
     }
 
-    const bool ok = r.esAplicacion ? Acciones::abrirAplicacion(r.app.lanzador)
-                                   : Acciones::abrir(r.entrada.ruta);
+    // Con qué se abre.
+    //
+    // Si el usuario le dio un destino a ese tipo de archivo, manda el suyo.
+    // Antes esto se guardaba, se enseñaba en el panel de detalles, y no lo
+    // miraba nadie: al pulsar Enter se abría con lo que dijera Windows.
+    const QString suyo = r.esAplicacion ? QString() : m_destinos.elegidoPara(r.ruta());
+
+    const bool ok = abrirEnElDestino(r, suyo);
     if (ok) {
-        // Lo que se abre sube en la lista la próxima vez.
-        m_buscador->registrarApertura(r.ruta());
-        // Y queda apuntado, para poder enseñarlo al abrir sin escribir nada.
-        m_indice.apuntarActividad(ClaseActividad::Abierto, r.nombre(), r.ruta());
         m_ventana->ocultar();
     } else {
         decirEnLaVentana(tr("%1 ya no está donde estaba.").arg(r.nombre()));

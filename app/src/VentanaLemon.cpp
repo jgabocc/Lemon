@@ -160,6 +160,12 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
         emit avisoPedido(tr("Copiado lo que dijeron los comandos."));
     });
     connect(m_campo, &CampoBusqueda::cerrarPedido, this, [this] {
+        // Eligiendo dónde abrir algo, Escape se vuelve a la lista: quien lo
+        // pulsa quiere deshacer el Ctrl+Enter, no irse de Lemon.
+        if (m_modo == Modo::Destinos) {
+            emit salirDeLaSesionPedido();
+            return;
+        }
         // Escape depende de dónde se esté: con la sesión de comandos abierta
         // corta lo que corra o la cierra, y solo entonces cierra Lemon.
         if (m_modo != Modo::Buscando) {
@@ -168,7 +174,28 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
         }
         ocultar();
     });
+    connect(m_campo, &CampoBusqueda::aceptarConControlPedido, this, [this] {
+        // Dentro del selector, Ctrl+Enter abre ahí y además se queda con ese
+        // destino para ese tipo de archivo.
+        if (m_modo == Modo::Destinos) {
+            if (const Resultado* r = m_lista->elegido())
+                emit abrirEnElDestinoPedido(r->destino, /*siempre=*/true);
+            return;
+        }
+        // Y en la búsqueda, abre el selector para todo lo que esté marcado.
+        if (m_modo != Modo::Buscando) return;
+        const QList<Resultado> cuales = m_lista->todoLoElegido();
+        if (!cuales.isEmpty()) emit destinoPedido(cuales);
+    });
+
     connect(m_campo, &CampoBusqueda::aceptarPedido, this, [this] {
+        // Eligiendo dónde se abre algo, Enter lo abre ahí y ya está: la
+        // próxima vez sube solo por haberlo usado, sin fijar nada.
+        if (m_modo == Modo::Destinos) {
+            if (const Resultado* r = m_lista->elegido())
+                emit abrirEnElDestinoPedido(r->destino, /*siempre=*/false);
+            return;
+        }
         // En el portapapeles, Enter pega lo elegido. Y si se estaba editando,
         // guarda: de eso se encarga quien recibe la señal, que es el único que
         // sabe si había algo a medio editar.
@@ -181,7 +208,13 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
             emit comandoPedido(consulta());
             return;
         }
-        // Enter sin selección busca en la web; con selección, abre.
+        // Enter sin selección busca en la web; con selección, abre. Con varias
+        // cosas marcadas, las abre todas.
+        const QList<Resultado> marcados = m_lista->todoLoElegido();
+        if (marcados.size() > 1) {
+            for (const Resultado& r : marcados) emit abrirPedido(r);
+            return;
+        }
         if (const Resultado* r = m_lista->elegido()) {
             emit abrirPedido(*r);
             return;
@@ -193,6 +226,13 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     connect(m_lista, &ListaResultados::seleccionCambio, this, [this] {
         actualizarPie();
         abrirODerrarLosDetalles();
+
+        // Con varias cosas marcadas, el pie dice cuántas: es lo único que
+        // distingue «tengo tres elegidas» de «tengo una y he movido la vista».
+        const int cuantos = m_lista->cuantosElegidos();
+        if (cuantos > 1)
+            m_pie->establecerResumen(
+                F(Txt::pie_elegidos, cuantos).con(QStringLiteral("n"), cuantos));
     });
     connect(m_lista, &ListaResultados::abrirPedido, this, &VentanaLemon::abrirPedido);
     connect(m_lista, &ListaResultados::abrirLaWebPedido, this, [this] {
@@ -369,6 +409,14 @@ void VentanaLemon::actualizarPie() {
         m_pie->establecerResumen(T(Txt::pie_sesionActiva));
         return;
     }
+    if (m_modo == Modo::Destinos) {
+        m_pie->establecerAtajos({
+            {QStringLiteral("Enter"), T(Txt::atajo_abreEn)},
+            {QStringLiteral("Ctrl+Enter"), T(Txt::atajo_siempreAsi)},
+            {QStringLiteral("Esc"), T(Txt::atajo_volverALista)},
+        });
+        return;
+    }
     if (m_modo == Modo::VistaPrevia) {
         m_pie->establecerAtajos({
             {QStringLiteral("Enter"), T(Txt::atajo_abreSesion)},
@@ -400,8 +448,8 @@ void VentanaLemon::actualizarPie() {
     queHaceEnter = Formato::recortar(queHaceEnter, 34);
 
     atajos.append({QStringLiteral("Enter"), queHaceEnter});
-    atajos.append({T(Txt::atajo_clic), T(Txt::atajo_detalles)});
-    atajos.append({T(Txt::atajo_dobleClic), T(Txt::atajo_abrir)});
+    atajos.append({QStringLiteral("Ctrl+Enter"), T(Txt::atajo_elegirDestino)});
+    atajos.append({QStringLiteral("Ctrl+Clic"), T(Txt::atajo_varios)});
     m_pie->establecerAtajos(atajos);
 }
 
@@ -604,10 +652,13 @@ void VentanaLemon::abrirODerrarLosDetalles() {
     // Y lo que copiaste, menos que nadie: **cada fila ya es su propio detalle**.
     // Enseñar ahí el tamaño y la fecha de algo que es un trozo de texto sería
     // ruido, y encima quitaría sitio a la lista.
+    //
+    // Un destino, igual: lo que se está mirando ahí es dónde abrir algo, no el
+    // programa en sí.
     const Resultado* elegido = m_lista->elegido();
     const Resultado* r =
         (elegido && !elegido->esCuenta() && !elegido->esActividad()
-         && !elegido->esHerramienta() && !elegido->esCopiado()
+         && !elegido->esHerramienta() && !elegido->esCopiado() && !elegido->esDestino()
          && elegido->clase != ClaseGrupo::Web)
             ? elegido
             : nullptr;

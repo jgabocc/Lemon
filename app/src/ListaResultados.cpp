@@ -1,5 +1,7 @@
 #include "ListaResultados.h"
 
+#include <algorithm>
+
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QScrollBar>
@@ -28,7 +30,11 @@ ListaResultados::ListaResultados(ProveedorIconos* iconos, QWidget* padre)
     setFrameShape(QFrame::NoFrame);
     setAttribute(Qt::WA_TranslucentBackground);
     viewport()->setAutoFillBackground(false);
-    setSelectionMode(QAbstractItemView::SingleSelection);
+    // Varias a la vez, pero sin arrastrar: aquí se elige con el teclado y con
+    // clics sueltos, y arrastrar sobre una lista que se rehace con cada tecla
+    // acaba marcando cosas que ya no son las que había.
+    setSelectionMode(QAbstractItemView::ExtendedSelection);
+    setDragEnabled(false);
     setSelectionBehavior(QAbstractItemView::SelectRows);
     setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -105,6 +111,24 @@ void ListaResultados::quitarSeleccion() {
     emit seleccionCambio();
 }
 
+QList<Resultado> ListaResultados::todoLoElegido() const {
+    QList<Resultado> todos;
+    if (!selectionModel()) return todos;
+
+    QModelIndexList filas = selectionModel()->selectedIndexes();
+    std::sort(filas.begin(), filas.end(),
+              [](const QModelIndex& a, const QModelIndex& b) { return a.row() < b.row(); });
+    for (const QModelIndex& i : filas) {
+        const ModeloResultados::Fila& f = m_modelo->filaEn(i.row());
+        if (f.tipo == ModeloResultados::TipoFila::Resultado) todos.append(f.resultado);
+    }
+    return todos;
+}
+
+int ListaResultados::cuantosElegidos() const {
+    return static_cast<int>(todoLoElegido().size());
+}
+
 const Resultado* ListaResultados::elegido() const {
     const int n = filaElegida();
     if (n < 0) return nullptr;
@@ -167,10 +191,22 @@ void ListaResultados::mousePressEvent(QMouseEvent* e) {
     // En el portapapeles, un clic pega. Ahí no hay detalles que enseñar —cada
     // fila ya es su propio detalle— así que pedir doble clic solo sería una
     // pulsación de más para lo único que se hace ahí.
-    if (f.tipo == ModeloResultados::TipoFila::Resultado && f.resultado.esCopiado()) {
+    // Y eligiendo dónde abrir algo, lo mismo: un clic es «ahí». Tampoco hay
+    // detalles que enseñar de un destino.
+    if (f.tipo == ModeloResultados::TipoFila::Resultado
+        && (f.resultado.esCopiado() || f.resultado.esDestino())) {
         elegirFila(indice.row());
         emit abrirPedido(f.resultado);
         e->accept();
+        return;
+    }
+
+    // Con Control o Mayúsculas se está marcando varias cosas: eso lo hace la
+    // lista de Qt mejor que nosotros, con su tramo y su alternar.
+    if (e->modifiers().testFlag(Qt::ControlModifier)
+        || e->modifiers().testFlag(Qt::ShiftModifier)) {
+        QListView::mousePressEvent(e);
+        emit seleccionCambio();
         return;
     }
 

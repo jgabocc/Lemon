@@ -37,6 +37,9 @@ signals:
     void bajarPedido();
     void subirPedido();
     void aceptarPedido();
+    // Enter con Control: no es «hazlo», es «hazlo de otra manera». En la
+    // búsqueda abre el selector de destinos; dentro de él, fija el elegido.
+    void aceptarConControlPedido();
     void cerrarPedido();
     // Ctrl+C sin nada seleccionado aquí: lo que se quiere copiar es la salida
     // de los comandos, no el hueco vacío del campo.

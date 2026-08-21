@@ -106,6 +106,11 @@ void CampoBusqueda::keyPressEvent(QKeyEvent* e) {
         case Qt::Key_Enter:
             // Shift+Enter añade una línea; Enter a secas lanza lo que haya.
             if (conMayusculas) break;
+            if (e->modifiers().testFlag(Qt::ControlModifier)) {
+                emit aceptarConControlPedido();
+                e->accept();
+                return;
+            }
             emit aceptarPedido();
             e->accept();
             return;
