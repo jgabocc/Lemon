@@ -965,3 +965,109 @@ hasta la cabecera de la letra, que son tres bytes como mucho.
 
 **371 pruebas verdes.** Veinte nuevas.
 
+
+## Fase A — Dónde se abre lo que encuentras
+
+### El fallo de fondo
+
+Se podía guardar «los `.psd` los abro con esto». Se guardaba de verdad, se
+veía guardado en el panel de detalles —con su casilla de «siempre» marcada— y
+al pulsar Enter se abría igualmente con el programa que dijera Windows.
+
+La preferencia existía, la pantalla de configuración tenía un interruptor para
+ella, y **no la miraba nadie**: `alAbrir` llamaba a `Acciones::abrir`, que es
+«que decida Windows», y nunca a otra cosa.
+
+### Qué es un destino
+
+Un sitio donde algo puede abrirse. Casi todos salen del índice de aplicaciones,
+que ya existía. Dos vienen de fábrica —el Explorador y el navegador— porque no
+son aplicaciones del índice pero se usan igual. Y se puede añadir un programa
+que Windows no tenga indexado, eligiéndolo del disco.
+
+> **No hay destinos de carpeta**, y es una decisión, no un olvido. Abrir un
+> archivo «en» una carpeta solo podría significar copiarlo o moverlo allí, y eso
+> es tocar el disco de alguien por una tecla mal dada. Para llevar algo a una
+> carpeta está el Explorador, que es uno de los dos de fábrica.
+
+### El orden no es alfabético
+
+Manda, por este orden:
+
+1. La regla que hayas puesto para ese tipo de archivo.
+2. Lo que de verdad usas **para ese tipo**.
+3. Lo que usas en general.
+4. Los dos de fábrica, los que añadiste tú, y el resto por nombre.
+
+Abrir tres veces los `.psd` con el mismo programa lo deja arriba **sin que nadie
+configure nada**. Es lo que hace que esto sirva sin tener que aprendérselo.
+
+### Cómo se usa
+
+- **Ctrl+Enter** sobre lo que esté elegido abre el selector. Es un modo más de
+  la ventana, no una pantalla nueva.
+- Lo que se escriba ahí dentro **filtra destinos**. Ese es el operador de texto:
+  no hay una segunda forma de llegar a lo mismo.
+- **Enter** abre ahí. **Ctrl+Enter** abre ahí y además se queda con ese destino
+  para ese tipo de archivo. **Escape** vuelve a la lista.
+- **Ctrl y un clic** marcan varias cosas, y se mandan todas al mismo sitio.
+- En **configuración** se ven las reglas puestas y se quitan de una en una. No
+  se añaden desde ahí: se ponen abriendo algo, que es cuando uno sabe lo que
+  quiere.
+
+### En la consola
+
+`lemon destinations list|add <exe>|remove <nombre>`, con `destinos` como alias.
+
+`lemon open --with` acepta ahora **el nombre de un destino** además de la ruta de
+un programa: escribir la ruta entera desde un script se puede, pero nadie se la
+sabe de memoria.
+
+`lemon assoc set` también. Y apuntar una regla a un nombre inventado se rechaza
+en el acto:
+
+```
+> lemon assoc set psd NoExisteEsto
+«NoExisteEsto» no es un sitio donde se abra nada.
+```
+
+Antes se guardaba tal cual y no abría nada, y eso no se veía hasta que alguien
+pulsaba Enter sobre un archivo.
+
+### Medido
+
+| | |
+|---|---|
+| reglas que se respetaban al abrir, antes | **ninguna** |
+| … ahora | todas |
+| elegir destino con 2000 programas, 8 teclas | 60 ms → **19 ms** |
+| destinos en esta máquina | 124 |
+| buscar «e» con 663 759 elementos | **20 ms**, sin cambio |
+
+Los 60 ms salían de ordenar preguntando las cuentas de uso **dentro de cada
+comparación**: dos búsquedas en tabla por cada par que se compara, y con dos mil
+destinos eso son decenas de miles por cada tecla. La posición de cada uno se
+calcula una vez y después se ordenan índices.
+
+### Decisiones propias
+
+- *La regla siempre manda.* El interruptor «Respetar la app asociada de
+  Windows», tal como estaba escrito, hacía que poner una asociación no sirviera
+  de nada mientras estuviera encendido —y viene encendido de fábrica—. Una
+  preferencia que no hace nada es peor que no tenerla.
+- *Un destino no tiene detalles.* Como el portapapeles: lo que se está mirando
+  ahí es dónde abrir algo, no el programa en sí. Y un clic es «ahí», no
+  «enséñame más».
+- *El identificador de un destino no es su nombre.* Es `app:<ruta>`, y por eso
+  una regla no se rompe porque Windows cambie el nombre visible de un programa.
+- *Quitar un destino se lleva sus reglas y sus cuentas.* Dejarlas apuntando a
+  algo que ya no existe haría que abrir un archivo no hiciese nada.
+- *Los destinos que añades y lo que se sabe de cómo los usas viven en
+  `tuyo.db`.* No se derivan de nada: sobreviven a rehacer el índice y a
+  desinstalar.
+- *Quien venga de una versión anterior no pierde su asociación.* Se guardaba la
+  ruta del programa a secas, y una ruta suelta es exactamente el destino de esa
+  aplicación: se lee como lo que es.
+
+**383 pruebas verdes.** Doce nuevas.
+

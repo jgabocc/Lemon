@@ -180,6 +180,23 @@ entonces «1.284.617 elementos» se sigue escribiendo como aquí se escribe. Los
 números, los tamaños y las fechas salen de las costumbres del sistema; los
 plurales, de una regla.
 
+### Dónde se abre cada cosa
+
+Enter abre con lo que diga Windows, **salvo que tú hayas dicho otra cosa**.
+
+Con **Ctrl+Enter** sobre lo elegido se abre el selector de destinos: las
+aplicaciones instaladas, el Explorador y el navegador. Enter abre ahí;
+Ctrl+Enter abre ahí y se queda con ese destino para ese tipo de archivo.
+
+El orden no es alfabético: manda tu regla, después lo que usas para ese tipo de
+archivo, después lo que usas en general. Abrir tres veces los `.psd` con el
+mismo programa lo deja arriba sin configurar nada.
+
+Con Ctrl y un clic se marcan varias cosas y se mandan todas al mismo sitio.
+
+No hay destinos de carpeta a propósito: abrir algo «en» una carpeta solo podría
+significar copiarlo o moverlo allí. Para eso está el Explorador.
+
 ### Buscar en otras escrituras
 
 Ignorar mayúsculas y acentos ya funcionaba para español e inglés. Fuera de ahí:
