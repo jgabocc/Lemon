@@ -36,6 +36,7 @@ struct ResumenDeCambios {
     int borrados = 0;
     int renombrados = 0;
     int actualizados = 0;
+    int porReleer = 0;  // archivos que cambiaron por dentro y hay que releer
     bool huboQueRehacer = false;  // el diario se desbordó
 
     // Qué entradas concretas entraron y salieron, para que el buscador pueda

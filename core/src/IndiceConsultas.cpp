@@ -436,6 +436,97 @@ bool Indice::olvidarContenido(const QString& ruta) {
     return ok;
 }
 
+namespace {
+// El principio que comparten una carpeta y todo lo que cuelga de ella.
+QString conBarraFinal(const QString& ruta) {
+    return ruta.endsWith(QLatin1Char('\\')) ? ruta : ruta + QLatin1Char('\\');
+}
+}  // namespace
+
+int Indice::olvidarContenidoDeRama(const QString& ruta) {
+    if (!m_db || ruta.isEmpty()) return 0;
+
+    // Se compara el principio carácter a carácter, no con un patrón: una ruta
+    // puede llevar los mismos signos que usa LIKE.
+    const QString conBarra = conBarraFinal(ruta);
+
+    // Primero el texto, que va por número de fila, y después las rutas. Al
+    // revés no habría forma de saber qué filas borrar.
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "DELETE FROM contenido WHERE rowid IN"
+                           " (SELECT id FROM contenido_rutas"
+                           "  WHERE ruta = ? OR substr(ruta, 1, ?) = ?)",
+                           -1, &s, nullptr) == SQLITE_OK) {
+        ligarTexto(s, 1, ruta);
+        sqlite3_bind_int(s, 2, conBarra.size());
+        ligarTexto(s, 3, conBarra);
+        sqlite3_step(s);
+        sqlite3_finalize(s);
+    }
+
+    if (sqlite3_prepare_v2(m_db,
+                           "DELETE FROM contenido_rutas"
+                           " WHERE ruta = ? OR substr(ruta, 1, ?) = ?",
+                           -1, &s, nullptr) != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return 0;
+    }
+    ligarTexto(s, 1, ruta);
+    sqlite3_bind_int(s, 2, conBarra.size());
+    ligarTexto(s, 3, conBarra);
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    const int cuantas = ok ? sqlite3_changes(m_db) : 0;
+    sqlite3_finalize(s);
+
+    // Y lo que estuviera esperando a que lo relean, que ya no existe.
+    if (sqlite3_prepare_v2(m_db,
+                           "DELETE FROM relectura"
+                           " WHERE ruta = ? OR substr(ruta, 1, ?) = ?",
+                           -1, &s, nullptr) == SQLITE_OK) {
+        ligarTexto(s, 1, ruta);
+        sqlite3_bind_int(s, 2, conBarra.size());
+        ligarTexto(s, 3, conBarra);
+        sqlite3_step(s);
+        sqlite3_finalize(s);
+    }
+    return cuantas;
+}
+
+int Indice::mudarContenidoDeRama(const QString& rutaVieja, const QString& rutaNueva) {
+    if (!m_db || rutaVieja.isEmpty() || rutaNueva.isEmpty()) return 0;
+
+    // El texto no se toca: vive en la tabla de búsqueda apuntando al número de
+    // fila, y ese número no cambia. Solo se reescribe dónde estaba.
+    const QString viejaConBarra = conBarraFinal(rutaVieja);
+    const QString nuevaConBarra = conBarraFinal(rutaNueva);
+
+    int cuantas = 0;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "UPDATE OR REPLACE contenido_rutas"
+                           " SET ruta = ? || substr(ruta, ?)"
+                           " WHERE substr(ruta, 1, ?) = ?",
+                           -1, &s, nullptr) == SQLITE_OK) {
+        ligarTexto(s, 1, nuevaConBarra);
+        sqlite3_bind_int(s, 2, viejaConBarra.size() + 1);
+        sqlite3_bind_int(s, 3, viejaConBarra.size());
+        ligarTexto(s, 4, viejaConBarra);
+        if (sqlite3_step(s) == SQLITE_DONE) cuantas += sqlite3_changes(m_db);
+        sqlite3_finalize(s);
+    }
+
+    if (sqlite3_prepare_v2(m_db, "UPDATE OR REPLACE contenido_rutas SET ruta = ?"
+                                 " WHERE ruta = ?",
+                           -1, &s, nullptr) == SQLITE_OK) {
+        ligarTexto(s, 1, rutaNueva);
+        ligarTexto(s, 2, rutaVieja);
+        if (sqlite3_step(s) == SQLITE_DONE) cuantas += sqlite3_changes(m_db);
+        sqlite3_finalize(s);
+    }
+    return cuantas;
+}
+
 bool Indice::tieneContenido(const QString& ruta) const {
     // Una consulta por clave, no un recorrido: la ruta esta indexada.
     return idDeLaRutaConContenido(ruta) > 0;
@@ -459,6 +550,73 @@ qint64 Indice::archivosConContenido() const {
     if (!m_db) return 0;
     sqlite3_stmt* s = nullptr;
     if (sqlite3_prepare_v2(m_db, "SELECT COUNT(*) FROM contenido_rutas", -1, &s, nullptr)
+        != SQLITE_OK)
+        return 0;
+    qint64 n = 0;
+    if (sqlite3_step(s) == SQLITE_ROW) n = sqlite3_column_int64(s, 0);
+    sqlite3_finalize(s);
+    return n;
+}
+
+// ── lo que hay que volver a leer ────────────────────────────────────
+
+bool Indice::apuntarParaReleer(const QString& ruta) {
+    if (!m_db || ruta.isEmpty()) return false;
+
+    // Si ya estaba apuntado se refresca la hora y no se duplica. Guardar un
+    // archivo mil veces seguidas deja una sola fila, que es justo lo que hace
+    // un editor con guardado automático.
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "INSERT INTO relectura (ruta, cuando) VALUES (?, ?)"
+                           " ON CONFLICT(ruta) DO UPDATE SET cuando = excluded.cuando",
+                           -1, &s, nullptr) != SQLITE_OK) {
+        m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+        return false;
+    }
+    ligarTexto(s, 1, ruta);
+    sqlite3_bind_int64(s, 2, QDateTime::currentMSecsSinceEpoch());
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    if (!ok) m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+    sqlite3_finalize(s);
+    return ok;
+}
+
+QStringList Indice::loQueHayQueReleer(int comoMucho) const {
+    QStringList rutas;
+    if (!m_db) return rutas;
+
+    // Por orden de llegada: lo que cambió primero se lee primero.
+    const QString sql = comoMucho > 0
+                            ? QStringLiteral("SELECT ruta FROM relectura"
+                                             " ORDER BY cuando LIMIT %1")
+                                  .arg(comoMucho)
+                            : QStringLiteral("SELECT ruta FROM relectura ORDER BY cuando");
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, sql.toUtf8().constData(), -1, &s, nullptr) != SQLITE_OK)
+        return rutas;
+    while (sqlite3_step(s) == SQLITE_ROW) rutas.append(textoDe(s, 0));
+    sqlite3_finalize(s);
+    return rutas;
+}
+
+bool Indice::yaSeReleyo(const QString& ruta) {
+    if (!m_db) return false;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "DELETE FROM relectura WHERE ruta = ?", -1, &s, nullptr)
+        != SQLITE_OK)
+        return false;
+    ligarTexto(s, 1, ruta);
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    sqlite3_finalize(s);
+    return ok;
+}
+
+qint64 Indice::cuantoFaltaPorReleer() const {
+    if (!m_db) return 0;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "SELECT COUNT(*) FROM relectura", -1, &s, nullptr)
         != SQLITE_OK)
         return 0;
     qint64 n = 0;

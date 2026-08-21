@@ -213,6 +213,15 @@ public:
     // que el archivo no estaba usa esta.
     bool anadirContenido(const QString& ruta, const QString& texto);
     bool olvidarContenido(const QString& ruta);
+
+    // Lo mismo, para una carpeta entera y todo lo que cuelga: borrar una
+    // carpeta con mil notas dentro no puede dejar mil textos fantasma que se
+    // sigan encontrando.
+    int olvidarContenidoDeRama(const QString& ruta);
+
+    // Y mover: el texto sigue siendo el mismo, lo que cambia es donde vive.
+    // Releer una carpeta entera porque la renombraste seria absurdo.
+    int mudarContenidoDeRama(const QString& rutaVieja, const QString& rutaNueva);
     bool tieneContenido(const QString& ruta) const;
     // Todas las rutas que ya tienen su texto dentro, de una vez.
     //
@@ -225,6 +234,17 @@ public:
     qint64 archivosConContenido() const;
     // Las rutas cuyo texto contiene lo buscado.
     QStringList buscarEnContenido(const QString& texto, int limite) const;
+
+    // ── lo que hay que volver a leer ────────────────────────────────────
+    //
+    // Un archivo que cambia por dentro se queda con el texto que tenía antes.
+    // El vigilante lo apunta aquí y el lector de contenido se lo lleva cuando
+    // le toca; releerlo en el momento significaría abrir el archivo dentro de
+    // la vuelta del diario, que tiene que ser corta.
+    bool apuntarParaReleer(const QString& ruta);
+    QStringList loQueHayQueReleer(int comoMucho = 0) const;
+    bool yaSeReleyo(const QString& ruta);
+    qint64 cuantoFaltaPorReleer() const;
 
     // ── búsqueda por nombre en la propia base ───────────────────────────
     // Es la vía de referencia: GLOB sobre la columna plegada, nunca texto

@@ -112,13 +112,25 @@ bool LectorDeContenido::leerUno(const QString& ruta) {
         m_indice.olvidarContenido(ruta);
         return false;
     }
-    if (!valeLaPena(ruta, info.size())) return false;
+    if (!valeLaPena(ruta, info.size())) {
+        // Dejó de valer la pena: creció de más, o le cambiaron la extensión.
+        // Lo que se hubiera guardado de él ya no describe lo que hay.
+        m_indice.olvidarContenido(ruta);
+        return false;
+    }
 
     const QString texto = textoDe(ruta);
-    if (texto.trimmed().isEmpty()) return false;
 
-    // Volver a meterlo sin quitar lo de antes dejaría el archivo dos veces.
+    // Lo de antes se quita siempre, tenga texto nuevo o no. Volver a meterlo
+    // encima dejaría el archivo dos veces; no quitarlo cuando se ha quedado en
+    // blanco lo seguiría encontrando por una frase que ya borraste.
     m_indice.olvidarContenido(ruta);
+
+    if (texto.trimmed().isEmpty()) {
+        // Se anota en blanco para no volver a abrirlo en cada vuelta.
+        m_indice.anadirContenido(ruta, QString());
+        return false;
+    }
     return m_indice.indexarContenido(ruta, texto);
 }
 
@@ -127,10 +139,71 @@ void LectorDeContenido::establecerTandaYDescanso(int cuantos, int ms) {
     m_descansoMs = qMax(0, ms);
 }
 
+// Lo que cambió por dentro y hay que volver a leer.
+//
+// Un archivo cuyo texto ya estaba guardado y que después se edita se quedaba
+// con lo que decía antes para siempre: se encontraba por una frase borrada y no
+// por la recién escrita. El vigilante ve el cambio y apunta la ruta; aquí se
+// cobra ese apunte.
+//
+// Se hace antes que el repaso general porque son cuatro archivos, son los que
+// se acaban de tocar, y el repaso general puede tardar un cuarto de hora.
+ProgresoContenido LectorDeContenido::releerLoQueCambio(int comoMucho) {
+    ProgresoContenido estado;
+    QElapsedTimer reloj;
+    reloj.start();
+
+    const QStringList rutas = m_indice.loQueHayQueReleer(comoMucho);
+    if (rutas.isEmpty()) return estado;
+
+    for (int i = 0; i < rutas.size() && !cancelado();) {
+        if (!m_indice.comenzarTransaccion()) break;
+
+        const int hastaAqui = qMin(i + m_tanda, static_cast<int>(rutas.size()));
+        for (; i < hastaAqui; ++i) {
+            if (cancelado()) break;
+            const QString& ruta = rutas.at(i);
+
+            if (leerUno(ruta))
+                ++estado.leidos;
+            else
+                ++estado.saltados;
+
+            // El apunte se cobra pase lo que pase. Si el archivo se borró, o
+            // creció hasta pasarse de tamaño, o resultó no tener texto, dejarlo
+            // en la lista lo haría reintentar en cada vuelta para siempre.
+            m_indice.yaSeReleyo(ruta);
+        }
+
+        m_indice.confirmarTransaccion();
+
+        estado.pendientes = static_cast<int>(rutas.size()) - i;
+        estado.msTranscurridos = reloj.elapsed();
+        emit progreso(estado);
+
+        if (m_descansoMs > 0 && i < rutas.size())
+            QThread::msleep(static_cast<unsigned long>(m_descansoMs));
+    }
+
+    estado.pendientes = static_cast<int>(rutas.size()) - estado.leidos - estado.saltados;
+    estado.msTranscurridos = reloj.elapsed();
+    return estado;
+}
+
 ProgresoContenido LectorDeContenido::trabajar(int cuantosComoMucho) {
     ProgresoContenido estado;
     QElapsedTimer reloj;
     reloj.start();
+
+    // Primero lo que cambió mientras Lemon no leía: son pocos y son los que
+    // acaban de tocarse. Sus números se suman a los de esta vuelta.
+    const ProgresoContenido releidos = releerLoQueCambio();
+    estado.leidos += releidos.leidos;
+    estado.saltados += releidos.saltados;
+    if (cancelado()) return estado;
+
+    // Lo releido ya no cuenta para lo que queda del repaso general.
+    const int yaHechos = estado.leidos + estado.saltados;
 
     // Lo que ya está dentro, de una vez.
     //
@@ -198,8 +271,8 @@ ProgresoContenido LectorDeContenido::trabajar(int cuantosComoMucho) {
             QThread::msleep(static_cast<unsigned long>(m_descansoMs));
     }
 
-    estado.pendientes = static_cast<int>(pendientes.size()) - estado.leidos
-                        - estado.saltados;
+    estado.pendientes = static_cast<int>(pendientes.size())
+                        - (estado.leidos + estado.saltados - yaHechos);
     estado.msTranscurridos = reloj.elapsed();
     emit progreso(estado);
     return estado;

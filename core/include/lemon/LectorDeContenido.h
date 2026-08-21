@@ -69,6 +69,13 @@ public:
     // Un archivo suelto, que es lo que se hace cuando cambia en vivo.
     bool leerUno(const QString& ruta);
 
+    // Los que el vigilante dejó apuntados porque cambiaron por dentro.
+    //
+    // Van antes que nada: son pocos, son los que el usuario acaba de tocar, y
+    // hasta que no se releen se encuentran por lo que decían antes. `0` los
+    // hace todos.
+    ProgresoContenido releerLoQueCambio(int comoMucho = 0);
+
     void cancelar() { m_cancelado.store(true); }
     void reanudar() { m_cancelado.store(false); }
     bool cancelado() const { return m_cancelado.load(); }

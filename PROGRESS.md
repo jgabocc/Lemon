@@ -744,7 +744,73 @@ a otro archivo:
 - *La actividad reciente se queda en el índice.* Lo que hiciste ayer es historia
   desechable, no algo que hicieras a mano.
 
-**Lo que no hace**
+**El instalador**
 
-- El instalador todavía borra `%ProgramData%\Lemon` entero al desinstalar, así
-  que `tuyo.db` se va con él. Falta decirle que respete ese archivo.
+Ya no borra la carpeta de datos entera: se lleva `index.db*`, `comandos.txt` y
+la caché de iconos **por su nombre**, y deja el resto. Comprobado de punta a
+punta en la máquina de verdad: instalar, marcar un favorito y un alias,
+desinstalar, y ver que `tuyo.db` sigue ahí con los dos dentro mientras los
+615 MB del índice y su diario se han ido.
+
+
+## Deuda 2 — Releer por dentro los archivos que cambian
+
+**El problema**
+
+Un archivo cuyo texto ya estaba guardado y que después se edita **se quedaba
+con lo que decía antes, para siempre**. Se encontraba por una frase que ya
+habías borrado y no se encontraba por la que acababas de escribir. El vigilante
+veía el cambio —actualizaba el tamaño y las fechas— pero nadie volvía a abrir
+el archivo. El comentario del propio código decía *«si algún día cambia, el
+vigilante lo hará releer»*; el vigilante no lo hacía.
+
+**Hecho**
+
+- El vigilante **apunta la ruta** en una cola dentro del índice y sigue. No abre
+  el archivo: la vuelta del diario puede traer veinte mil apuntes y tiene que
+  acabar rápido.
+- El **lector de contenido**, que vive en otro proceso, se lleva lo apuntado
+  **antes que nada** al empezar su vuelta.
+- Lemon lo llama **medio minuto después** de ver el cambio, no en el momento:
+  guardar un archivo deja varios apuntes y compilar un proyecto deja cientos.
+- **Borrar** ahora se lleva el texto de dentro, también el de toda una carpeta.
+  Antes seguía encontrándose una frase de un archivo que ya no existía.
+- **Renombrar y mover no obligan a releer**: el texto no cambia, solo cambia
+  dónde vive. Se muda con una consulta.
+
+**Medido**
+
+| | |
+|---|---|
+| apuntar 10 000 archivos cambiados por dentro | **243 ms** (0,024 ms cada uno) |
+| releer el apuntado, con 100 000 archivos en el índice | **0 ms** |
+| enterarse repasando el índice entero, con los mismos 100 000 | **126 ms** |
+| renombrar una carpeta con 10 000 archivos | **16 ms**, sin releer ninguno |
+| que un archivo editado se encuentre por su texto nuevo | **antes: nunca.** Ahora, medio minuto |
+
+El repaso general cuesta en proporción al **tamaño del índice**, no a cuántos
+archivos cambiaron: con los 660 766 elementos de esta máquina son unos 800 ms
+cada vez, y creciendo. Por eso hay cola y no un repaso.
+
+**Decisiones propias**
+
+- *La cola vive en el índice, no en memoria.* Esperar medio minuto no pierde
+  nada: si Lemon se cierra en ese rato, lo apuntado sigue ahí para el siguiente
+  arranque. Y es dato derivado, así que se va con el índice al desinstalar.
+- *El apunte se cobra pase lo que pase.* Si el archivo se borró, o creció hasta
+  pasarse de tamaño, o resultó no tener texto, dejarlo en la cola lo haría
+  reintentar en cada vuelta para siempre.
+- *Solo se apunta lo que ya se había leído.* Lo que aún no se leyó lo coge el
+  repaso normal; apuntarlo sería hacer dos veces el mismo trabajo.
+- *Vaciar un archivo también es un cambio.* `leerUno` quitaba lo viejo solo si
+  había algo nuevo que poner. Un archivo que se queda en blanco —o que crece
+  hasta pasarse del límite— se seguía encontrando por lo que decía.
+
+**Un fallo encontrado de camino**
+
+`unComandoDeAntesSeReconoceComoTal` pasaba un temporal a una función que
+devuelve un puntero a lo que hay dentro de él: el puntero apuntaba a memoria ya
+liberada en cuanto acababa la línea. Funcionaba de casualidad y dejó de
+funcionar. Arreglado.
+
+**343 pruebas, todas verdes.** Nueve nuevas.

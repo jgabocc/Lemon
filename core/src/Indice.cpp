@@ -511,6 +511,22 @@ CREATE VIRTUAL TABLE IF NOT EXISTS contenido USING fts5(
   contentless_delete = 1,
   tokenize = 'unicode61 remove_diacritics 2'
 );
+
+-- Lo que hay que volver a leer por dentro.
+--
+-- Un archivo cuyo texto ya esta guardado y que despues cambia se queda con lo
+-- que decia antes: se encuentra por una frase que ya borraste, y no se
+-- encuentra por la que acabas de escribir. El vigilante ve el cambio, pero
+-- releerlo ahi mismo significaria abrir el archivo dentro de la vuelta del
+-- diario, que tiene que ser corta.
+--
+-- Asi que solo se apunta la ruta, que cuesta una insercion, y el lector de
+-- contenido -que vive en otro proceso- se las lleva cuando le toca. La clave
+-- primaria hace que guardar mil veces el mismo archivo deje una sola fila.
+CREATE TABLE IF NOT EXISTS relectura (
+  ruta   TEXT PRIMARY KEY,
+  cuando INTEGER NOT NULL
+);
 )"));
     if (!ok) return false;
 

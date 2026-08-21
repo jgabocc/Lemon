@@ -2,6 +2,7 @@
 // índice, que se encuentre por una frase suya, y que lo que no es texto —una
 // imagen, un archivo enorme— se quede fuera sin dar guerra.
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -28,6 +29,12 @@ private slots:
     void noSeIndexaDosVecesLoMismo();
     void sePuedeParar();
     void elBuscadorLoEncuentraPorElContenido();
+    void loQueCambioSeLeeDeNuevo();
+    void loQueSeQuedaEnBlancoDejaDeEncontrarse();
+    void loQueCreceDeMasSeOlvida();
+    void elApunteSeCobraAunqueElArchivoYaNoEste();
+    void loApuntadoVaAntesQueElRepaso();
+    void releerUnoNoCuestaComoRepasarlosTodos();
 
 private:
     // Crea un archivo de verdad y lo mete en el índice, como haría el escaneo.
@@ -266,6 +273,174 @@ void PruebaContenido::elBuscadorLoEncuentraPorElContenido() {
     for (const Grupo& g : sin.grupos)
         for (const Resultado& r : g.filas)
             QVERIFY(r.entrada.ruta != ruta);
+}
+
+// Lo que de verdad arregla la deuda: un archivo que ya estaba leido y que
+// despues se edita deja de encontrarse por lo que decia y pasa a encontrarse
+// por lo que dice.
+void PruebaContenido::loQueCambioSeLeeDeNuevo() {
+    const QString ruta = crear(QStringLiteral("acta.txt"), "reunion sobre el presupuesto");
+    QVERIFY(!ruta.isEmpty());
+
+    LectorDeContenido lector(m_indice);
+    QCOMPARE(lector.trabajar().leidos, 1);
+    QCOMPARE(m_indice.buscarEnContenido(QStringLiteral("presupuesto"), 10).size(), 1);
+
+    // Se edita por fuera, como haria cualquiera con su editor.
+    QFile f(ruta);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write("reunion sobre la mudanza");
+    f.close();
+
+    // Sin el apunte, el indice se queda con lo de antes para siempre.
+    QVERIFY(m_indice.apuntarParaReleer(ruta));
+    const ProgresoContenido r = lector.releerLoQueCambio();
+    QCOMPARE(r.leidos, 1);
+
+    QVERIFY(m_indice.buscarEnContenido(QStringLiteral("presupuesto"), 10).isEmpty());
+    QCOMPARE(m_indice.buscarEnContenido(QStringLiteral("mudanza"), 10).size(), 1);
+    // Y una sola vez: releer no puede dejar el archivo dos veces.
+    QCOMPARE(m_indice.archivosConContenido(), 1);
+    QCOMPARE(m_indice.cuantoFaltaPorReleer(), 0);
+}
+
+// Vaciar un archivo tambien es un cambio. Si solo se mete lo nuevo y lo nuevo
+// esta en blanco, lo viejo se queda dentro y se sigue encontrando.
+void PruebaContenido::loQueSeQuedaEnBlancoDejaDeEncontrarse() {
+    const QString ruta = crear(QStringLiteral("nota.txt"), "clave del router");
+    LectorDeContenido lector(m_indice);
+    QCOMPARE(lector.trabajar().leidos, 1);
+
+    QFile f(ruta);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.close();
+
+    QVERIFY(m_indice.apuntarParaReleer(ruta));
+    lector.releerLoQueCambio();
+    QVERIFY(m_indice.buscarEnContenido(QStringLiteral("router"), 10).isEmpty());
+}
+
+// Un archivo de notas que se convierte en un registro de diez gigas deja de
+// valer la pena. Lo que se guardo de el cuando era pequeno ya no describe nada.
+void PruebaContenido::loQueCreceDeMasSeOlvida() {
+    const QString ruta = crear(QStringLiteral("registro.txt"), "arranque correcto");
+    LectorDeContenido lector(m_indice);
+    lector.establecerTamanoMaximo(1024);
+    QCOMPARE(lector.trabajar().leidos, 1);
+    QCOMPARE(m_indice.buscarEnContenido(QStringLiteral("arranque"), 10).size(), 1);
+
+    QFile f(ruta);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(QByteArray(4096, 'x'));
+    f.close();
+
+    QVERIFY(m_indice.apuntarParaReleer(ruta));
+    lector.releerLoQueCambio();
+    QVERIFY(m_indice.buscarEnContenido(QStringLiteral("arranque"), 10).isEmpty());
+    QCOMPARE(m_indice.archivosConContenido(), 0);
+}
+
+// El apunte se cobra pase lo que pase. Dejarlo puesto porque el archivo ya no
+// esta lo haria reintentar en cada vuelta, para siempre.
+void PruebaContenido::elApunteSeCobraAunqueElArchivoYaNoEste() {
+    const QString ruta = crear(QStringLiteral("borrado.txt"), "algo que decia");
+    LectorDeContenido lector(m_indice);
+    QCOMPARE(lector.trabajar().leidos, 1);
+
+    QVERIFY(QFile::remove(ruta));
+    QVERIFY(m_indice.apuntarParaReleer(ruta));
+
+    const ProgresoContenido r = lector.releerLoQueCambio();
+    QCOMPARE(r.leidos, 0);
+    QCOMPARE(r.saltados, 1);
+    QCOMPARE(m_indice.cuantoFaltaPorReleer(), 0);
+    // Y su texto se fue con el.
+    QVERIFY(m_indice.buscarEnContenido(QStringLiteral("decia"), 10).isEmpty());
+}
+
+// El repaso general puede tardar un cuarto de hora. Lo que el usuario acaba de
+// tocar no puede esperar a que termine.
+void PruebaContenido::loApuntadoVaAntesQueElRepaso() {
+    const QString viejo = crear(QStringLiteral("viejo.txt"), "primera version");
+    LectorDeContenido lector(m_indice);
+    QCOMPARE(lector.trabajar().leidos, 1);
+
+    QFile f(viejo);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write("segunda version");
+    f.close();
+    QVERIFY(m_indice.apuntarParaReleer(viejo));
+
+    // Y ademas hay uno nuevo que nadie ha leido todavia.
+    crear(QStringLiteral("nuevo.txt"), "recien llegado");
+
+    const ProgresoContenido r = lector.trabajar();
+    QCOMPARE(r.leidos, 2);  // el releido y el nuevo
+    QCOMPARE(r.pendientes, 0);
+    QCOMPARE(m_indice.buscarEnContenido(QStringLiteral("segunda"), 10).size(), 1);
+    QCOMPARE(m_indice.buscarEnContenido(QStringLiteral("llegado"), 10).size(), 1);
+    QVERIFY(m_indice.buscarEnContenido(QStringLiteral("primera"), 10).isEmpty());
+}
+
+// Por que hay una cola y no se repasa todo cada vez.
+//
+// El repaso general tiene que mirar el indice entero para saber que archivos le
+// faltan por leer. Lo que cuesta no depende de cuantos cambiaron, sino de
+// cuantos hay: en un equipo de verdad son cientos de miles. Releer lo apuntado
+// cuesta lo que cuesten los archivos que cambiaron, y nada mas.
+void PruebaContenido::releerUnoNoCuestaComoRepasarlosTodos() {
+    constexpr int kEnElIndice = 100000;
+
+    const QString ruta = crear(QStringLiteral("nota.txt"), "apunte de siempre");
+    QVERIFY(!ruta.isEmpty());
+    LectorDeContenido lector(m_indice);
+    lector.establecerTandaYDescanso(500, 0);
+    QCOMPARE(lector.trabajar().leidos, 1);
+
+    // Y un indice del tamano de uno de verdad. No hacen falta archivos: lo que
+    // el repaso recorre son las filas.
+    QVERIFY(m_indice.comenzarTransaccion());
+    for (int n = 0; n < kEnElIndice; ++n) {
+        const QString suya = QStringLiteral("E:\\archivo-%1.txt").arg(n);
+        Entrada e;
+        e.volumen = QStringLiteral("E:");
+        e.ruta = suya;
+        e.nombre = QStringLiteral("archivo-%1.txt").arg(n);
+        e.tipo = TipoEntrada::Archivo;
+        e.extension = QStringLiteral("txt");
+        e.ref = ++m_siguienteRef;
+        e.refPadre = 5;
+        e.tamano = 100;
+        m_indice.anadirSuelta(e);
+        // Ya leidos: asi el repaso los mira y los descarta, que es lo que hace
+        // en un equipo que lleva un rato encendido.
+        m_indice.anadirContenido(suya, QStringLiteral("relleno"));
+    }
+    QVERIFY(m_indice.confirmarTransaccion());
+
+    // Uno cambia.
+    QFile f(ruta);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write("apunte cambiado a mano");
+    f.close();
+
+    QVERIFY(m_indice.apuntarParaReleer(ruta));
+    QElapsedTimer reloj;
+    reloj.start();
+    QCOMPARE(lector.releerLoQueCambio().leidos, 1);
+    const qint64 msCola = reloj.elapsed();
+    QCOMPARE(m_indice.buscarEnContenido(QStringLiteral("mano"), 10).size(), 1);
+
+    // Y lo que costaria enterarse repasandolo todo.
+    QVERIFY(m_indice.apuntarParaReleer(ruta));
+    reloj.restart();
+    lector.trabajar();
+    const qint64 msRepaso = reloj.elapsed();
+
+    qInfo("con %d archivos en el indice: releer el apuntado %lld ms, "
+          "repasarlo todo %lld ms",
+          kEnElIndice, msCola, msRepaso);
+    QVERIFY2(msCola < msRepaso, "la cola tendria que ser mas barata que el repaso");
 }
 
 LEMON_PRUEBA(PruebaContenido);

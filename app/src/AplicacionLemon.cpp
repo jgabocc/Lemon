@@ -539,7 +539,32 @@ void AplicacionLemon::alHaberCambios(ResumenDeCambios resumen) {
         if (m_relojDeRecarga) m_relojDeRecarga->start();
     }
 
+    // Si algo cambió por dentro, el texto que hay guardado de él ya no vale.
+    // El vigilante solo lo apunta; releerlo es trabajo del otro proceso.
+    if (resumen.porReleer > 0) releerLoQueCambioDentroDeUnRato();
+
     if (m_ventana && m_ventana->isVisible()) volverABuscar(/*sinPerderLoElegido=*/true);
+}
+
+// Guardar un archivo en un editor deja varios apuntes en el diario, y compilar
+// un proyecto deja cientos por segundo. Llamar al lector con cada uno sería
+// arrancar un proceso una y otra vez para nada.
+//
+// Se espera medio minuto a que amaine y se va una sola vez. Como lo pendiente
+// está apuntado en el índice y no en memoria, esperar no pierde nada: si Lemon
+// se cierra en ese rato, la lista sigue ahí para el siguiente arranque.
+void AplicacionLemon::releerLoQueCambioDentroDeUnRato() {
+    if (!m_ajustes.activo(QStringLiteral("search.content"))) return;
+    if (m_relecturaPedida) return;
+    m_relecturaPedida = true;
+
+    QTimer::singleShot(30000, this, [this] {
+        m_relecturaPedida = false;
+        // Si ya está trabajando, no hace falta: al empezar su vuelta se lleva
+        // lo apuntado antes que nada.
+        if (m_indexador) return;
+        arrancarElLectorDeContenido();
+    });
 }
 
 void AplicacionLemon::alHacerFaltaRehacer(const QString& volumen) {

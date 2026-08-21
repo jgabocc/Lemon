@@ -238,6 +238,14 @@ ResumenDeCambios Vigilante::revisar(const QString& letra) {
         if (u.borrado) {
             const Entrada vieja = m_indice.porRef(resumen.volumen, ref);
             if (!vieja.ruta.isEmpty()) {
+                // Lo que decía por dentro se va con él. Si no, se sigue
+                // encontrando por una frase de un archivo que ya no existe.
+                if (vieja.esCarpeta()) {
+                    m_indice.olvidarContenidoDeRama(vieja.ruta);
+                } else {
+                    m_indice.olvidarContenido(vieja.ruta);
+                }
+
                 if (vieja.esCarpeta()) {
                     // Una carpeta se lleva lo de dentro, y se apunta quién se
                     // fue: rehacer la copia en memoria por cada carpeta que se
@@ -284,6 +292,10 @@ ResumenDeCambios Vigilante::revisar(const QString& letra) {
             // Para la copia en memoria, cambiar de sitio es irse y volver: los
             // mismos números, con su ruta nueva. Así ni siquiera renombrar una
             // carpeta con cosas dentro obliga a releer el índice entero.
+            // El texto de dentro no ha cambiado: solo cambia dónde vive. Se
+            // muda con una consulta en vez de volver a abrir cada archivo.
+            m_indice.mudarContenidoDeRama(vieja.ruta, ruta);
+
             QList<qint64> movidos;
             resumen.renombrados += m_indice.renombrarRama(resumen.volumen, vieja.ruta,
                                                           ruta, c.nombre, &movidos);
@@ -329,6 +341,18 @@ ResumenDeCambios Vigilante::revisar(const QString& letra) {
                                               info.birthTime().toUTC(),
                                               info.lastModified().toUTC()))
                 ++resumen.actualizados;
+
+            // Y si ya se había leído lo que dice por dentro, ese texto acaba de
+            // quedar viejo: se apunta para que el lector vuelva a pasar.
+            //
+            // Solo se apunta. Abrir el archivo aquí mismo metería una espera de
+            // disco dentro de la vuelta del diario, que puede traer veinte mil
+            // apuntes y tiene que acabar rápido.
+            // No se comprueba que siga existiendo: si desapareció entre el
+            // apunte del diario y ahora, el lector lo encontrará sin archivo y
+            // olvidará su texto, que es lo que toca de todos modos.
+            if (m_indice.tieneContenido(ruta) && m_indice.apuntarParaReleer(ruta))
+                ++resumen.porReleer;
         }
     }
 

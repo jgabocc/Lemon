@@ -168,6 +168,8 @@ fallos que se notaban al usarlo.
 | Lemon en reposo mientras indexa | un núcleo entero | **0 %** |
 | Diario de escritura | 495 MB | **64 MB** |
 | Tamaño del índice | 2 330 MB | 383 MB |
+| Buscar "e" con 660 766 elementos | 28 ms | **20 ms** |
+| Enterarse de que un archivo cambió por dentro | nunca | **medio minuto** |
 
 **Qué era cada uno**, porque el patrón se repite:
 
@@ -187,6 +189,34 @@ fallos que se notaban al usarlo.
   cuadrático: dos millones de mediciones para dos mil líneas.
 
 Ninguno se encontró leyendo el código. Todos salieron midiendo.
+
+### Lo tuyo y lo derivado
+
+Hay dos archivos, no uno.
+
+`index.db` es una **copia de lo que hay en los discos**. Rehacerlo cuesta un
+cuarto de hora de máquina y cero de persona, así que desinstalar se lo lleva.
+Dentro van también la caché de iconos, el texto leído de los archivos, la
+actividad reciente y la cola de lo que hay que releer.
+
+`tuyo.db` es **lo que hiciste a mano**: favoritos, alias, con qué abres cada
+cosa, qué carpetas dejas fuera, cuánto usas cada archivo y lo que fijas en el
+portapapeles. No se deriva de nada y no hay forma de volver a calcularlo, así
+que **sobrevive a rehacer el índice y a desinstalar**.
+
+Van adjuntados a la misma conexión (`ATTACH ... AS tuyo`) y no en dos bases
+aparte: una operación que toca las dos cosas sigue siendo una sola transacción.
+
+### Los archivos que cambian
+
+El vigilante ve el cambio y **apunta la ruta**; no abre el archivo. El lector de
+contenido —otro proceso— se lleva lo apuntado antes que nada cuando le toca,
+medio minuto después. Borrar se lleva el texto; renombrar lo muda sin releer
+nada.
+
+Apuntar diez mil archivos cambiados cuesta 243 ms. Enterarse repasando el
+índice entero costaría 126 ms con 100 000 elementos y unos 800 con los 660 766
+de esta máquina —y creciendo—, cada vez.
 
 ---
 
@@ -229,8 +259,11 @@ no se puede automatizar.
 ### El instalador
 
 Programas en `%ProgramFiles%\Lemon`, datos en `%ProgramData%\Lemon`, `lemon` en
-el PATH del equipo, acceso en el menú de inicio, y desinstalación que no deja
-nada.
+el PATH del equipo y acceso en el menú de inicio.
+
+Desinstalar se lleva **lo que Lemon derivó** —el índice, su diario, la caché de
+iconos, el historial de órdenes— y deja `tuyo.db` y tus preferencias. Si
+reinstalas, tus favoritos siguen ahí; y si no, los borras tú cuando quieras.
 
 Actualizar sobre una instalación anterior **no pierde el índice ni la
 configuración**.
@@ -242,11 +275,6 @@ configuración**.
 - **La tarea de arranque sobrevive a la desinstalación.** La crea Lemon, no el
   instalador, así que el instalador no sabe que existe. Windows intenta arrancar
   un Lemon que ya no está y falla en silencio.
-- **Desinstalar borra `%ProgramData%\Lemon` entero**, y ahí dentro están también
-  los favoritos y los alias. Es lo que la fase 10 pide, pero borra cosas hechas a
-  mano que no se derivan de nada.
-- **Un archivo modificado nunca se vuelve a leer por dentro.** Su texto se queda
-  como el día que se indexó, y eso no se arregla solo.
 - **El texto de ayuda del recorte** sale centrado en todos los monitores juntos,
   así que en el principal no se lee.
 - **El paquete no va firmado.** Windows avisará de que el editor es desconocido.

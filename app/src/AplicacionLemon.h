@@ -113,6 +113,11 @@ private:
     void asegurarElPuente();
     void lanzarElComando(const QString& comando);
     void pararElLectorDeContenido();
+
+    // Vuelve a llamar al lector porque hay archivos que releer, pero no ahora
+    // mismo: guardar un archivo en un editor genera varios cambios seguidos, y
+    // un proyecto compilando genera cientos. Se espera a que amaine.
+    void releerLoQueCambioDentroDeUnRato();
     // `sinPerderLoElegido` cuando la lista se rehace sola —porque llegó lo que
     // dicen los archivos por dentro, o porque algo cambió en el disco— y no
     // porque el usuario haya escrito.
@@ -144,6 +149,7 @@ private:
     QThread* m_hiloEscaneo = nullptr;
     Escaner* m_escaner = nullptr;
     bool m_escaneando = false;
+    bool m_relecturaPedida = false;
     ProgresoEscaneo m_ultimoProgreso;
 
     // El diario de cambios se lee en su propio hilo: mirar dos discos cada

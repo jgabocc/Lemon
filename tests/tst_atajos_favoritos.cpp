@@ -259,7 +259,11 @@ void PruebaAtajosYFavoritos::unComandoDeAntesSeReconoceComoTal() {
                                       QStringLiteral("presupuesto.xlsx"),
                                       QStringLiteral("D:\\Documentos\\presupuesto.xlsx")));
 
-    const Grupo* hecho = grupoDe(buscar(QString()), ClaseGrupo::Actividad);
+    // Los resultados se guardan en una variable: `grupoDe` devuelve un puntero
+    // a algo que vive dentro de ellos, y pasarle un temporal deja el puntero
+    // apuntando a memoria ya liberada.
+    const Resultados r = buscar(QString());
+    const Grupo* hecho = grupoDe(r, ClaseGrupo::Actividad);
     QVERIFY2(hecho, "no salio lo ultimo que se hizo");
     QCOMPARE(hecho->filas.size(), 2);
 

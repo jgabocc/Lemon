@@ -62,6 +62,10 @@ private slots:
     void unVolumenSinDiarioSeSabeYNoRompe();
     void seRecuerdaPorDondeIbaEntreArranques();
     void renombrarDiezMilArchivos();
+    void loQueCambiaPorDentroSeApuntaParaReleer();
+    void loQueSeBorraDejaDeEncontrarsePorDentro();
+    void renombrarUnaCarpetaNoObligaAReleerla();
+    void diezMilCambiosPorDentroNoFrenanLaVuelta();
     void enElDiscoDeVerdadApareceEnSeguida();
 
 private:
@@ -355,6 +359,124 @@ void PruebaVigilante::renombrarDiezMilArchivos() {
 // El otro criterio de la fase: descargar un archivo y verlo aparecer en la
 // busqueda en menos de un segundo. Aqui se crea a mano, que es lo mismo para
 // el diario del volumen.
+// Editar un archivo cuyo texto ya estaba guardado deja ese texto viejo. Hasta
+// que alguien lo relea, se encuentra por una frase que ya borraste.
+void PruebaVigilante::loQueCambiaPorDentroSeApuntaParaReleer() {
+    const QString ruta = QStringLiteral("D:\\Proyectos\\atsol\\uno.sql");
+    QVERIFY(m_indice.indexarContenido(ruta, QStringLiteral("select presupuesto")));
+
+    m_volumenes.anotarCambio(
+        QStringLiteral("D:"),
+        cambio(refDe(ruta), refDe(QStringLiteral("D:\\Proyectos\\atsol")),
+               QStringLiteral("uno.sql"), kDatos));
+
+    const ResumenDeCambios r = m_vigilante->revisar(QStringLiteral("D:"));
+    QCOMPARE(r.porReleer, 1);
+    QCOMPARE(m_indice.loQueHayQueReleer(), QStringList{ruta});
+
+    // Guardar diez veces seguidas deja un solo apunte, no diez.
+    for (int i = 0; i < 10; ++i)
+        m_volumenes.anotarCambio(
+            QStringLiteral("D:"),
+            cambio(refDe(ruta), refDe(QStringLiteral("D:\\Proyectos\\atsol")),
+                   QStringLiteral("uno.sql"), kDatos));
+    m_vigilante->revisar(QStringLiteral("D:"));
+    QCOMPARE(m_indice.cuantoFaltaPorReleer(), 1);
+
+    // Y lo de al lado, que nadie toco, no se relee porque si.
+    QVERIFY(!m_indice.loQueHayQueReleer().contains(
+        QStringLiteral("D:\\Proyectos\\atsol\\dos.sql")));
+}
+
+// Borrar una carpeta se lleva el texto de todo lo que colgaba. Si no, se sigue
+// encontrando por una frase de un archivo que ya no existe.
+void PruebaVigilante::loQueSeBorraDejaDeEncontrarsePorDentro() {
+    const QString carpeta = QStringLiteral("D:\\Proyectos\\viejo");
+    QVERIFY(m_indice.indexarContenido(carpeta + QStringLiteral("\\a.txt"),
+                                      QStringLiteral("actas del jueves")));
+    QVERIFY(m_indice.indexarContenido(carpeta + QStringLiteral("\\b.txt"),
+                                      QStringLiteral("actas del viernes")));
+    QCOMPARE(m_indice.buscarEnContenido(QStringLiteral("actas"), 10).size(), 2);
+
+    m_volumenes.anotarCambio(
+        QStringLiteral("D:"),
+        cambio(refDe(carpeta), refDe(QStringLiteral("D:\\Proyectos")),
+               QStringLiteral("viejo"), kBorrado, /*directorio=*/true));
+    m_vigilante->revisar(QStringLiteral("D:"));
+
+    QVERIFY(m_indice.buscarEnContenido(QStringLiteral("actas"), 10).isEmpty());
+    QCOMPARE(m_indice.archivosConContenido(), 0);
+}
+
+// Renombrar no cambia lo que dicen los archivos: el texto se muda con ellos en
+// vez de volver a abrirlos uno por uno.
+void PruebaVigilante::renombrarUnaCarpetaNoObligaAReleerla() {
+    const QString vieja = QStringLiteral("D:\\Proyectos\\viejo");
+    QVERIFY(m_indice.indexarContenido(vieja + QStringLiteral("\\a.txt"),
+                                      QStringLiteral("actas del jueves")));
+
+    const quint64 ref = refDe(vieja);
+    const quint64 padre = refDe(QStringLiteral("D:\\Proyectos"));
+    m_volumenes.anotarCambio(
+        QStringLiteral("D:"),
+        cambio(ref, padre, QStringLiteral("viejo"), kNombreViejo, true));
+    m_volumenes.anotarCambio(
+        QStringLiteral("D:"),
+        cambio(ref, padre, QStringLiteral("nuevo"), kNombreNuevo, true));
+    m_vigilante->revisar(QStringLiteral("D:"));
+
+    // Se sigue encontrando por lo que dice, y ahora con su ruta nueva.
+    const QStringList donde = m_indice.buscarEnContenido(QStringLiteral("actas"), 10);
+    QCOMPARE(donde, QStringList{QStringLiteral("D:\\Proyectos\\nuevo\\a.txt")});
+    // Sin releer nada: mover no cambia el texto.
+    QCOMPARE(m_indice.cuantoFaltaPorReleer(), 0);
+}
+
+// El techo de esto: compilar un proyecto deja miles de archivos tocados en
+// segundos, y la vuelta del diario tiene que seguir siendo corta.
+//
+// Solo se apunta la ruta. Abrir los archivos ahi mismo serian diez mil esperas
+// de disco dentro de una funcion que se llama cada dos segundos.
+void PruebaVigilante::diezMilCambiosPorDentroNoFrenanLaVuelta() {
+    VolumenesFalsos v;
+    v.anadirVolumen(QStringLiteral("E:"));
+    v.anadirCarpeta(QStringLiteral("E:\\grande"));
+    for (int n = 0; n < 10000; ++n)
+        v.anadirArchivo(QStringLiteral("E:\\grande\\archivo-%1.txt").arg(n), 100);
+
+    Indice i;
+    QVERIFY(i.abrir(QStringLiteral(":memory:")));
+    Escaner e(i, v);
+    QVERIFY(e.escanearVolumen(QStringLiteral("E:")));
+
+    // Todos con su texto ya leido: si no lo tuvieran, no habria nada que
+    // releer y la prueba no mediria nada.
+    QVERIFY(i.comenzarTransaccion());
+    for (int n = 0; n < 10000; ++n)
+        i.indexarContenido(QStringLiteral("E:\\grande\\archivo-%1.txt").arg(n),
+                           QStringLiteral("linea %1").arg(n));
+    QVERIFY(i.confirmarTransaccion());
+
+    Vigilante vig(i, v);
+    vig.revisar(QStringLiteral("E:"));  // apuntar por donde va
+
+    const quint64 carpeta = i.porRuta(QStringLiteral("E:\\grande")).ref;
+    for (int n = 0; n < 10000; ++n)
+        v.anotarCambio(QStringLiteral("E:"),
+                       cambio(i.porRuta(QStringLiteral("E:\\grande\\archivo-%1.txt").arg(n)).ref,
+                              carpeta, QStringLiteral("archivo-%1.txt").arg(n), kDatos));
+
+    QElapsedTimer reloj;
+    reloj.start();
+    const ResumenDeCambios r = vig.revisar(QStringLiteral("E:"));
+    const qint64 ms = reloj.elapsed();
+
+    QCOMPARE(r.porReleer, 10000);
+    QCOMPARE(i.cuantoFaltaPorReleer(), 10000);
+    qInfo("apuntar 10000 archivos cambiados por dentro: %lld ms", ms);
+    QVERIFY2(ms < 2000, qPrintable(QStringLiteral("tardo %1 ms").arg(ms)));
+}
+
 void PruebaVigilante::enElDiscoDeVerdadApareceEnSeguida() {
     auto volumenes = crearVolumenes();
     QVERIFY(volumenes != nullptr);
