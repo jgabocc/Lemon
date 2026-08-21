@@ -1,0 +1,288 @@
+# Lemon — dónde estamos
+
+**Versión 0.1.2** · etiquetada en `main` · instalador listo
+
+Este documento cuenta qué es Lemon hoy, qué hace, cómo está hecho por dentro y
+qué falta. No es la especificación —esa es `Lemon.md`, que sigue mandando— ni el
+diario —ese es `PROGRESS.md`—. Es la foto del estado actual.
+
+---
+
+## 1. Qué es
+
+Un buscador de escritorio para Windows, tipo Spotlight, que vive en la bandeja
+del sistema. Se abre con `Alt + Espacio`, encuentra lo que hay en el equipo al
+instante, y actúa sobre ello.
+
+Con el tiempo se le fueron sumando tres cosas que no estaban en el plan y que
+hoy son parte de lo que es: ejecutar comandos, un portapapeles con memoria, y
+recortar la pantalla.
+
+**En números:** 22 800 líneas de C++, 27 archivos de pruebas con **328 pruebas**
+que pasan, 25 opciones de configuración, 23 órdenes de consola.
+
+---
+
+## 2. Qué hace
+
+### Buscar
+
+- **Por nombre**, según se escribe, sin distinguir mayúsculas ni acentos.
+- **Por lo que dicen los archivos por dentro**, en una tabla de texto completo
+  aparte. Se puede apagar.
+- **Con comodines**: `*.jpg`, `toll*.sql`, `D:\Proyectos\*.png`.
+- **Ordenado por lo que importa**: coincidencia exacta primero, luego por el
+  principio, por palabra, y en cualquier parte. Desempata por lo que abres más y
+  lo que abriste hace poco.
+- **Sin escribir nada**: los favoritos arriba y debajo lo último que hiciste.
+
+### Actuar
+
+Abrir, abrir con otra aplicación, ir a la carpeta, copiar la ruta, mandar a la
+papelera, borrar. Con detalles del archivo a un clic: tamaño, fechas, con qué se
+abre, miniatura real, y un reproductor con onda para el audio.
+
+### Cuentas rápidas
+
+Escribe `5*5` o `1200/800` y sale el resultado arriba del todo. Se copia con
+Enter. Lo calculado queda apuntado y se ve al abrir Lemon sin escribir nada.
+
+Escrito a mano, con su propio analizador: `2024`, `v1.2.3` y `192.168.1.1`
+**nunca** se confunden con una cuenta.
+
+### Comandos
+
+Escribe `>` y lo que venga después va a PowerShell, en una sesión que recuerda:
+`$x = 5` y luego `$x + 37` da 42. La salida llega en vivo, coloreada por flujo,
+con barras de progreso de verdad —las de PowerShell y las que dibujan con texto
+`curl`, `git`, `winget`, `pip`, `npm` y `robocopy`—. Se corta con Escape.
+
+### Instalar herramientas
+
+Escribe `instalar` y sale un catálogo de **38 programas de desarrollo** —Git, VS
+Code, Docker, Node, Python, .NET, Java, Go, Rust, Terraform, kubectl, DBeaver,
+Postman, PowerToys, Ollama…— agrupados por para qué sirven. Enter instala, con su
+barra de progreso.
+
+Cada identificador está comprobado uno a uno contra el catálogo real.
+
+### Lemon Clipboard
+
+`Ctrl + Alt + V` abre las últimas quince cosas que copiaste. Flechas para
+moverte, **Enter pega donde estabas** sin que tengas que volver tú.
+
+- **Fijar** (`Ctrl+P`) saca una de la cola: no se cae por mucho que copies
+  encima, y sobrevive al cierre.
+- **Editar** (`F2`) cambia el texto antes de pegarlo.
+- **Quitar** (`Supr`).
+- Un clic pega. No hay panel de detalles ahí: cada fila ya es su propio detalle.
+  Un texto largo se ve entero pasando el ratón por encima.
+
+### LemonShot
+
+`Ctrl + Alt + C` congela la pantalla, arrastras un rectángulo y la captura se
+guarda. Va a **los dos sitios**: a Lemon Clipboard, donde se ve con su miniatura,
+y al portapapeles de Windows para que `Ctrl+V` la pegue en cualquier parte.
+
+### Mensajes
+
+Cuando Lemon tiene algo que decir, aparece con su animación de siempre, la barra
+dice una frase en lugar del hueco de escribir, y al segundo se va con la misma
+animación al revés. Sin panel, sin robar el foco.
+
+**Lemon no manda avisos del sistema. Nunca.** Un buscador que interrumpe lo que
+estás haciendo es exactamente lo que no queremos.
+
+### Desde la consola
+
+`lemon` está en el PATH y hace todo lo que hace la ventana: `search`, `open`,
+`fav`, `clip`, `index`, `run`, `config`, `doctor`… 23 órdenes, `--json` en todas,
+códigos de salida coherentes.
+
+```
+lemon search "*.pdf" --json --limit 5
+lemon clip list
+lemon doctor
+```
+
+---
+
+## 3. Cómo está hecho
+
+### Las piezas
+
+```
+   lemon.exe  ── la ventana, la bandeja, los tres atajos
+       │
+       ├── lemon-indexador.exe   lee lo que dicen los archivos por dentro
+       ├── lemon-psbridge.exe    la sesión de PowerShell (.NET 8)
+       └── lemon.exe (linea/)    la línea de órdenes, por tubería con nombre
+```
+
+**Todo lo que puede tardar corre en otro proceso.** No es una preferencia de
+estilo: es la regla que evita que la ventana se congele. Si el lector de
+contenido se atasca con un archivo de dos gigas, o el puente de comandos se cae,
+Lemon sigue buscando como si nada.
+
+La línea de órdenes vive en una carpeta aparte (`linea\`) porque la ventana y la
+consola son dos programas distintos que se llaman igual, y en Windows no pueden
+estar juntos. Lo que se escribe es `lemon`, que es lo que importa.
+
+### El índice
+
+Un SQLite con el diario de escritura por delante, en `%ProgramData%\Lemon`.
+
+- **`entradas`**: archivos y carpetas juntos, con una columna que dice cuál es
+  cada uno. Juntos a propósito: una carpeta es lo que le da su ruta a un
+  archivo, así que no son dos cosas separables.
+- **`aplicaciones`**: aparte, y se rellena en cada arranque preguntándole a
+  Windows. Están listas desde el primer segundo, con el índice de archivos
+  todavía vacío.
+- **`contenido`**: texto completo, sin guardar el texto original. Guardarlo
+  costaba 2,3 GB para 240 000 archivos.
+
+Se llena leyendo la tabla maestra del disco y se mantiene al día con el diario
+de cambios de NTFS, que persiste: al arrancar, Lemon procesa lo que pasó
+mientras estaba cerrado.
+
+### Lo que se ve
+
+Una sola ventana con cinco modos: **buscando**, **vista previa de un comando**,
+**sesión de comandos**, **portapapeles** y **aviso**. Todos comparten la misma
+barra, la misma lista, el mismo pie y la misma animación. Añadir una función no
+ha significado nunca añadir una pantalla.
+
+---
+
+## 4. Rendimiento
+
+Todo esto se midió en un equipo de verdad, antes y después. Los cuatro eran
+fallos que se notaban al usarlo.
+
+| | antes | después |
+|---|---|---|
+| Buscar con contenido, por tecla | 2 527 ms | **65 ms** |
+| 80 fichas por ruta | 10 069 ms | ~1 ms |
+| 20 iconos con la caché vacía | segundos | **2 ms** |
+| Recibir 20 000 líneas de un comando | ~4 h | **539 ms** |
+| Lemon en reposo mientras indexa | un núcleo entero | **0 %** |
+| Diario de escritura | 495 MB | **64 MB** |
+| Tamaño del índice | 2 330 MB | 383 MB |
+
+**Qué era cada uno**, porque el patrón se repite:
+
+- **`entradas` no tenía índice por ruta.** Cada resultado del contenido
+  recorría las 653 957 filas, ochenta veces por tecla. Se arregló indexando un
+  *número* derivado de la ruta en vez del texto, para no pasarse del tamaño que
+  la especificación permite.
+- **Los iconos se le pedían a Windows en el hilo de la ventana.** Uno de la
+  Tienda son cientos de milisegundos. Ahora se piden aparte y la fila se pinta
+  cuando llegan.
+- **El escaneo entero era una sola transacción.** Tomaba el cerrojo quince
+  minutos y el diario crecía sin poder consolidarse. Ahora se confirma cada
+  20 000 filas, y lo que lleva guardado se puede buscar sin esperar al final.
+- **El vigilante se miraba a sí mismo escribir el índice.** Un núcleo entero
+  gastado en descartar sus propias escrituras.
+- **Medir el texto de cada línea nueva remedía todas las anteriores.** Coste
+  cuadrático: dos millones de mediciones para dos mil líneas.
+
+Ninguno se encontró leyendo el código. Todos salieron midiendo.
+
+---
+
+## 5. Lo que no se negocia
+
+Reglas que se han mantenido en todo, y que explican varias decisiones que de
+otro modo parecerían raras.
+
+1. **La carpeta de Windows queda fuera del índice.** Y la de Lemon también.
+2. **Nada de tocar el sistema por su cuenta.** Arrancar con Windows y la entrada
+   del menú del clic derecho están **apagadas de fábrica** y solo escriben en la
+   parte del usuario del registro.
+3. **Lo que tarda, en otro proceso.** Siempre.
+4. **Sin avisos del sistema.** Lemon habla en el pie de su propia ventana, y si
+   no está delante, no dice nada.
+5. **El usuario nunca lee jerga.** No se nombra SQLite, ni el diario de cambios,
+   ni FTS. Se dice «al día · 1 284 617 elementos».
+6. **Lo que un gestor de contraseñas marca como reservado no entra al
+   portapapeles.** Nunca.
+7. **El portapapeles no se guarda en disco.** Solo lo que fijas a mano. Por ahí
+   pasan contraseñas.
+
+---
+
+## 6. Cómo se construye y se prueba
+
+```powershell
+.\build.ps1 -Config Release          # compila y publica el puente
+.\run-tests.sh Release               # las 328 pruebas
+.\instalador\construir.ps1 -Escritorio   # el MSI, en el escritorio
+```
+
+**Instalar pide administrador**, y no es un capricho: leer la tabla maestra de un
+disco y su diario de cambios no se puede sin ello.
+
+Las pruebas que tocan discos de verdad **se saltan** si no corres elevado, y lo
+dicen. `VERIFY-WINDOWS.md` tiene los pasos exactos para comprobar a mano lo que
+no se puede automatizar.
+
+### El instalador
+
+Programas en `%ProgramFiles%\Lemon`, datos en `%ProgramData%\Lemon`, `lemon` en
+el PATH del equipo, acceso en el menú de inicio, y desinstalación que no deja
+nada.
+
+Actualizar sobre una instalación anterior **no pierde el índice ni la
+configuración**.
+
+---
+
+## 7. Fallos conocidos
+
+- **La tarea de arranque sobrevive a la desinstalación.** La crea Lemon, no el
+  instalador, así que el instalador no sabe que existe. Windows intenta arrancar
+  un Lemon que ya no está y falla en silencio.
+- **Desinstalar borra `%ProgramData%\Lemon` entero**, y ahí dentro están también
+  los favoritos y los alias. Es lo que la fase 10 pide, pero borra cosas hechas a
+  mano que no se derivan de nada.
+- **Un archivo modificado nunca se vuelve a leer por dentro.** Su texto se queda
+  como el día que se indexó, y eso no se arregla solo.
+- **El texto de ayuda del recorte** sale centrado en todos los monitores juntos,
+  así que en el principal no se lee.
+- **El paquete no va firmado.** Windows avisará de que el editor es desconocido.
+
+---
+
+## 8. Qué sigue
+
+**Antes de nada**, dos deudas que bloquean lo demás:
+
+1. **Separar lo que el usuario crea de lo que Lemon deriva.** Los favoritos, los
+   alias y las macros no pueden vivir dentro del archivo que se borra al
+   desinstalar.
+2. **Releer los archivos que cambian.**
+
+**Después**, en el orden que decidas:
+
+- **Fase 2 — Macros con Lua.** Documentada entera en `MACROS.md`: un lenguaje
+  para automatizar, en su proceso, hablando solo con Lemon y con permisos
+  declarados por macro. Lua ya está decidido.
+- **Voz.** Palabra mágica primero, porque es lo más difícil y conviene saber
+  pronto si se sostiene. Empieza por medir tres números: falsos positivos por
+  hora, gasto en reposo, y cuánto tarda en despertar.
+- **Instalar desde el catálogo apuntando a una dirección web** en vez de a la
+  lista escrita a mano.
+- **Ordenar el escaneo** para que entren primero tus carpetas y no rutas
+  profundas del sistema.
+
+---
+
+## 9. Los documentos
+
+| | |
+|---|---|
+| `Lemon.md` | La especificación. Manda sobre todo lo demás. |
+| `PROGRESS.md` | El diario: qué se hizo en cada fase, qué se midió, qué se decidió y por qué. |
+| `VERIFY-WINDOWS.md` | Lo que hay que comprobar a mano, con permisos de administrador. |
+| `MACROS.md` | La arquitectura de la fase 2. |
+| `ESTADO.md` | Este. |
