@@ -154,6 +154,49 @@ ha significado nunca añadir una pantalla.
 
 ---
 
+### Los dos idiomas
+
+Lemon habla inglés y español, y **ningún texto que vea una persona está escrito
+dentro del código**. Los 401 que hay viven en `core/textos/en.txt` y `es.txt`
+con una clave estable, y se piden por esa clave.
+
+La clave es un `enum` generado antes de compilar, no una cadena: escribirla mal
+es un error de compilación. **Si a un idioma le falta una clave, no compila.**
+Caer al otro en silencio dejaría media ventana en cada uno, y eso no se ve hasta
+que lo ve un usuario. Hay además una prueba que recorre el código y falla si
+alguien vuelve a escribir una frase suelta.
+
+El idioma sale de Windows, se cambia en configuración y se aplica al momento.
+
+**La consola no cambia con él.** Los nombres de las órdenes, los de las banderas
+y las claves de `--json` son ingleses y no cambian nunca: un archivo de tareas o
+un `pipeline` no puede dejar de funcionar porque la máquina donde corre tenga
+otro idioma puesto. Los nombres de siempre en español —`buscar`, `abrir`,
+`instalar`, `--limite`— siguen valiendo como alias permanentes.
+
+**El idioma y el país son cosas distintas.** El primero es de quien mira; el
+segundo, de dónde está. Se puede tener Lemon en inglés viviendo en España, y
+entonces «1.284.617 elementos» se sigue escribiendo como aquí se escribe. Los
+números, los tamaños y las fechas salen de las costumbres del sistema; los
+plurales, de una regla.
+
+### Buscar en otras escrituras
+
+Ignorar mayúsculas y acentos ya funcionaba para español e inglés. Fuera de ahí:
+
+- **Turco.** El plegado es el de Unicode, no el del país. Con la regla turca
+  «I» baja a «ı» y la misma búsqueda daría un resultado en Estambul y otro en
+  Madrid.
+- **Alemán.** «Straße» y «Strasse» son la misma calle y se encuentran igual.
+- **Chino, japonés y coreano.** No se segmenta, a propósito: de los cuatro
+  niveles del orden de resultados, el de «por palabra» no aplica donde no hay
+  espacios. Los otros tres sí. Lo que se hace, porque sale gratis, es contar el
+  cambio de escritura como frontera.
+- **De derecha a izquierda.** La ventana no está en espejo todavía, pero nada
+  fija la alineación a la izquierda ni parte un texto contando posiciones.
+
+---
+
 ## 4. Rendimiento
 
 Todo esto se midió en un equipo de verdad, antes y después. Los cuatro eran
@@ -277,6 +320,9 @@ configuración**.
   un Lemon que ya no está y falla en silencio.
 - **El texto de ayuda del recorte** sale centrado en todos los monitores juntos,
   así que en el principal no se lee.
+- **El texto del instalador va en un solo idioma.** WiX elige la cultura al
+  construir el paquete, así que hoy salen dos MSI o ninguno.
+- **La documentación sigue en español.** El código y la interfaz ya no.
 - **El paquete no va firmado.** Windows avisará de que el editor es desconocido.
 
 ---

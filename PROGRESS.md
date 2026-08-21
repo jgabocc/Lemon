@@ -814,3 +814,154 @@ liberada en cuanto acababa la línea. Funcionaba de casualidad y dejó de
 funcionar. Arreglado.
 
 **343 pruebas, todas verdes.** Nueve nuevas.
+
+
+## Fase 0 — Bilingüe
+
+Va antes que todo lo demás porque con 22 800 líneas esto es una tarde y con
+60 000 es un rediseño.
+
+### La consola es contrato
+
+Un archivo de tareas o un `pipeline` de integración continua no puede dejar de
+funcionar porque la máquina donde corre tenga otro idioma. Así que:
+
+- Los nombres de las **órdenes** ya estaban en inglés. Lo que faltaba eran los
+  **alias en español** —`buscar`, `abrir`, `instalar`, `favoritos`…—, que valen
+  y van a seguir valiendo. En cuanto se entiende lo que se escribió, todo pasa a
+  ser el nombre canónico: nadie más tiene que saber que existían.
+- Las **banderas**, igual: `--limit` es la canónica, `--limite` sigue valiendo.
+- Las **claves de `--json`** pasan a inglés. Ahí había un fallo de verdad: la
+  revisión usaba el mismo texto como etiqueta y como clave, así que un script
+  que mirase `datos["Permisos"]` dejaba de funcionar en cuanto alguien se ponía
+  Lemon en inglés.
+- Los **huecos** de las líneas de sintaxis también: `<path>`, `<extension>`,
+  `<position>`. Es lo que hay que teclear, y lo teclea gente de cualquier
+  idioma.
+- Falta que no existía: `lemon install`. No instala nada por su cuenta —deja la
+  lista puesta en la ventana para que se elija y se confirme ahí—, y la palabra
+  que abre ese modo en la barra ahora es `install` **o** `instalar`, las dos a
+  la vez.
+
+Y en el repositorio: `instalador\` → `installer\`, la carpeta que el instalador
+crea para la línea de órdenes de `linea\` a `cli\` —esa sale en el PATH del
+equipo, así que es contrato también—, y `installer\construir.ps1` se mete en
+`build.ps1 -Msi`.
+
+### Los textos
+
+**401 claves**, en inglés y en español, con la clave estable. Ningún texto que
+vea una persona se escribe ya dentro del código.
+
+La clave es un `enum` generado, no una cadena: escribirla mal es un error de
+compilación y no una frase que sale en blanco. **Si a un idioma le falta una
+clave, no compila**, y dice cuál falta; caer al otro en silencio dejaría media
+ventana en cada uno y eso no lo ve nadie hasta que lo ve un usuario.
+
+El generador va con `cmake -P` y no con un programa aparte: CMake ya hace falta
+para compilar, y añadir una dependencia nueva para leer un archivo de texto no
+sale a cuenta.
+
+Y **una prueba que recorre el código y falla si aparece una frase suelta**. Mira
+dos cosas: las llamadas por las que un texto llega a los ojos de alguien, y por
+separado cada archivo cuyo oficio es hablar. Sin eso, la regresión vuelve sola
+en tres semanas.
+
+### Formato, que no es traducción
+
+El idioma y el país son dos cosas distintas y se eligen aparte: se puede tener
+Lemon en inglés viviendo en España, y entonces las fechas se siguen leyendo como
+aquí se escriben.
+
+Estaba todo escrito a mano —separador de millares fino siempre, decimales con
+coma siempre, `dd/MM/yyyy` siempre—. Leído desde Alemania, Francia o Estados
+Unidos, todo eso está mal.
+
+| con 1 284 617 elementos | |
+|---|---|
+| es-ES | 1.284.617 |
+| en-US | 1,284,617 |
+| de-DE | 1.284.617 |
+
+Los plurales salían de pegar una `s`: «1 resultado» / «%1 resultados»,
+«coincidencia» / «coincidencias». Ahora salen de una regla, que es lo único que
+funciona en una lengua con tres formas o con seis. Y las frases con datos dentro
+se arman con **marcadores con nombre**, nunca pegando trozos: el orden de las
+palabras cambia de una lengua a otra.
+
+### Búsqueda — esto sí es técnico
+
+**Turco.** Bajar a minúsculas con la regla del país convierte «I» en «ı», no en
+«i»: la misma búsqueda daría un resultado en Estambul y otro en Madrid. Se
+pliega con la regla de Unicode, que es la misma en todas partes. Y la «ı» se
+pliega a «i», por lo mismo que la «ñ» se pliega a «n»: un buscador que obliga a
+acertar con el teclado no sirve de nada.
+
+**Alemán.** «Straße» y «Strasse» son la misma calle y las dos se escriben. El
+plegado simple de Unicode no las junta, así que la ß se abre a mano —y de paso
+las ligaduras ﬀ ﬁ ﬂ, que algunos programas meten al guardar un nombre y que nadie
+teclea—.
+
+**Chino, japonés y coreano.** No hay espacios. El orden de resultados tiene
+cuatro niveles —exacta, por el principio, por palabra, en cualquier parte— y el
+tercero se apoya en que las palabras vengan separadas por algo.
+
+> **La decisión es no segmentar.** Hacerlo de verdad significa traerse una
+> biblioteca entera y varios megas de datos para mejorar **un** nivel de
+> desempate de cuatro. En esas escrituras ese nivel no aplica, los otros tres
+> funcionan igual, y está escrito como prueba para que no parezca un descuido.
+
+Lo que sí se hace, porque sale gratis: **el cambio de escritura cuenta como
+frontera**. En un nombre mezclado, buscar la parte latina empieza palabra aunque
+delante no haya separador.
+
+Griego, ruso, japonés, árabe y coreano entran y salen enteros, con y sin
+mayúsculas y con y sin diacríticos.
+
+**De derecha a izquierda.** La ventana en espejo no toca todavía, pero: recortar
+un texto ya no cuenta posiciones sino letras —`left(31)` parte por dentro un
+emoji o una letra con su acento aparte—, y la alineación deja de estar fijada a
+la izquierda en treinta sitios. `AlignLeading` vale lo mismo hoy y se da la
+vuelta sola el día que haga falta; hay una prueba que vigila que no vuelva.
+
+### Medido
+
+| | |
+|---|---|
+| buscar «e» con 663 759 elementos, antes | 20 ms |
+| … después de meter la frontera de escritura | **20,4 ms** |
+| textos en el catálogo | **401**, en 2 idiomas |
+| frases sueltas que quedan en el código | **0**, y hay quien lo vigila |
+
+La frontera de escritura está dentro del bucle que recorre el bloque de nombres,
+que es el sitio más caliente que hay. No se nota porque solo se pregunta
+**cuando ya hubo coincidencia**, no en cada byte mirado: se anda hacia atrás
+hasta la cabecera de la letra, que son tres bytes como mucho.
+
+### Decisiones propias
+
+- *El indexador se queda fuera del catálogo.* Lo lanza Lemon con la consola
+  escondida y su ayuda solo la lee quien trabaja en el código. Va en inglés
+  directamente, y la prueba lo salta con la razón escrita al lado.
+- *Los nombres de las herramientas no se traducen.* «Visual Studio Code» se
+  llama igual en todas partes; lo que se traduce es la línea que explica qué es.
+- *Cambiar el idioma se nota al momento en todo menos en la propia pantalla de
+  configuración*, que se rehace al salir de ella: sus textos se piden al montar
+  cada fila, y quitársela de debajo a quien la está usando sería peor. Lemon lo
+  dice en el pie.
+- *Las pruebas fijan idioma y país.* Sin eso, lo que comprueban depende de cómo
+  tenga configurado el equipo quien las lanza. Se vio en el acto: este equipo
+  tiene Windows en inglés y media docena de pruebas empezaron a fallar según el
+  orden en que corrieran.
+
+### Lo que queda pendiente de esta fase
+
+- **El texto del instalador** sigue en un solo idioma. WiX elige la cultura al
+  construir el paquete (`build.ps1 -Culture`), así que hoy salen dos MSI o
+  ninguno. Un paquete con las dos culturas dentro es otra tarde de trabajo.
+- **`ESTADO.md` y el resto de la documentación** siguen en español. El encargo
+  llegaba cortado justo ahí —«Documentación: `ESTADO.md` y»— y no se ha
+  inventado el resto.
+
+**371 pruebas verdes.** Veinte nuevas.
+
