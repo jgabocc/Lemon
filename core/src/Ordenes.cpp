@@ -1,5 +1,6 @@
 #include "lemon/Ordenes.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 
@@ -121,6 +122,20 @@ QList<DefinicionOrden> construirCatalogo() {
                QStringLiteral("lemon index rebuild --drive D:"),
                QStringLiteral("lemon index exclude node_modules")}});
 
+    // ── herramientas ────────────────────────────────────
+    //
+    // No instala nada por su cuenta: deja la lista puesta en la ventana para
+    // que se elija y se confirme ahí. Lo que toca el sistema lo pide siempre
+    // una persona mirando.
+    c.append({QStringLiteral("install"),
+              QStringLiteral("Las herramientas que Lemon sabe instalar"),
+              QStringLiteral("lemon install [qué] [--list]"), 0, 1,
+              {sinValor(QStringLiteral("list"),
+                        QStringLiteral("Solo enseñarlas, sin abrir la ventana")),
+               enJson()},
+              {QStringLiteral("lemon install --list --json"),
+               QStringLiteral("lemon install git")}});
+
     // ── comandos ────────────────────────────────────────────────────────
     c.append({QStringLiteral("run"), QStringLiteral("Ejecuta un comando de PowerShell"),
               QStringLiteral("lemon run \"<comando>\" [--stream]"), 1, 1,
@@ -160,16 +175,86 @@ QList<DefinicionOrden> construirCatalogo() {
     return c;
 }
 
+// Los nombres de siempre, en español.
+//
+// No son una etapa de transición ni están en desuso: valen igual que los
+// canónicos y van a seguir valiendo. Lo que no hacen es salir en la ayuda como
+// si fueran otra orden, ni viajar por dentro: en cuanto se entiende lo que se
+// escribió, todo pasa a ser el nombre inglés.
+QHash<QString, QStringList> aliasDeLasOrdenes() {
+    return {
+        {QStringLiteral("show"), {QStringLiteral("mostrar")}},
+        {QStringLiteral("hide"), {QStringLiteral("esconder")}},
+        {QStringLiteral("toggle"), {QStringLiteral("alternar")}},
+        {QStringLiteral("quit"), {QStringLiteral("salir")}},
+        {QStringLiteral("search"), {QStringLiteral("buscar")}},
+        {QStringLiteral("open"), {QStringLiteral("abrir")}},
+        {QStringLiteral("reveal"), {QStringLiteral("ubicar")}},
+        {QStringLiteral("copy-path"), {QStringLiteral("copiar-ruta")}},
+        {QStringLiteral("trash"), {QStringLiteral("papelera")}},
+        {QStringLiteral("delete"), {QStringLiteral("borrar")}},
+        {QStringLiteral("assoc"), {QStringLiteral("asociar")}},
+        {QStringLiteral("fav"), {QStringLiteral("favoritos")}},
+        {QStringLiteral("clip"), {QStringLiteral("portapapeles")}},
+        {QStringLiteral("index"), {QStringLiteral("indice")}},
+        {QStringLiteral("install"), {QStringLiteral("instalar")}},
+        {QStringLiteral("run"), {QStringLiteral("ejecutar")}},
+        {QStringLiteral("session"), {QStringLiteral("sesion")}},
+        {QStringLiteral("config"), {QStringLiteral("configuracion")}},
+        {QStringLiteral("theme"), {QStringLiteral("tema")}},
+        {QStringLiteral("hotkey"), {QStringLiteral("atajo")}},
+        {QStringLiteral("startup"), {QStringLiteral("arranque")}},
+        {QStringLiteral("context-menu"), {QStringLiteral("menu-contextual")}},
+        {QStringLiteral("doctor"), {QStringLiteral("revision")}},
+        {QStringLiteral("version"), {QStringLiteral("version")}},
+    };
+}
+
+// Y lo mismo con las banderas. Van por nombre, no por orden: `--limite` es
+// `--limit` la lleve quien la lleve.
+QHash<QString, QStringList> aliasDeLasBanderas() {
+    return {
+        {QStringLiteral("limit"), {QStringLiteral("limite")}},
+        {QStringLiteral("files"), {QStringLiteral("archivos")}},
+        {QStringLiteral("folders"), {QStringLiteral("carpetas")}},
+        {QStringLiteral("favorites"), {QStringLiteral("favoritos")}},
+        {QStringLiteral("content"), {QStringLiteral("contenido")}},
+        {QStringLiteral("sort"), {QStringLiteral("command")}},
+        {QStringLiteral("with"), {QStringLiteral("con")}},
+        {QStringLiteral("yes"), {QStringLiteral("si")}},
+        {QStringLiteral("drive"), {QStringLiteral("unidad")}},
+        {QStringLiteral("stream"), {QStringLiteral("en-vivo")}},
+    };
+}
+
+QList<DefinicionOrden> catalogoConAlias() {
+    QList<DefinicionOrden> c = construirCatalogo();
+    const QHash<QString, QStringList> deOrdenes = aliasDeLasOrdenes();
+    const QHash<QString, QStringList> deBanderas = aliasDeLasBanderas();
+
+    for (DefinicionOrden& d : c) {
+        // "version" es la misma palabra en los dos idiomas; no hace falta.
+        for (const QString& a : deOrdenes.value(d.nombre))
+            if (a != d.nombre) d.alias.append(a);
+        for (Opcion& o : d.opciones) o.alias = deBanderas.value(o.nombre);
+    }
+    return c;
+}
+
 }  // namespace
 
 const QList<DefinicionOrden>& catalogoDeOrdenes() {
-    static const QList<DefinicionOrden> c = construirCatalogo();
+    static const QList<DefinicionOrden> c = catalogoConAlias();
     return c;
 }
 
 const DefinicionOrden* buscarOrden(const QString& nombre) {
     for (const DefinicionOrden& d : catalogoDeOrdenes())
         if (d.nombre == nombre) return &d;
+    // Y después por sus nombres de siempre. Primero los canónicos, para que un
+    // alias nunca pueda tapar a una orden de verdad.
+    for (const DefinicionOrden& d : catalogoDeOrdenes())
+        if (d.alias.contains(nombre)) return &d;
     return nullptr;
 }
 
@@ -197,7 +282,9 @@ bool analizarOrden(const QStringList& argumentos, Peticion* fuera, QString* erro
                           .arg(nombre));
 
     Peticion orden;
-    orden.nombre = nombre;
+    // El nombre canónico, no el que se escribió: de aquí en adelante nadie más
+    // tiene que saber que existían alias.
+    orden.nombre = def->nombre;
 
     for (int i = 1; i < argumentos.size(); ++i) {
         const QString a = argumentos.at(i);
@@ -221,10 +308,16 @@ bool analizarOrden(const QStringList& argumentos, Peticion* fuera, QString* erro
         const Opcion* opcion = nullptr;
         for (const Opcion& o : def->opciones)
             if (o.nombre == clave) opcion = &o;
+        if (!opcion)
+            for (const Opcion& o : def->opciones)
+                if (o.alias.contains(clave)) opcion = &o;
 
         if (!opcion)
             return fallar(QStringLiteral("«%1» no admite la opción «--%2».")
                               .arg(nombre, clave));
+
+        // También aquí: lo que se guarda es la bandera canónica.
+        clave = opcion->nombre;
 
         if (opcion->llevaValor && !traeValor) {
             if (i + 1 >= argumentos.size())
@@ -247,27 +340,30 @@ bool analizarOrden(const QStringList& argumentos, Peticion* fuera, QString* erro
     return true;
 }
 
-// ── ir y venir en JSON ──────────────────────────────────────────────────────
+// ── ir y venir en JSON ──────────────────────────────────────────────
+//
+// Las claves van en inglés y no cambian con el idioma de la interfaz. Esto lo
+// lee un programa, no una persona.
 
 QJsonObject Peticion::aJson() const {
     QJsonObject o;
-    o.insert(QStringLiteral("orden"), nombre);
-    o.insert(QStringLiteral("argumentos"), QJsonArray::fromStringList(argumentos));
+    o.insert(QStringLiteral("command"), nombre);
+    o.insert(QStringLiteral("args"), QJsonArray::fromStringList(argumentos));
 
     QJsonObject ops;
     for (auto it = opciones.constBegin(); it != opciones.constEnd(); ++it)
         ops.insert(it.key(), it.value());
-    o.insert(QStringLiteral("opciones"), ops);
+    o.insert(QStringLiteral("options"), ops);
     return o;
 }
 
 Peticion Peticion::desdeJson(const QJsonObject& o) {
     Peticion r;
-    r.nombre = o.value(QStringLiteral("orden")).toString();
-    const QJsonArray args = o.value(QStringLiteral("argumentos")).toArray();
+    r.nombre = o.value(QStringLiteral("command")).toString();
+    const QJsonArray args = o.value(QStringLiteral("args")).toArray();
     for (const QJsonValue& v : args) r.argumentos.append(v.toString());
 
-    const QJsonObject ops = o.value(QStringLiteral("opciones")).toObject();
+    const QJsonObject ops = o.value(QStringLiteral("options")).toObject();
     for (auto it = ops.constBegin(); it != ops.constEnd(); ++it)
         r.opciones.insert(it.key(), it.value().toString());
     return r;
@@ -275,17 +371,17 @@ Peticion Peticion::desdeJson(const QJsonObject& o) {
 
 QJsonObject Respuesta::aJson() const {
     QJsonObject o;
-    o.insert(QStringLiteral("codigo"), codigo);
-    o.insert(QStringLiteral("texto"), texto);
-    if (!datos.isNull() && !datos.isUndefined()) o.insert(QStringLiteral("datos"), datos);
+    o.insert(QStringLiteral("code"), codigo);
+    o.insert(QStringLiteral("text"), texto);
+    if (!datos.isNull() && !datos.isUndefined()) o.insert(QStringLiteral("data"), datos);
     return o;
 }
 
 Respuesta Respuesta::desdeJson(const QJsonObject& o) {
     Respuesta r;
-    r.codigo = o.value(QStringLiteral("codigo")).toInt(salida::fallo);
-    r.texto = o.value(QStringLiteral("texto")).toString();
-    r.datos = o.value(QStringLiteral("datos"));
+    r.codigo = o.value(QStringLiteral("code")).toInt(salida::fallo);
+    r.texto = o.value(QStringLiteral("text")).toString();
+    r.datos = o.value(QStringLiteral("data"));
     return r;
 }
 

@@ -27,26 +27,26 @@ namespace {
 
 QJsonObject comoJson(const Resultado& r) {
     QJsonObject o;
-    o.insert(QStringLiteral("nombre"), r.nombre());
-    o.insert(QStringLiteral("ruta"), r.ruta());
-    o.insert(QStringLiteral("tipo"), r.esAplicacion ? QStringLiteral("aplicacion")
-                                    : r.entrada.esCarpeta() ? QStringLiteral("carpeta")
-                                                            : QStringLiteral("archivo"));
+    o.insert(QStringLiteral("name"), r.nombre());
+    o.insert(QStringLiteral("path"), r.ruta());
+    o.insert(QStringLiteral("type"), r.esAplicacion ? QStringLiteral("app")
+                                    : r.entrada.esCarpeta() ? QStringLiteral("folder")
+                                                            : QStringLiteral("file"));
     if (r.esAplicacion) {
         // De una aplicación interesa dónde está de verdad: lo que Windows usa
         // para nombrarla no siempre es un archivo.
         if (!r.app.ejecutable.isEmpty())
-            o.insert(QStringLiteral("ejecutable"), r.app.ejecutable);
+            o.insert(QStringLiteral("executable"), r.app.ejecutable);
         if (!r.app.version.isEmpty())
             o.insert(QStringLiteral("version"), r.app.version);
     } else {
         if (r.entrada.tamano != Entrada::tamanoDesconocido)
             o.insert(QStringLiteral("bytes"), static_cast<double>(r.entrada.tamano));
         if (r.entrada.modificado.isValid())
-            o.insert(QStringLiteral("modificado"),
+            o.insert(QStringLiteral("modified"),
                      r.entrada.modificado.toString(Qt::ISODate));
     }
-    o.insert(QStringLiteral("favorito"), r.favorito);
+    o.insert(QStringLiteral("favorite"), r.favorito);
     return o;
 }
 
@@ -101,6 +101,40 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
         return atenderComandos(orden);
     if (que == QLatin1String("config")) return atenderConfiguracion(orden);
     if (que == QLatin1String("doctor")) return atenderRevision(orden);
+
+    if (que == QLatin1String("install")) {
+        const QString queso = orden.argumentos.value(0);
+        const QList<Herramienta> salen = buscarHerramientas(queso);
+
+        QJsonArray lista;
+        for (const Herramienta& h : salen) {
+            QJsonObject o;
+            o.insert(QStringLiteral("id"), h.id);
+            o.insert(QStringLiteral("name"), h.nombre);
+            o.insert(QStringLiteral("what"), h.que);
+            o.insert(QStringLiteral("group"), h.grupo);
+            lista.append(o);
+        }
+
+        // Con `--list` solo se enseñan. Sin ella se abre la ventana con la
+        // lista puesta: elegir e instalar lo hace una persona, no un script.
+        if (!orden.tiene(QStringLiteral("list"))) {
+            m_ventana->mostrar();
+            m_ventana->establecerConsulta(
+                queso.isEmpty()
+                    ? palabrasDeInstalar().first()
+                    : QStringLiteral("%1 %2").arg(palabrasDeInstalar().first(), queso));
+        }
+
+        if (salen.isEmpty())
+            return Respuesta::ok(QStringLiteral("No hay ninguna que se llame así."),
+                                 lista);
+
+        QString texto;
+        for (const Herramienta& h : salen)
+            texto += QStringLiteral("%1  —  %2\n").arg(h.nombre, h.que);
+        return Respuesta::ok(texto.trimmed(), lista);
+    }
 
     // ── sistema ─────────────────────────────────────────────────────────
     if (que == QLatin1String("theme")) {
@@ -579,11 +613,11 @@ Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {
         // segundos. Se contesta con lo que el escaneo va contando.
         if (m_escaneando) {
             QJsonObject datos;
-            datos.insert(QStringLiteral("revisando"), true);
-            datos.insert(QStringLiteral("volumen"), m_ultimoProgreso.volumen);
-            datos.insert(QStringLiteral("guardados"),
+            datos.insert(QStringLiteral("scanning"), true);
+            datos.insert(QStringLiteral("drive"), m_ultimoProgreso.volumen);
+            datos.insert(QStringLiteral("indexed"),
                          static_cast<double>(m_ultimoProgreso.guardados));
-            datos.insert(QStringLiteral("segundos"),
+            datos.insert(QStringLiteral("seconds"),
                          static_cast<double>(m_ultimoProgreso.msTranscurridos / 1000));
             return Respuesta::ok(
                 QStringLiteral("Revisando %1 · %2 elementos hasta ahora")
@@ -596,19 +630,19 @@ Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {
 
         const EstadoIndice e = m_indice.estado();
         QJsonObject datos;
-        datos.insert(QStringLiteral("archivos"), static_cast<double>(e.archivos));
-        datos.insert(QStringLiteral("carpetas"), static_cast<double>(e.carpetas));
-        datos.insert(QStringLiteral("aplicaciones"), static_cast<double>(e.aplicaciones));
+        datos.insert(QStringLiteral("files"), static_cast<double>(e.archivos));
+        datos.insert(QStringLiteral("folders"), static_cast<double>(e.carpetas));
+        datos.insert(QStringLiteral("apps"), static_cast<double>(e.aplicaciones));
         datos.insert(QStringLiteral("bytes"), static_cast<double>(e.bytesEnDisco));
-        datos.insert(QStringLiteral("revisando"), m_escaneando);
+        datos.insert(QStringLiteral("scanning"), m_escaneando);
         if (e.ultimaRevision.isValid())
-            datos.insert(QStringLiteral("ultimaRevision"),
+            datos.insert(QStringLiteral("lastScan"),
                          e.ultimaRevision.toString(Qt::ISODate));
 
         // Lo que se guarda del texto de dentro de los archivos es, con
         // diferencia, lo que más ocupa: hay que poder verlo.
         const qint64 conTexto = m_indice.archivosConContenido();
-        datos.insert(QStringLiteral("conContenido"), static_cast<double>(conTexto));
+        datos.insert(QStringLiteral("withContent"), static_cast<double>(conTexto));
 
         QString texto = QStringLiteral("%1 archivos · %2 carpetas · %3 aplicaciones\n"
                                        "El índice ocupa %4")
@@ -665,8 +699,8 @@ Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {
             texto += QStringLiteral("  %1\n").arg(r.valor);
         }
 
-        datos.insert(QStringLiteral("dentro"), dentro);
-        datos.insert(QStringLiteral("fuera"), fuera);
+        datos.insert(QStringLiteral("included"), dentro);
+        datos.insert(QStringLiteral("excluded"), fuera);
         return Respuesta::ok(texto.trimmed(), datos);
     }
 
@@ -724,9 +758,9 @@ Respuesta AplicacionLemon::atenderComandos(const Peticion& orden) {
         if (que == QLatin1String("status")) {
             const bool viva = m_puente && m_puente->listo();
             QJsonObject datos;
-            datos.insert(QStringLiteral("abierta"), viva);
-            datos.insert(QStringLiteral("hayPuente"), PuentePowerShell::hayPuente());
-            if (viva) datos.insert(QStringLiteral("carpeta"), m_puente->carpeta());
+            datos.insert(QStringLiteral("running"), viva);
+            datos.insert(QStringLiteral("hasBridge"), PuentePowerShell::hayPuente());
+            if (viva) datos.insert(QStringLiteral("folder"), m_puente->carpeta());
             return Respuesta::ok(viva ? QStringLiteral("La sesión está abierta, en %1")
                                             .arg(m_puente->carpeta())
                                       : QStringLiteral("No hay sesión abierta."),
@@ -808,8 +842,8 @@ Respuesta AplicacionLemon::atenderComandos(const Peticion& orden) {
     }
 
     QJsonObject datos;
-    datos.insert(QStringLiteral("codigo"), codigo);
-    datos.insert(QStringLiteral("lineas"), QJsonArray::fromStringList(lineas));
+    datos.insert(QStringLiteral("exitCode"), codigo);
+    datos.insert(QStringLiteral("lines"), QJsonArray::fromStringList(lineas));
 
     Respuesta r;
     r.codigo = codigo == 0 ? salida::bien : salida::fallo;

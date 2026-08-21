@@ -173,8 +173,8 @@ int main(int argc, char** argv) {
                 QStringLiteral("No se pudo hablar con Lemon. Prueba a abrirlo.");
             if (enJson) {
                 QJsonObject o;
-                o.insert(QStringLiteral("codigo"), salida::sinLemon);
-                o.insert(QStringLiteral("texto"), queja);
+                o.insert(QStringLiteral("code"), salida::sinLemon);
+                o.insert(QStringLiteral("text"), queja);
                 salidaDeErrores()
                     << QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact))
                     << QLatin1Char('\n');

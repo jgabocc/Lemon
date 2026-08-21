@@ -1,0 +1,40 @@
+# What Lemon says, in English.
+#
+# This is the reference catalogue: it sets the keys and their order. Every other
+# language file must have exactly these keys — no more, no fewer — or the build
+# stops and says which one is missing.
+#
+# Format:
+#
+#   key = the text
+#   key.one   = one thing        # plural: both forms are required
+#   key.other = {n} things
+#
+# Placeholders are named — {n}, {name} — never positional. Word order changes
+# from one language to another, and a sentence glued together from pieces can
+# only be right in the language it was glued in.
+#
+# Keys never change once they ship. The text can change freely; the key is what
+# the code says.
+#
+# Two things that must not go in here: anything a machine reads (--json keys,
+# command names, settings keys) and anything nobody sees.
+
+# ── the window ──────────────────────────────────────────────────────────────
+ventana.marcador = Search your computer
+ventana.nada = Nothing goes by that name
+ventana.pensando = Looking…
+
+# ── the footer ──────────────────────────────────────────────────────────────
+pie.elementos.one = {n} item
+pie.elementos.other = {n} items
+pie.mirando = Lemon is going through your disks
+pie.mirando.detalle = Search works while it does. What is already indexed shows up; the rest turns up as it goes.
+
+# ── the console ─────────────────────────────────────────────────────────────
+cli.abierto = Lemon is open.
+cli.escondido = Lemon is hidden.
+cli.cerrando = Lemon is closing.
+cli.noEstaba = Lemon was not open.
+cli.yaEscondido = Lemon was already hidden.
+cli.sinLemon = Could not reach Lemon. Try opening it.

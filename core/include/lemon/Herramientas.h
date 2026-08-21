@@ -14,6 +14,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 namespace lemon {
 
@@ -30,8 +31,11 @@ const QList<Herramienta>& herramientas();
 // Las que casan con lo escrito. Sin texto, todas.
 QList<Herramienta> buscarHerramientas(const QString& texto, int limite = 0);
 
+// Las palabras que abren el modo de instalar. La primera es la canónica.
+QStringList palabrasDeInstalar();
+
 // ¿Lo que se ha escrito pide instalar algo? Deja en `restoFuera` lo que va
-// detrás de la palabra.
+// detrás de la palabra. Vale cualquiera de las de arriba.
 bool pideInstalar(const QString& texto, QString* restoFuera = nullptr);
 
 }  // namespace lemon

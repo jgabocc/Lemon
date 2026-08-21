@@ -1,0 +1,28 @@
+# Lo que Lemon dice, en español.
+#
+# Las claves son las de `en.txt`, todas y sin ninguna de más. Si falta una, la
+# compilación se para y dice cuál: caer al otro idioma en silencio dejaría media
+# ventana en cada uno, y eso no lo ve nadie hasta que lo ve un usuario.
+#
+# Los marcadores van por su nombre —{n}, {nombre}—, nunca por su posición. El
+# orden de las palabras cambia de una lengua a otra, y una frase pegada a trozos
+# solo puede salir bien en la lengua en que se pegó.
+
+# ── la ventana ──────────────────────────────────────────────────────────────
+ventana.marcador = Busca en tu equipo
+ventana.nada = No hay nada que se llame así
+ventana.pensando = Mirando…
+
+# ── el pie ──────────────────────────────────────────────────────────────────
+pie.elementos.one = {n} elemento
+pie.elementos.other = {n} elementos
+pie.mirando = Lemon está mirando tus discos
+pie.mirando.detalle = Puedes buscar mientras tanto. Lo que ya está sale ahora; el resto va apareciendo.
+
+# ── la consola ──────────────────────────────────────────────────────────────
+cli.abierto = Lemon está abierto.
+cli.escondido = Lemon se escondió.
+cli.cerrando = Lemon se cierra.
+cli.noEstaba = Lemon no estaba abierto.
+cli.yaEscondido = Lemon ya estaba escondido.
+cli.sinLemon = No se pudo hablar con Lemon. Prueba a abrirlo.

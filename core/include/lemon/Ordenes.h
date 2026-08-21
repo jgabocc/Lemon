@@ -33,17 +33,23 @@ struct Opcion {
     bool llevaValor = false;
     QString queHace;
     QString ejemploDelValor;
+    QStringList alias;    // "limite", que sigue valiendo
 };
 
 // Una orden del catálogo.
+//
+// El nombre es siempre el inglés. Los alias son los nombres de siempre en
+// español: valen igual y van a seguir valiendo, pero lo que viaja por dentro,
+// lo que sale en `--json` y lo que se documenta es el canónico.
 struct DefinicionOrden {
-    QString nombre;         // "search", "index status"…
+    QString nombre;         // "search", "index"…
     QString queHace;
     QString comoSeUsa;      // "lemon search <consulta> [opciones]"
     int argumentosMinimos = 0;
     int argumentosMaximos = 0;  // -1 para "los que hagan falta"
     QList<Opcion> opciones;
     QStringList ejemplos;
+    QStringList alias;
 };
 
 // Lo que se pidió, ya entendido.
@@ -78,9 +84,22 @@ struct Respuesta {
     static Respuesta error(const QString& texto, int codigo = salida::fallo);
 };
 
+// ── por qué la consola está en inglés ─────────────────────────────────
+//
+// La ventana habla el idioma de quien la mira. La consola no: es un contrato.
+// Un script de integración continua, un archivo de tareas o el apunte que
+// alguien dejó en un ticket no pueden dejar de funcionar porque la máquina
+// donde corren tenga otro idioma puesto.
+//
+// Así que los nombres canónicos —de las órdenes, de las banderas y de las claves
+// de `--json`— son ingleses y no cambian nunca. Los nombres en español siguen
+// valiendo como alias permanentes: quien ya tenga algo escrito no tiene por
+// qué reescribirlo.
+
 // El catálogo entero, en el orden en que se enseña en la ayuda.
 const QList<DefinicionOrden>& catalogoDeOrdenes();
-// La definición de una orden, o nullptr si no existe.
+// La definición de una orden, o nullptr si no existe. Entiende tanto el nombre
+// canónico como cualquiera de sus alias.
 const DefinicionOrden* buscarOrden(const QString& nombre);
 
 // Entiende lo que se escribió en la consola. `argumentos` no incluye el nombre

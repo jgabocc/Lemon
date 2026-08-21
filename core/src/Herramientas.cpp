@@ -6,9 +6,12 @@ namespace lemon {
 
 namespace {
 
-// La palabra con la que se piden. En castellano y sin jerga: nadie tiene que
-// saber cómo se llama por dentro el instalador de Windows.
-const char kPalabra[] = "instalar";
+// Las palabras con las que se piden. Sin jerga en ninguna de las dos: nadie
+// tiene que saber cómo se llama por dentro el instalador de Windows.
+//
+// Van las dos a la vez, no la del idioma que esté puesto. Quien trabaja en
+// inglés y tiene la ventana en español escribe «install» sin pensarlo, y al
+// revés; que una de las dos no responda solo parecería un fallo.
 
 const QList<Herramienta>& catalogo() {
     static const QList<Herramienta> kTodas = {
@@ -179,19 +182,26 @@ const QList<Herramienta>& catalogo() {
 
 const QList<Herramienta>& herramientas() { return catalogo(); }
 
+QStringList palabrasDeInstalar() {
+    return {QStringLiteral("install"), QStringLiteral("instalar")};
+}
+
 bool pideInstalar(const QString& texto, QString* restoFuera) {
     const QString limpio = texto.trimmed();
-    const QString palabra = QString::fromLatin1(kPalabra);
-    if (plegar(limpio) == palabra) {
-        if (restoFuera) restoFuera->clear();
+    const QString plegado = plegar(limpio);
+
+    for (const QString& palabra : palabrasDeInstalar()) {
+        if (plegado == palabra) {
+            if (restoFuera) restoFuera->clear();
+            return true;
+        }
+        // Con algo detrás hace falta el espacio: "instalarme" no pide nada.
+        const QString conEspacio = palabra + QLatin1Char(' ');
+        if (!plegado.startsWith(conEspacio)) continue;
+        if (restoFuera) *restoFuera = limpio.mid(conEspacio.size()).trimmed();
         return true;
     }
-    // Con algo detrás hace falta el espacio: "instalarme" no pide nada.
-    const QString conEspacio = palabra + QLatin1Char(' ');
-    const QString plegado = plegar(limpio);
-    if (!plegado.startsWith(conEspacio)) return false;
-    if (restoFuera) *restoFuera = limpio.mid(conEspacio.size()).trimmed();
-    return true;
+    return false;
 }
 
 QList<Herramienta> buscarHerramientas(const QString& texto, int limite) {

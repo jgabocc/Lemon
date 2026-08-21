@@ -4,6 +4,7 @@
 // con un código distinto según el motivo, sin tener que hablar con nadie: si
 // para saber que te has equivocado hace falta que Lemon esté corriendo, la
 // consola no sirve para un script.
+#include <QSet>
 #include <QtTest>
 
 #include "lemon/Ordenes.h"
@@ -23,12 +24,20 @@ private slots:
     void laAyudaHablaDeTodas();
     void laPeticionVaYVuelveEnJson();
     void laRespuestaVaYVuelveEnJson();
+
+    // La consola es contrato, y el contrato manda en ingles.
+    void losNombresCanonicosVanEnIngles();
+    void losNombresDeSiempreSiguenValiendo();
+    void lasBanderasDeSiempreTambien();
+    void loQueViajaEsSiempreLoCanonico();
+    void ningunAliasTapaUnaOrden();
+    void lasClavesDeJsonVanEnIngles();
 };
 
 void PruebaOrdenes::estanTodasLasDeLaEspecificacion() {
     // Las de la sección 4, una por una.
     const QStringList esperadas = {
-        QStringLiteral("clip"),
+        QStringLiteral("clip"),      QStringLiteral("install"),
         QStringLiteral("show"),      QStringLiteral("hide"),
         QStringLiteral("toggle"),    QStringLiteral("quit"),
         QStringLiteral("search"),    QStringLiteral("open"),
@@ -187,6 +196,122 @@ void PruebaOrdenes::laRespuestaVaYVuelveEnJson() {
     const QList<int> codigos = {salida::bien, salida::fallo, salida::malEscrito,
                                 salida::noEsta, salida::sinLemon};
     QCOMPARE(QSet<int>(codigos.constBegin(), codigos.constEnd()).size(), codigos.size());
+}
+
+// Un script de integracion continua no puede depender del idioma de quien lo
+// escribio: los nombres de las ordenes y de las banderas son ASCII y en ingles.
+void PruebaOrdenes::losNombresCanonicosVanEnIngles() {
+    for (const DefinicionOrden& d : catalogoDeOrdenes()) {
+        for (const QChar c : d.nombre)
+            QVERIFY2(c.unicode() < 128,
+                     qPrintable(QStringLiteral("la orden %1 no es ASCII").arg(d.nombre)));
+        for (const Opcion& o : d.opciones)
+            for (const QChar c : o.nombre)
+                QVERIFY2(c.unicode() < 128,
+                         qPrintable(QStringLiteral("la bandera --%1 de %2 no es ASCII")
+                                        .arg(o.nombre, d.nombre)));
+    }
+
+    // Y estan las que la fase 0 nombra una por una.
+    for (const QString& cual :
+         {QStringLiteral("install"), QStringLiteral("search"), QStringLiteral("open"),
+          QStringLiteral("fav"), QStringLiteral("clip"), QStringLiteral("index"),
+          QStringLiteral("run"), QStringLiteral("config"), QStringLiteral("doctor")}) {
+        const DefinicionOrden* d = buscarOrden(cual);
+        QVERIFY2(d, qPrintable(QStringLiteral("falta %1").arg(cual)));
+        QCOMPARE(d->nombre, cual);
+    }
+}
+
+// Los de siempre no estan en desuso: valen y van a seguir valiendo.
+void PruebaOrdenes::losNombresDeSiempreSiguenValiendo() {
+    const QList<QPair<QString, QString>> pares = {
+        {QStringLiteral("buscar"), QStringLiteral("search")},
+        {QStringLiteral("abrir"), QStringLiteral("open")},
+        {QStringLiteral("instalar"), QStringLiteral("install")},
+        {QStringLiteral("favoritos"), QStringLiteral("fav")},
+        {QStringLiteral("portapapeles"), QStringLiteral("clip")},
+        {QStringLiteral("indice"), QStringLiteral("index")},
+        {QStringLiteral("ejecutar"), QStringLiteral("run")},
+        {QStringLiteral("configuracion"), QStringLiteral("config")},
+        {QStringLiteral("salir"), QStringLiteral("quit")},
+    };
+    for (const auto& par : pares) {
+        const DefinicionOrden* d = buscarOrden(par.first);
+        QVERIFY2(d, qPrintable(QStringLiteral("%1 dejo de valer").arg(par.first)));
+        QCOMPARE(d->nombre, par.second);
+    }
+}
+
+void PruebaOrdenes::lasBanderasDeSiempreTambien() {
+    Peticion orden;
+    QString error;
+    QVERIFY2(analizarOrden({QStringLiteral("buscar"), QStringLiteral("factura"),
+                            QStringLiteral("--limite"), QStringLiteral("5"),
+                            QStringLiteral("--contenido")},
+                           &orden, &error),
+             qPrintable(error));
+
+    // Lo que llega dentro es siempre lo canonico.
+    QCOMPARE(orden.nombre, QStringLiteral("search"));
+    QCOMPARE(orden.valor(QStringLiteral("limit")), QStringLiteral("5"));
+    QVERIFY(orden.tiene(QStringLiteral("content")));
+    QVERIFY(!orden.tiene(QStringLiteral("contenido")));
+
+    // Y la forma con igual tambien.
+    Peticion otra;
+    QVERIFY(analizarOrden({QStringLiteral("search"), QStringLiteral("x"),
+                           QStringLiteral("--limite=7")},
+                          &otra, &error));
+    QCOMPARE(otra.numero(QStringLiteral("limit"), 0), 7);
+}
+
+void PruebaOrdenes::loQueViajaEsSiempreLoCanonico() {
+    Peticion orden;
+    QString error;
+    QVERIFY(analizarOrden({QStringLiteral("portapapeles"), QStringLiteral("list")},
+                          &orden, &error));
+
+    const Peticion vuelta = Peticion::desdeJson(orden.aJson());
+    QCOMPARE(vuelta.nombre, QStringLiteral("clip"));
+}
+
+// Si un alias se llamara igual que otra orden, escribirlo dejaria de hacer lo
+// que hace desde siempre.
+void PruebaOrdenes::ningunAliasTapaUnaOrden() {
+    QSet<QString> canonicos;
+    for (const DefinicionOrden& d : catalogoDeOrdenes()) canonicos.insert(d.nombre);
+
+    QSet<QString> vistos;
+    for (const DefinicionOrden& d : catalogoDeOrdenes()) {
+        for (const QString& a : d.alias) {
+            QVERIFY2(!canonicos.contains(a),
+                     qPrintable(QStringLiteral("el alias %1 tapa una orden").arg(a)));
+            QVERIFY2(!vistos.contains(a),
+                     qPrintable(QStringLiteral("el alias %1 esta dos veces").arg(a)));
+            vistos.insert(a);
+        }
+    }
+}
+
+// `--json` lo lee un programa. Sus claves no cambian con el idioma.
+void PruebaOrdenes::lasClavesDeJsonVanEnIngles() {
+    Peticion orden;
+    orden.nombre = QStringLiteral("search");
+    orden.argumentos = {QStringLiteral("factura")};
+    orden.opciones.insert(QStringLiteral("limit"), QStringLiteral("5"));
+
+    const QJsonObject o = orden.aJson();
+    QCOMPARE(o.keys(), QStringList({QStringLiteral("args"), QStringLiteral("command"),
+                                    QStringLiteral("options")}));
+
+    const QJsonObject r = Respuesta::ok(QStringLiteral("hecho"), 1).aJson();
+    QCOMPARE(r.keys(), QStringList({QStringLiteral("code"), QStringLiteral("data"),
+                                    QStringLiteral("text")}));
+
+    // Y de vuelta se entienden.
+    QCOMPARE(Peticion::desdeJson(o).valor(QStringLiteral("limit")), QStringLiteral("5"));
+    QCOMPARE(Respuesta::desdeJson(r).texto, QStringLiteral("hecho"));
 }
 
 LEMON_PRUEBA(PruebaOrdenes);

@@ -1,3 +1,34 @@
+# ── el catálogo de textos ───────────────────────────────────────
+#
+# Se arma antes de compilar, a partir de `textos/<idioma>.txt`. Si un texto
+# está en un idioma y no en el otro, la compilación se para y dice cuál falta.
+#
+# Va con `cmake -P` y no con un programa aparte a propósito: CMake ya hace
+# falta para compilar, y añadir una dependencia nueva para leer un archivo de
+# texto no sale a cuenta.
+set(LEMON_TEXTOS_ENTRADA ${CMAKE_CURRENT_SOURCE_DIR}/textos)
+set(LEMON_TEXTOS_SALIDA ${CMAKE_CURRENT_BINARY_DIR}/textos)
+set(LEMON_IDIOMAS "en;es")
+
+file(GLOB LEMON_TEXTOS_FUENTES ${LEMON_TEXTOS_ENTRADA}/*.txt)
+
+execute_process(
+  COMMAND ${CMAKE_COMMAND}
+          -DENTRADA=${LEMON_TEXTOS_ENTRADA}
+          -DSALIDA=${LEMON_TEXTOS_SALIDA}
+          "-DIDIOMAS=${LEMON_IDIOMAS}"
+          -P ${CMAKE_SOURCE_DIR}/cmake/GenerarTextos.cmake
+  RESULT_VARIABLE LEMON_TEXTOS_RESULTADO
+  OUTPUT_VARIABLE LEMON_TEXTOS_DIJO
+  ERROR_VARIABLE LEMON_TEXTOS_DIJO)
+if(NOT LEMON_TEXTOS_RESULTADO EQUAL 0)
+  message(FATAL_ERROR "${LEMON_TEXTOS_DIJO}")
+endif()
+message(STATUS "${LEMON_TEXTOS_DIJO}")
+
+# Cambiar un texto vuelve a lanzar cmake, que es lo que rehace el catálogo.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LEMON_TEXTOS_FUENTES})
+
 # lemon-core — el núcleo. Sabe de índice, búsqueda, ajustes y acciones.
 # No conoce Qt Widgets ni la consola: la ventana y el CLI son dos fachadas
 # sobre esta misma biblioteca.
@@ -15,6 +46,7 @@ add_library(lemon-core STATIC
   include/lemon/Aplicaciones.h
   include/lemon/LectorDeContenido.h
   include/lemon/Ordenes.h
+  include/lemon/Textos.h
   include/lemon/ProgresoDeTexto.h
   include/lemon/PuentePowerShell.h
   include/lemon/plataforma/AtajoGlobal.h
@@ -36,6 +68,8 @@ add_library(lemon-core STATIC
   src/Aplicaciones.cpp
   src/LectorDeContenido.cpp
   src/Ordenes.cpp
+  src/Textos.cpp
+  ${LEMON_TEXTOS_SALIDA}/Catalogo.cpp
   src/ProgresoDeTexto.cpp
   src/PuentePowerShell.cpp
   src/plataforma/AtajoGlobal.cpp
@@ -48,7 +82,11 @@ add_library(lemon-core STATIC
   src/plataforma/IntegracionOtros.cpp
 )
 
-target_include_directories(lemon-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# `Claves.h` sale generado y lo incluye `Textos.h`, que es pública: la carpeta
+# tiene que verse desde fuera. `Catalogo.h` no, que es cosa de dentro.
+target_include_directories(lemon-core
+  PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${LEMON_TEXTOS_SALIDA}
+  PRIVATE ${LEMON_TEXTOS_SALIDA})
 target_link_libraries(lemon-core PUBLIC Qt6::Core Qt6::Gui Qt6::Network PRIVATE sqlite3 lemon-avisos)
 
 if(WIN32)
