@@ -10,6 +10,7 @@
 #include <QScreen>
 
 #include "Fuentes.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -139,7 +140,7 @@ void Recorte::paintEvent(QPaintEvent*) {
         p.setFont(Fuentes::interfaz(13.0));
         p.setPen(m_tema.texto);
         p.drawText(rect(), Qt::AlignCenter,
-                   QStringLiteral("Arrastra para recortar  ·  Escape para salir"));
+                   T(Txt::recorte_ayuda));
     }
 }
 

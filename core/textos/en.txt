@@ -38,3 +38,99 @@ cli.cerrando = Lemon is closing.
 cli.noEstaba = Lemon was not open.
 cli.yaEscondido = Lemon was already hidden.
 cli.sinLemon = Could not reach Lemon. Try opening it.
+
+# ── the welcome tour ──────────────────────────────────────────────────────────
+bienvenida.atajo = Alt + Space
+bienvenida.atajo.texto = That opens Lemon, wherever you are. The same keys close it.
+bienvenida.escribir = Type and it appears
+bienvenida.escribir.texto = Whatever is on your computer, as you type. You do not have to get the whole name right.
+bienvenida.pestanas = Show only what you want
+bienvenida.pestanas.texto = Apps, files or your favourites. Switch with the mouse or with Tab.
+bienvenida.lista = Enter opens it
+bienvenida.lista.texto = The arrows walk the list and a click shows the details: size, date, what opens it.
+bienvenida.trucos = And it does more
+bienvenida.trucos.texto = «*.jpg» searches by kind · «5*5» does the sum · «> » runs a command · «install git» puts tools on your computer.
+bienvenida.ajustes = All of it can change
+bienvenida.ajustes.texto = The keys, the theme, where it shows up, what it searches. In here, and it takes effect right away.
+bienvenida.paso = {n} of {total}
+bienvenida.siguiente = Next
+bienvenida.entendido = Got it
+
+# ── buttons and small things ──────────────────────────────────────────────────
+boton.ajustes = Settings
+boton.volver = Back
+recorte.ayuda = Drag to crop  ·  Escape to leave
+orden.noSeEntiende = That was not understood.
+orden.noListo = Lemon is not ready yet.
+
+# ── the footer, and what each key does ────────────────────────────────────────
+atajo.elegir = choose
+atajo.detalles = details
+atajo.abrir = open
+atajo.web = search the web
+atajo.abre = opens {que}
+atajo.abreCarpeta = opens the folder
+atajo.clic = Click
+atajo.dobleClic = Double click
+atajo.pega = pastes where you were
+atajo.fija = pin or unpin
+atajo.edita = edit
+atajo.quita = remove
+atajo.ejecuta = run
+atajo.nuevaLinea = new line
+atajo.comandoAnterior = previous command
+atajo.copiaSalida = copy the output
+atajo.salirSesion = leave the session
+atajo.abreSesion = opens the session and runs
+atajo.vuelveABuscar = back to search
+tecla.suprimir = Del
+pie.sesionActiva = session running
+pie.resultados.one = {n} result
+pie.resultados.other = {n} results
+
+# ── what a result says ────────────────────────────────────────────────────────
+resultado.aplicacion = App
+resultado.appInstalada = Installed app
+resultado.carpeta = Folder
+resultado.archivos.one = {n} file
+resultado.archivos.other = {n} files
+resultado.navegador = default browser
+grupo.patron = Pattern {patron}
+grupo.coincidencias.one = {n} match
+grupo.coincidencias.other = {n} matches
+web.buscar = Search the web for «{que}»
+
+# ── when something happened ───────────────────────────────────────────────────
+cuando.instante = just now
+cuando.minutos.one = {n} min ago
+cuando.minutos.other = {n} min ago
+cuando.horas.one = {n} h ago
+cuando.horas.other = {n} h ago
+cuando.ayer = yesterday
+cuando.dias.one = {n} day ago
+cuando.dias.other = {n} days ago
+
+# ── the groups the list makes ─────────────────────────────────────────────────
+grupo.aplicaciones = Apps
+grupo.archivos = Files
+grupo.carpetas = Folders
+grupo.favoritos = Favourites
+grupo.cuentas = Sums
+grupo.ultimo = Recent
+grupo.instalar = To install
+grupo.copiado = What you copied
+
+# ── more of the list, and the clipboard ───────────────────────────────────────
+grupo.recientes = Recent
+grupo.web = Web
+grupo.patron.solo = Pattern
+grupo.cuenta = Sum
+clip.captura = Screenshot {ancho} × {alto}
+clip.lineas.one = {n} line · {peso}
+clip.lineas.other = {n} lines · {peso}
+sesion.noSeAbre = The command session could not start.
+sesion.ejecutando = Running {que}
+sesion.trabajando = Working
+sesion.cortado = Stopped
+sesion.terminado = ✓ Done
+sesion.acabaMal = Ended with problems · code {codigo}

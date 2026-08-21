@@ -11,6 +11,7 @@
 
 #include "lemon/Calculadora.h"
 #include "lemon/Indice.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -237,17 +238,17 @@ int anclaDe(const QByteArray& aguja, const quint32* frecuencia) {
 
 QString nombreDeGrupo(ClaseGrupo g) {
     switch (g) {
-        case ClaseGrupo::Aplicaciones: return QStringLiteral("Aplicaciones");
-        case ClaseGrupo::Carpetas:     return QStringLiteral("Carpetas");
-        case ClaseGrupo::Archivos:     return QStringLiteral("Archivos");
-        case ClaseGrupo::Favoritos:    return QStringLiteral("Favoritos");
-        case ClaseGrupo::Recientes:    return QStringLiteral("Recientes");
-        case ClaseGrupo::Patron:       return QStringLiteral("Patrón");
-        case ClaseGrupo::Web:          return QStringLiteral("Web");
-        case ClaseGrupo::Cuenta:       return QStringLiteral("Cuenta");
-        case ClaseGrupo::Actividad:    return QStringLiteral("Lo último");
-        case ClaseGrupo::Herramientas: return QStringLiteral("Para instalar");
-        case ClaseGrupo::Portapapeles: return QStringLiteral("Lo que copiaste");
+        case ClaseGrupo::Aplicaciones: return T(Txt::grupo_aplicaciones);
+        case ClaseGrupo::Carpetas:     return T(Txt::grupo_carpetas);
+        case ClaseGrupo::Archivos:     return T(Txt::grupo_archivos);
+        case ClaseGrupo::Favoritos:    return T(Txt::grupo_favoritos);
+        case ClaseGrupo::Recientes:    return T(Txt::grupo_recientes);
+        case ClaseGrupo::Patron:       return T(Txt::grupo_patron_solo);
+        case ClaseGrupo::Web:          return T(Txt::grupo_web);
+        case ClaseGrupo::Cuenta:       return T(Txt::grupo_cuenta);
+        case ClaseGrupo::Actividad:    return T(Txt::grupo_ultimo);
+        case ClaseGrupo::Herramientas: return T(Txt::grupo_instalar);
+        case ClaseGrupo::Portapapeles: return T(Txt::grupo_copiado);
     }
     return {};
 }

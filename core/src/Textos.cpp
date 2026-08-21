@@ -1,6 +1,7 @@
 #include "lemon/Textos.h"
 
 #include <QLocale>
+#include <QTextBoundaryFinder>
 
 #include "Catalogo.h"
 
@@ -141,6 +142,23 @@ QString fechaYHora(const QDateTime& cuando) {
 }
 
 QString region() { return comoAqui().name(); }
+
+QString recortar(const QString& texto, int cuantasLetras) {
+    if (cuantasLetras <= 0) return {};
+
+    // Se cuentan grafemas: lo que una persona llama «una letra» puede ocupar
+    // varias posiciones en la cadena, y cortar entre medias rompe el símbolo.
+    QTextBoundaryFinder letras(QTextBoundaryFinder::Grapheme, texto);
+    int cuantas = 0;
+    int corte = -1;
+    while (letras.toNextBoundary() > 0) {
+        ++cuantas;
+        if (cuantas == cuantasLetras - 1) corte = letras.position();
+        if (cuantas > cuantasLetras) break;
+    }
+    if (cuantas <= cuantasLetras || corte < 0) return texto;
+    return texto.left(corte) + QStringLiteral("\u2026");
+}
 
 }  // namespace Formato
 

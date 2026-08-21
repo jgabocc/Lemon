@@ -7,6 +7,7 @@
 #include "Fuentes.h"
 #include "ModeloResultados.h"
 #include "ProveedorIconos.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -180,7 +181,7 @@ void DelegadoResultado::pintarWeb(QPainter* p, const QStyleOptionViewItem& opcio
     p->setPen(m_tema.textoTenue);
     p->drawText(QRect(textoX, area.top() + 21, area.width() - textoX - 70, 14),
                 Qt::AlignLeft | Qt::AlignVCenter,
-                QStringLiteral("navegador predeterminado"));
+                T(Txt::resultado_navegador));
 
     // La etiqueta "Enter" a la derecha.
     p->setFont(Fuentes::interfaz(9.5));
@@ -310,12 +311,13 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
     QString arriba, abajo;
     if (r.esAplicacion) {
         arriba = r.app.version;
-        abajo = QStringLiteral("Aplicación");
+        abajo = T(Txt::resultado_aplicacion);
     } else if (r.entrada.esCarpeta()) {
         arriba = r.entrada.tamano >= 0 ? comoTamano(r.entrada.tamano) : QString();
         abajo = r.entrada.elementos >= 0
-                    ? QStringLiteral("%1 archivos").arg(comoNumero(r.entrada.elementos))
-                    : QStringLiteral("Carpeta");
+                    ? F(Txt::resultado_archivos, r.entrada.elementos)
+                          .con(QStringLiteral("n"), qint64(r.entrada.elementos))
+                    : T(Txt::resultado_carpeta);
     } else {
         arriba = r.entrada.tamano >= 0 ? comoTamano(r.entrada.tamano) : QString();
         abajo = comoFecha(r.entrada.modificado);
@@ -410,7 +412,7 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
     } else if (r.esCuenta() || r.esActividad()) {
         debajo = r.subtitulo;
     } else if (r.esAplicacion) {
-        debajo = r.app.ejecutable.isEmpty() ? QStringLiteral("Aplicación instalada")
+        debajo = r.app.ejecutable.isEmpty() ? T(Txt::resultado_appInstalada)
                                             : r.app.ejecutable;
     } else {
         debajo = r.entrada.carpetaContenedora();

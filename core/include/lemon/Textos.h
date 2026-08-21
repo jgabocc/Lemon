@@ -93,6 +93,13 @@ QString fechaYHora(const QDateTime& cuando);
 // España sigue queriendo ver sus fechas como las escribe.
 QString region();
 
+// Recorta un texto a lo ancho que quepa, sin partir nada por la mitad.
+//
+// `left(31)` cuenta unidades de UTF-16, no letras: parte por dentro un emoji o
+// una letra con su acento aparte, y lo que sale es un símbolo roto. Aquí se
+// cuenta por letras de verdad, tal como las ve quien mira.
+QString recortar(const QString& texto, int cuantasLetras);
+
 }  // namespace Formato
 
 }  // namespace lemon

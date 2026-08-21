@@ -6,6 +6,7 @@
 #include <QTextLayout>
 
 #include "Fuentes.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -418,13 +419,13 @@ void BloqueComando::paintEvent(QPaintEvent*) {
     QString remate;
     if (m_cancelado) {
         p.setPen(m_tema.pulpa);
-        remate = QStringLiteral("Cortado");
+        remate = T(Txt::sesion_cortado);
     } else if (m_codigo == 0) {
         p.setPen(m_tema.brote);
-        remate = QStringLiteral("✓ Terminado");
+        remate = T(Txt::sesion_terminado);
     } else {
         p.setPen(m_tema.peligro);
-        remate = QStringLiteral("Terminó con problemas · código %1").arg(m_codigo);
+        remate = F(Txt::sesion_acabaMal).con(QStringLiteral("codigo"), m_codigo);
     }
     const int anchoRemate = fmChica.horizontalAdvance(remate);
     p.drawText(QRect(sangriaDeLaSalida(), y, anchoRemate, fmChica.height()),

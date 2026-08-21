@@ -11,6 +11,7 @@
 #include <QSaveFile>
 
 #include "lemon/Ajustes.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -115,13 +116,13 @@ bool PuentePowerShell::arrancar() {
             &PuentePowerShell::alTerminarElProceso);
     connect(m_proceso.get(), &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
         if (m_listo) return;  // ya se dirá al terminar
-        emit averia(QStringLiteral("No se pudo abrir la sesión de comandos."));
+        emit averia(T(Txt::sesion_noSeAbre));
     });
 
     m_proceso->start(exe, QStringList());
     if (!m_proceso->waitForStarted(5000)) {
         m_proceso.reset();
-        emit averia(QStringLiteral("No se pudo abrir la sesión de comandos."));
+        emit averia(T(Txt::sesion_noSeAbre));
         return false;
     }
     return true;

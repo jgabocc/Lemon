@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalSocket>
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -88,7 +89,7 @@ void ServidorOrdenes::alLlegarAlguien() {
         }
 
         Respuesta respuesta = Respuesta::error(
-            QStringLiteral("No se entendió lo que se pidió."), salida::malEscrito);
+            T(Txt::orden_noSeEntiende), salida::malEscrito);
 
         const int corte = entrada.indexOf('\n');
         if (corte >= 0) {
@@ -99,7 +100,7 @@ void ServidorOrdenes::alLlegarAlguien() {
                 const Peticion orden = Peticion::desdeJson(doc.object());
                 respuesta = m_atendedor
                                 ? m_atendedor(orden)
-                                : Respuesta::error(QStringLiteral("Lemon no está listo."),
+                                : Respuesta::error(T(Txt::orden_noListo),
                                                    salida::fallo);
             }
         }

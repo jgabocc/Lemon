@@ -2,47 +2,43 @@
 
 #include <QDateTime>
 #include <QLocale>
+#include "lemon/Textos.h"
 
 namespace lemon {
 
-namespace {
-constexpr qint64 KB = 1024;
-constexpr qint64 MB = KB * 1024;
-constexpr qint64 GB = MB * 1024;
-
-QString conComa(double v) {
-    // Los decimales van con coma, como en el resto de la interfaz.
-    return QString::number(v, 'f', 1).replace(QLatin1Char('.'), QLatin1Char(','));
-}
-}  // namespace
+// Un tamaño, un número y una fecha se escriben distinto en cada país.
+//
+// Esto estaba escrito a mano: separador de millares fino siempre, decimales con
+// coma siempre, fechas en dd/MM/yyyy siempre. Leído desde Alemania, Francia o
+// Estados Unidos, todo eso está mal. Ahora sale de las costumbres del sistema.
 
 QString comoTamano(qint64 bytes) {
     if (bytes < 0) return {};
-    if (bytes >= GB) return conComa(double(bytes) / GB) + QStringLiteral(" GB");
-    if (bytes >= MB) return conComa(double(bytes) / MB) + QStringLiteral(" MB");
-    if (bytes >= KB) return QString::number((bytes + KB / 2) / KB) + QStringLiteral(" KB");
-    return QString::number(bytes) + QStringLiteral(" B");
+    return Formato::tamano(bytes);
 }
 
-QString comoNumero(qint64 n) {
-    // Separador de millares fino, como "1 284 617" en la maqueta.
-    QString s = QString::number(n);
-    for (int i = s.size() - 3; i > 0; i -= 3) s.insert(i, QChar(0x202F));
-    return s;
-}
+QString comoNumero(qint64 n) { return Formato::numero(n); }
 
 QString comoFecha(const QDateTime& cuando) {
     if (!cuando.isValid()) return {};
     const QDateTime ahora = QDateTime::currentDateTimeUtc();
     const qint64 minutos = cuando.secsTo(ahora) / 60;
 
-    if (minutos < 0) return cuando.toLocalTime().toString(QStringLiteral("dd/MM/yyyy"));
-    if (minutos < 2) return QStringLiteral("hace un instante");
-    if (minutos < 60) return QStringLiteral("hace %1 min").arg(minutos);
-    if (minutos < 60 * 24) return QStringLiteral("hace %1 h").arg(minutos / 60);
-    if (minutos < 60 * 48) return QStringLiteral("ayer");
-    if (minutos < 60 * 24 * 8) return QStringLiteral("hace %1 días").arg(minutos / (60 * 24));
-    return cuando.toLocalTime().toString(QStringLiteral("dd/MM/yyyy"));
+    // De hace poco se dice cuánto hace; de hace tiempo, el día.
+    if (minutos < 0) return Formato::fecha(cuando.toLocalTime());
+    if (minutos < 2) return T(Txt::cuando_instante);
+    if (minutos < 60)
+        return F(Txt::cuando_minutos, int(minutos)).con(QStringLiteral("n"), int(minutos));
+    if (minutos < 60 * 24) {
+        const int horas = int(minutos / 60);
+        return F(Txt::cuando_horas, horas).con(QStringLiteral("n"), horas);
+    }
+    if (minutos < 60 * 48) return T(Txt::cuando_ayer);
+    if (minutos < 60 * 24 * 8) {
+        const int dias = int(minutos / (60 * 24));
+        return F(Txt::cuando_dias, dias).con(QStringLiteral("n"), dias);
+    }
+    return Formato::fecha(cuando.toLocalTime());
 }
 
 // ── modelo ──────────────────────────────────────────────────────────────────
@@ -67,12 +63,12 @@ void ModeloResultados::establecer(const Resultados& resultados, const QString& c
 
         if (g.clase == ClaseGrupo::Patron) {
             // "Patrón *.jpg · 4 coincidencias · 12,6 MB"
-            cabecera.titulo = QStringLiteral("Patrón %1").arg(resultados.patron);
+            cabecera.titulo =
+                F(Txt::grupo_patron).con(QStringLiteral("patron"), resultados.patron);
             cabecera.detalle =
                 QStringLiteral("%1 %2")
-                    .arg(comoNumero(g.coincidencias),
-                         g.coincidencias == 1 ? QStringLiteral("coincidencia")
-                                              : QStringLiteral("coincidencias"));
+                    .arg(F(Txt::grupo_coincidencias, g.coincidencias)
+                             .con(QStringLiteral("n"), g.coincidencias));
             if (g.peso > 0)
                 cabecera.detalle += QStringLiteral(" · ") + comoTamano(g.peso);
         } else {
@@ -118,7 +114,7 @@ void ModeloResultados::establecer(const Resultados& resultados, const QString& c
 
         Fila f;
         f.tipo = TipoFila::Web;
-        f.titulo = QStringLiteral("Buscar «%1» en la web").arg(consulta);
+        f.titulo = F(Txt::web_buscar).con(QStringLiteral("que"), consulta);
         m_filas.append(f);
     }
 

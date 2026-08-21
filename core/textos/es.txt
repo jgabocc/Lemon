@@ -26,3 +26,99 @@ cli.cerrando = Lemon se cierra.
 cli.noEstaba = Lemon no estaba abierto.
 cli.yaEscondido = Lemon ya estaba escondido.
 cli.sinLemon = No se pudo hablar con Lemon. Prueba a abrirlo.
+
+# ── la bienvenida ─────────────────────────────────────────────────────────────
+bienvenida.atajo = Alt + Espacio
+bienvenida.atajo.texto = Con eso se abre Lemon, estés donde estés. La misma combinación lo cierra.
+bienvenida.escribir = Escribe y aparece
+bienvenida.escribir.texto = Lo que hay en tu equipo, según lo vas escribiendo. No hace falta acertar con el nombre entero.
+bienvenida.pestanas = Enseña solo lo que buscas
+bienvenida.pestanas.texto = Aplicaciones, archivos o tus favoritos. Se cambia con el ratón o con Tab.
+bienvenida.lista = Enter lo abre
+bienvenida.lista.texto = Las flechas recorren la lista y un clic enseña los detalles: el tamaño, la fecha, con qué se abre.
+bienvenida.trucos = Y sabe hacer más cosas
+bienvenida.trucos.texto = «*.jpg» busca por el tipo · «5*5» resuelve la cuenta · «> » ejecuta un comando · «instalar git» pone herramientas en el equipo.
+bienvenida.ajustes = Todo se puede cambiar
+bienvenida.ajustes.texto = El atajo, el tema, dónde aparece, qué se busca. Aquí dentro, y se aplica al momento.
+bienvenida.paso = {n} de {total}
+bienvenida.siguiente = Siguiente
+bienvenida.entendido = Entendido
+
+# ── botones y cosas pequeñas ──────────────────────────────────────────────────
+boton.ajustes = Configuración
+boton.volver = Volver
+recorte.ayuda = Arrastra para recortar  ·  Escape para salir
+orden.noSeEntiende = No se entendió lo que se pidió.
+orden.noListo = Lemon no está listo.
+
+# ── el pie, y que hace cada tecla ─────────────────────────────────────────────
+atajo.elegir = elegir
+atajo.detalles = detalles
+atajo.abrir = abrir
+atajo.web = busca en la web
+atajo.abre = abre {que}
+atajo.abreCarpeta = abre la carpeta
+atajo.clic = Clic
+atajo.dobleClic = Doble clic
+atajo.pega = pega donde estabas
+atajo.fija = fija o suelta
+atajo.edita = edita
+atajo.quita = quita
+atajo.ejecuta = ejecuta
+atajo.nuevaLinea = nueva línea
+atajo.comandoAnterior = comando anterior
+atajo.copiaSalida = copia la salida
+atajo.salirSesion = salir de la sesión
+atajo.abreSesion = abre la sesión y ejecuta
+atajo.vuelveABuscar = vuelve a buscar
+tecla.suprimir = Supr
+pie.sesionActiva = sesión activa
+pie.resultados.one = {n} resultado
+pie.resultados.other = {n} resultados
+
+# ── lo que dice un resultado ──────────────────────────────────────────────────
+resultado.aplicacion = Aplicación
+resultado.appInstalada = Aplicación instalada
+resultado.carpeta = Carpeta
+resultado.archivos.one = {n} archivo
+resultado.archivos.other = {n} archivos
+resultado.navegador = navegador predeterminado
+grupo.patron = Patrón {patron}
+grupo.coincidencias.one = {n} coincidencia
+grupo.coincidencias.other = {n} coincidencias
+web.buscar = Buscar «{que}» en la web
+
+# ── cuándo pasó algo ──────────────────────────────────────────────────────────
+cuando.instante = hace un instante
+cuando.minutos.one = hace {n} min
+cuando.minutos.other = hace {n} min
+cuando.horas.one = hace {n} h
+cuando.horas.other = hace {n} h
+cuando.ayer = ayer
+cuando.dias.one = hace {n} día
+cuando.dias.other = hace {n} días
+
+# ── los grupos que hace la lista ──────────────────────────────────────────────
+grupo.aplicaciones = Aplicaciones
+grupo.archivos = Archivos
+grupo.carpetas = Carpetas
+grupo.favoritos = Favoritos
+grupo.cuentas = Cuentas
+grupo.ultimo = Lo último
+grupo.instalar = Para instalar
+grupo.copiado = Lo que copiaste
+
+# ── más de la lista, y el portapapeles ────────────────────────────────────────
+grupo.recientes = Recientes
+grupo.web = Web
+grupo.patron.solo = Patrón
+grupo.cuenta = Cuenta
+clip.captura = Captura {ancho} × {alto}
+clip.lineas.one = {n} línea · {peso}
+clip.lineas.other = {n} líneas · {peso}
+sesion.noSeAbre = No se pudo abrir la sesión de comandos.
+sesion.ejecutando = Ejecutando {que}
+sesion.trabajando = Trabajando
+sesion.cortado = Cortado
+sesion.terminado = ✓ Terminado
+sesion.acabaMal = Terminó con problemas · código {codigo}

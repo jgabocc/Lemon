@@ -3,6 +3,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -18,8 +19,8 @@ BotonBarra::BotonBarra(Dibujo dibujo, QWidget* padre) : QWidget(padre), m_dibujo
     setFixedSize(kLado, kLado);
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::TabFocus);
-    setToolTip(m_dibujo == Dibujo::Engranaje ? QStringLiteral("Configuración")
-                                             : QStringLiteral("Volver"));
+    setToolTip(m_dibujo == Dibujo::Engranaje ? T(Txt::boton_ajustes)
+                                             : T(Txt::boton_volver));
 }
 
 QSize BotonBarra::sizeHint() const { return {kLado, kLado}; }

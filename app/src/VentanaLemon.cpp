@@ -30,6 +30,7 @@
 #include "VistaConfiguracion.h"
 #include "PintorSombra.h"
 #include "Rodaja.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -335,55 +336,57 @@ void VentanaLemon::abrirConfiguracion() {
 void VentanaLemon::actualizarPie() {
     if (m_modo == Modo::Portapapeles) {
         m_pie->establecerAtajos({
-            {QStringLiteral("Enter"), QStringLiteral("pega donde estabas")},
-            {QStringLiteral("Ctrl+P"), QStringLiteral("fija o suelta")},
-            {QStringLiteral("F2"), QStringLiteral("edita")},
-            {QStringLiteral("Supr"), QStringLiteral("quita")},
+            {QStringLiteral("Enter"), T(Txt::atajo_pega)},
+            {QStringLiteral("Ctrl+P"), T(Txt::atajo_fija)},
+            {QStringLiteral("F2"), T(Txt::atajo_edita)},
+            {T(Txt::tecla_suprimir), T(Txt::atajo_quita)},
         });
         return;
     }
     if (m_modo == Modo::EnSesion) {
         m_pie->establecerAtajos({
-            {QStringLiteral("Enter"), QStringLiteral("ejecuta")},
-            {QStringLiteral("Shift+Enter"), QStringLiteral("nueva línea")},
-            {QStringLiteral("↑"), QStringLiteral("comando anterior")},
-            {QStringLiteral("Ctrl+C"), QStringLiteral("copia la salida")},
-            {QStringLiteral("Esc"), QStringLiteral("salir de la sesión")},
+            {QStringLiteral("Enter"), T(Txt::atajo_ejecuta)},
+            {QStringLiteral("Shift+Enter"), T(Txt::atajo_nuevaLinea)},
+            {QStringLiteral("↑"), T(Txt::atajo_comandoAnterior)},
+            {QStringLiteral("Ctrl+C"), T(Txt::atajo_copiaSalida)},
+            {QStringLiteral("Esc"), T(Txt::atajo_salirSesion)},
         });
-        m_pie->establecerResumen(QStringLiteral("sesión activa"));
+        m_pie->establecerResumen(T(Txt::pie_sesionActiva));
         return;
     }
     if (m_modo == Modo::VistaPrevia) {
         m_pie->establecerAtajos({
-            {QStringLiteral("Enter"), QStringLiteral("abre la sesión y ejecuta")},
-            {QStringLiteral("Shift+Enter"), QStringLiteral("nueva línea")},
-            {QStringLiteral("Esc"), QStringLiteral("vuelve a buscar")},
+            {QStringLiteral("Enter"), T(Txt::atajo_abreSesion)},
+            {QStringLiteral("Shift+Enter"), T(Txt::atajo_nuevaLinea)},
+            {QStringLiteral("Esc"), T(Txt::atajo_vuelveABuscar)},
         });
         m_pie->establecerResumen(QStringLiteral("PWSLL"));
         return;
     }
 
     QList<QPair<QString, QString>> atajos;
-    atajos.append({QStringLiteral("↑↓"), QStringLiteral("elegir")});
+    atajos.append({QStringLiteral("↑↓"), T(Txt::atajo_elegir)});
 
     QString queHaceEnter;
     if (m_lista->laWebEstaElegida()) {
-        queHaceEnter = QStringLiteral("busca en la web");
+        queHaceEnter = T(Txt::atajo_web);
     } else if (const Resultado* r = m_lista->elegido()) {
         if (r->esAplicacion)
-            queHaceEnter = QStringLiteral("abre %1").arg(r->app.nombre);
+            queHaceEnter = F(Txt::atajo_abre).con(QStringLiteral("que"), r->app.nombre);
         else if (r->entrada.esCarpeta())
-            queHaceEnter = QStringLiteral("abre la carpeta");
+            queHaceEnter = T(Txt::atajo_abreCarpeta);
         else
-            queHaceEnter = QStringLiteral("abre %1").arg(r->entrada.nombre);
+            queHaceEnter = F(Txt::atajo_abre).con(QStringLiteral("que"), r->entrada.nombre);
     } else {
-        queHaceEnter = QStringLiteral("busca en la web");
+        queHaceEnter = T(Txt::atajo_web);
     }
-    if (queHaceEnter.size() > 34) queHaceEnter = queHaceEnter.left(31) + QStringLiteral("…");
+    // Por letras, no por posiciones: cortar a mitad de un emoji deja un
+    // símbolo roto, y hay escrituras donde una letra ocupa varias posiciones.
+    queHaceEnter = Formato::recortar(queHaceEnter, 34);
 
     atajos.append({QStringLiteral("Enter"), queHaceEnter});
-    atajos.append({QStringLiteral("Clic"), QStringLiteral("detalles")});
-    atajos.append({QStringLiteral("Doble clic"), QStringLiteral("abrir")});
+    atajos.append({T(Txt::atajo_clic), T(Txt::atajo_detalles)});
+    atajos.append({T(Txt::atajo_dobleClic), T(Txt::atajo_abrir)});
     m_pie->establecerAtajos(atajos);
 }
 
@@ -421,9 +424,8 @@ void VentanaLemon::trasMostrarResultados(const Resultados& resultados) {
                                      resultados.totalFavoritos);
 
     const int cuantos = resultados.total();
-    m_pie->establecerResumen(cuantos == 1 ? QStringLiteral("1 resultado")
-                                          : QStringLiteral("%1 resultados")
-                                                .arg(comoNumero(cuantos)));
+    m_pie->establecerResumen(
+        F(Txt::pie_resultados, cuantos).con(QStringLiteral("n"), cuantos));
     actualizarPie();
 }
 

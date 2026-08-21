@@ -2,6 +2,7 @@
 
 #include <QFileInfo>
 #include <QRegularExpression>
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -192,8 +193,11 @@ ProgresoLeido leerProgreso(const QString& linea, const QString& herramienta) {
         const auto m = re->match(texto);
         if (!m.hasMatch()) continue;
         r.vale = true;
-        r.actividad = herramienta.isEmpty() ? QStringLiteral("Trabajando")
-                                            : QStringLiteral("Ejecutando %1").arg(herramienta);
+        r.actividad =
+            herramienta.isEmpty()
+                ? T(Txt::sesion_trabajando)
+                : QString(F(Txt::sesion_ejecutando)
+                              .con(QStringLiteral("que"), herramienta));
         r.porcentaje = porcentajeDe(m.captured(1));
         r.estado = QStringLiteral("%1 %").arg(r.porcentaje);
         return r;

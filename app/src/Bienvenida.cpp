@@ -9,6 +9,7 @@
 
 #include "Fuentes.h"
 #include "VentanaLemon.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -40,31 +41,18 @@ Bienvenida::Bienvenida(QWidget* padre) : QWidget(padre) {
     // igual: si no se sabe abrir Lemon, no se llega a ver la barra ni la lista.
     // Lo último son los trucos, que se disfrutan pero no hacen falta.
     m_pasos = {
-        {int(VentanaLemon::Pieza::Todo),
-         QStringLiteral("Alt + Espacio"),
-         QStringLiteral("Con eso se abre Lemon, estés donde estés. La misma "
-                        "combinación lo cierra.")},
-        {int(VentanaLemon::Pieza::Barra),
-         QStringLiteral("Escribe y aparece"),
-         QStringLiteral("Lo que hay en tu equipo, según lo vas escribiendo. No "
-                        "hace falta acertar con el nombre entero.")},
-        {int(VentanaLemon::Pieza::Pestanas),
-         QStringLiteral("Enseña solo lo que buscas"),
-         QStringLiteral("Aplicaciones, archivos o tus favoritos. Se cambia con "
-                        "el ratón o con Tab.")},
-        {int(VentanaLemon::Pieza::Lista),
-         QStringLiteral("Enter lo abre"),
-         QStringLiteral("Las flechas recorren la lista y un clic enseña los "
-                        "detalles: el tamaño, la fecha, con qué se abre.")},
-        {int(VentanaLemon::Pieza::Barra),
-         QStringLiteral("Y sabe hacer más cosas"),
-         QStringLiteral("«*.jpg» busca por el tipo · «5*5» resuelve la cuenta · "
-                        "«> » ejecuta un comando · «instalar git» pone "
-                        "herramientas en el equipo.")},
-        {int(VentanaLemon::Pieza::Engranaje),
-         QStringLiteral("Todo se puede cambiar"),
-         QStringLiteral("El atajo, el tema, dónde aparece, qué se busca. Aquí "
-                        "dentro, y se aplica al momento.")},
+        {int(VentanaLemon::Pieza::Todo), T(Txt::bienvenida_atajo),
+         T(Txt::bienvenida_atajo_texto)},
+        {int(VentanaLemon::Pieza::Barra), T(Txt::bienvenida_escribir),
+         T(Txt::bienvenida_escribir_texto)},
+        {int(VentanaLemon::Pieza::Pestanas), T(Txt::bienvenida_pestanas),
+         T(Txt::bienvenida_pestanas_texto)},
+        {int(VentanaLemon::Pieza::Lista), T(Txt::bienvenida_lista),
+         T(Txt::bienvenida_lista_texto)},
+        {int(VentanaLemon::Pieza::Barra), T(Txt::bienvenida_trucos),
+         T(Txt::bienvenida_trucos_texto)},
+        {int(VentanaLemon::Pieza::Engranaje), T(Txt::bienvenida_ajustes),
+         T(Txt::bienvenida_ajustes_texto)},
     };
 }
 
@@ -220,11 +208,13 @@ void Bienvenida::paintEvent(QPaintEvent*) {
     p.setPen(m_tema.textoTenue);
     const QRect pie(dentro.left(), dentro.bottom() - 14, dentro.width(), 14);
     p.drawText(pie, Qt::AlignLeft | Qt::AlignVCenter,
-               QStringLiteral("%1 de %2").arg(m_donde + 1).arg(m_pasos.size()));
+               F(Txt::bienvenida_paso)
+                   .con(QStringLiteral("n"), m_donde + 1)
+                   .con(QStringLiteral("total"), int(m_pasos.size())));
     p.setPen(m_tema.brote);
     p.drawText(pie, Qt::AlignRight | Qt::AlignVCenter,
-               m_donde + 1 == m_pasos.size() ? QStringLiteral("Entendido")
-                                             : QStringLiteral("Siguiente"));
+               m_donde + 1 == m_pasos.size() ? T(Txt::bienvenida_entendido)
+                                             : T(Txt::bienvenida_siguiente));
 }
 
 }  // namespace lemon

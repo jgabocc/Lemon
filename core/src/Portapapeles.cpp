@@ -7,6 +7,7 @@
 #include <QLocale>
 
 #include "lemon/Indice.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -41,7 +42,9 @@ bool Portapapeles::anadirCaptura(const QString& ruta, int ancho, int alto) {
     nuevo.captura = ruta;
     // El texto es lo que se lee en la fila. Una captura no tiene palabras, asi
     // que dice lo unico que se puede decir de ella sin abrirla.
-    nuevo.texto = QStringLiteral("Captura %1 × %2").arg(ancho).arg(alto);
+    nuevo.texto = F(Txt::clip_captura)
+                      .con(QStringLiteral("ancho"), ancho)
+                      .con(QStringLiteral("alto"), alto);
     nuevo.cuando = QDateTime::currentDateTime();
     m_cosas.prepend(nuevo);
 
@@ -61,7 +64,9 @@ QString Copiado::deQueTamano() const {
     const QString peso = QLocale().formattedDataSize(texto.toUtf8().size(), 1,
                                                      QLocale::DataSizeSIFormat);
     if (cuantasLineas <= 1) return peso;
-    return QStringLiteral("%1 líneas · %2").arg(cuantasLineas).arg(peso);
+    return F(Txt::clip_lineas, cuantasLineas)
+        .con(QStringLiteral("n"), cuantasLineas)
+        .con(QStringLiteral("peso"), peso);
 }
 
 // ── el almacén ──────────────────────────────────────────────────────────────
