@@ -18,6 +18,7 @@
 #include <QThread>
 #include <QTextStream>
 
+#include "lemon/Ajustes.h"
 #include "lemon/Ordenes.h"
 #include "lemon/Textos.h"
 
@@ -116,6 +117,18 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("lemon"));
     app.setApplicationVersion(QStringLiteral(LEMON_VERSION));
+
+    // El idioma con el que se contesta.
+    //
+    // Lo que se escribe -las ordenes, las banderas, las claves de `--json`- va
+    // siempre en ingles y no cambia nunca: es contrato. Lo que se lee con los
+    // ojos, si, y tiene que ser el mismo idioma que el de la ventana. Se mira
+    // la preferencia, que es lo unico que se le pide a la configuracion.
+    {
+        Ajustes suyos;
+        suyos.cargar();
+        Textos::establecerIdioma(suyos.texto(QStringLiteral("ui.language")));
+    }
 
     QStringList argumentos = app.arguments();
     if (!argumentos.isEmpty()) argumentos.removeFirst();

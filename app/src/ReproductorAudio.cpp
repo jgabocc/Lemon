@@ -181,7 +181,7 @@ void ReproductorAudio::paintEvent(QPaintEvent*) {
                               ? comoTiempo(m_reproductor->position())
                               : comoTiempo(total);
     p.drawText(QRect(width() - 44, 0, 38, height()),
-               Qt::AlignRight | Qt::AlignVCenter, texto);
+               Qt::AlignTrailing | Qt::AlignVCenter, texto);
 }
 
 }  // namespace lemon

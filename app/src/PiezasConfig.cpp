@@ -211,7 +211,7 @@ void ListaFavoritos::paintEvent(QPaintEvent*) {
             anchoDelAlias = fmAlias.horizontalAdvance(f.alias) + kHueco;
             p.setPen(m_tema.pulpa);
             p.drawText(QRect(x, fila.top(), anchoDelAlias, fila.height()),
-                       Qt::AlignLeft | Qt::AlignVCenter, f.alias);
+                       Qt::AlignLeading | Qt::AlignVCenter, f.alias);
         }
 
         const int xNombre = x + anchoDelAlias;
@@ -220,7 +220,7 @@ void ListaFavoritos::paintEvent(QPaintEvent*) {
         const QFontMetrics fm = p.fontMetrics();
         p.drawText(QRect(xNombre, fila.top(), qMax(10, hastaLaCruz - xNombre),
                          fila.height()),
-                   Qt::AlignLeft | Qt::AlignVCenter,
+                   Qt::AlignLeading | Qt::AlignVCenter,
                    fm.elidedText(f.nombre, Qt::ElideMiddle,
                                  qMax(10, hastaLaCruz - xNombre)));
 
@@ -396,13 +396,13 @@ void RecuadroCifras::paintEvent(QPaintEvent*) {
         p.setPen(m_tema.pulpa);
         const QFontMetrics fmGrande = p.fontMetrics();
         p.drawText(QRectF(dentro.left(), dentro.top(), dentro.width(), fmGrande.height()),
-                   Qt::AlignLeft | Qt::AlignVCenter, celdas[i].cifra);
+                   Qt::AlignLeading | Qt::AlignVCenter, celdas[i].cifra);
 
         p.setFont(Fuentes::interfaz(tipo::cifraEtiqueta));
         p.setPen(m_tema.textoTenue);
         p.drawText(QRectF(dentro.left(), dentro.top() + fmGrande.height() + 3,
                           dentro.width(), dentro.height() - fmGrande.height() - 3),
-                   Qt::AlignLeft | Qt::AlignTop, celdas[i].que);
+                   Qt::AlignLeading | Qt::AlignTop, celdas[i].que);
     }
 }
 
@@ -496,7 +496,7 @@ void Chapas::paintEvent(QPaintEvent*) {
         p.setPen(c.tachada ? m_tema.textoTenue : m_tema.brote);
         p.drawText(QRect(c.area.left() + 7, c.area.top(),
                          c.area.width() - 7 - 10 - 6, c.area.height()),
-                   Qt::AlignLeft | Qt::AlignVCenter, c.texto);
+                   Qt::AlignLeading | Qt::AlignVCenter, c.texto);
 
         f.setStrikeOut(false);
         p.setFont(f);

@@ -54,7 +54,7 @@ QList<DefinicionOrden> construirCatalogo() {
                         QStringLiteral("n")),
                conValor(QStringLiteral("sort"),
                         T(Txt::ayuda_sort),
-                        QStringLiteral("criterio")),
+                        QStringLiteral("how")),
                enJson()},
               {QStringLiteral("lemon search \"*.jpg\" --limit 50"),
                QStringLiteral("lemon search factura --content --json")}});

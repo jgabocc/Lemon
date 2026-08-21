@@ -457,7 +457,7 @@ void FilaAjuste::paintEvent(QPaintEvent*) {
     const QFontMetrics fmTitulo = p.fontMetrics();
     p.setPen(m_tema.texto);
     p.drawText(QRect(medida::configLateral, y, ancho, fmTitulo.height()),
-               Qt::AlignLeft | Qt::AlignVCenter,
+               Qt::AlignLeading | Qt::AlignVCenter,
                fmTitulo.elidedText(m_titulo, Qt::ElideRight, ancho));
     y += fmTitulo.height();
 
@@ -529,7 +529,7 @@ void TituloGrupo::paintEvent(QPaintEvent*) {
     p.drawText(QRect(medida::configLateral, medida::configGrupoArriba,
                      width() - medida::configLateral * 2,
                      height() - medida::configGrupoArriba - medida::configGrupoAbajo),
-               Qt::AlignLeft | Qt::AlignVCenter, m_texto);
+               Qt::AlignLeading | Qt::AlignVCenter, m_texto);
 }
 
 }  // namespace lemon

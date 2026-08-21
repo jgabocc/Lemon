@@ -104,7 +104,7 @@ void BarraDeProgreso::paintEvent(QPaintEvent*) {
     p.setFont(Fuentes::interfaz(tipo::terminal));
     p.setPen(m_tema.texto);
     const QFontMetrics fm = p.fontMetrics();
-    p.drawText(QRect(x, y, ancho, fm.height()), Qt::AlignLeft | Qt::AlignVCenter,
+    p.drawText(QRect(x, y, ancho, fm.height()), Qt::AlignLeading | Qt::AlignVCenter,
                fm.elidedText(m_barra.actividad, Qt::ElideRight, ancho));
     y += fm.height() + 3;
 
@@ -144,7 +144,7 @@ void BarraDeProgreso::paintEvent(QPaintEvent*) {
     p.setFont(Fuentes::datos(tipo::terminalDetalle));
     p.setPen(m_tema.textoTenue);
     const QFontMetrics fmChica = p.fontMetrics();
-    p.drawText(QRect(x, y, ancho, fmChica.height()), Qt::AlignLeft | Qt::AlignVCenter,
+    p.drawText(QRect(x, y, ancho, fmChica.height()), Qt::AlignLeading | Qt::AlignVCenter,
                fmChica.elidedText(partes.join(QStringLiteral(" · ")), Qt::ElideRight,
                                   ancho));
 }
@@ -354,7 +354,7 @@ void BloqueComando::paintEvent(QPaintEvent*) {
             p.setPen(m_tema.ps);
             p.drawText(QRect(medida::terminalLateral, y,
                              sangriaDelComando() - medida::terminalLateral, interlinea()),
-                       Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("❯"));
+                       Qt::AlignLeading | Qt::AlignVCenter, QStringLiteral("❯"));
         }
 
         QTextLayout capa(linea, Fuentes::datos(tipo::terminal));
@@ -429,12 +429,12 @@ void BloqueComando::paintEvent(QPaintEvent*) {
     }
     const int anchoRemate = fmChica.horizontalAdvance(remate);
     p.drawText(QRect(sangriaDeLaSalida(), y, anchoRemate, fmChica.height()),
-               Qt::AlignLeft | Qt::AlignVCenter, remate);
+               Qt::AlignLeading | Qt::AlignVCenter, remate);
 
     p.setPen(m_tema.textoTenue);
     p.drawText(QRect(sangriaDeLaSalida() + anchoRemate, y,
                      qMax(10, utilSalida - anchoRemate), fmChica.height()),
-               Qt::AlignLeft | Qt::AlignVCenter,
+               Qt::AlignLeading | Qt::AlignVCenter,
                QStringLiteral(" · %1 ms").arg(m_ms));
 }
 

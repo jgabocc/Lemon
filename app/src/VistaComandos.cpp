@@ -153,7 +153,7 @@ void VistaComandos::paintEvent(QPaintEvent*) {
         p.drawText(QRect(medida::terminalLateral, medida::terminalLateral,
                          qMax(40, width() - medida::terminalLateral * 2),
                          height() - medida::terminalLateral * 2),
-                   Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+                   Qt::AlignLeading | Qt::AlignTop | Qt::TextWordWrap,
                    QStringLiteral("Sesión de comandos abierta. Escribe abajo y pulsa "
                                   "Enter.\nShift+Enter para varias líneas · Esc cierra "
                                   "la sesión y vuelve a la búsqueda."));
@@ -244,7 +244,7 @@ void VistaComandos::paintEvent(QPaintEvent*) {
         p.setPen(m_tema.textoTenue);
         p.drawText(QRect(x + medida::codigoRellenoH, qRound(altura),
                          medida::codigoNumeroAncho, altoFila),
-                   Qt::AlignRight | Qt::AlignVCenter, QString::number(i + 1));
+                   Qt::AlignTrailing | Qt::AlignVCenter, QString::number(i + 1));
 
         const int textoX = x + medida::codigoRellenoH + medida::codigoNumeroAncho + 10;
         const int textoAncho = qMax(20, ancho - (textoX - x) - medida::codigoRellenoH);
@@ -285,7 +285,7 @@ void VistaComandos::paintEvent(QPaintEvent*) {
     p.setFont(Fuentes::interfaz(tipo::terminal));
     p.setPen(m_tema.textoTenue);
     p.drawText(QRect(x, y, ancho, qMax(20, height() - y - 8)),
-               Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+               Qt::AlignLeading | Qt::AlignTop | Qt::TextWordWrap,
                QStringLiteral("Con Enter se abre la sesión de comandos y se queda "
                               "abierta hasta que pulses Esc."));
 }

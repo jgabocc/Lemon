@@ -1022,7 +1022,7 @@ void VentanaLemon::paintEvent(QPaintEvent*) {
             p.drawText(QRectF(barra.left() + textoX, barra.top(),
                               barra.width() - textoX - medida::barraRellenoDerecha,
                               medida::barraAltoMinimo),
-                       Qt::AlignLeft | Qt::AlignVCenter, m_aviso);
+                       Qt::AlignLeading | Qt::AlignVCenter, m_aviso);
         }
         p.restore();
     }

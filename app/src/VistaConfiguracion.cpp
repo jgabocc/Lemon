@@ -687,14 +687,14 @@ void VistaConfiguracion::paintEvent(QPaintEvent*) {
     const QFontMetrics fmGrande = p.fontMetrics();
     p.drawText(QRect(medida::configLateral, medida::configCabeceraArriba,
                      width() - medida::configLateral * 2 - 30, fmGrande.height()),
-               Qt::AlignLeft | Qt::AlignVCenter, T(Txt::config_titulo));
+               Qt::AlignLeading | Qt::AlignVCenter, T(Txt::config_titulo));
 
     p.setFont(Fuentes::interfaz(tipo::configSubtitulo));
     p.setPen(m_tema.textoTenue);
     p.drawText(QRect(medida::configLateral,
                      medida::configCabeceraArriba + fmGrande.height() + 2,
                      width() - medida::configLateral * 2 - 30, p.fontMetrics().height()),
-               Qt::AlignLeft | Qt::AlignVCenter,
+               Qt::AlignLeading | Qt::AlignVCenter,
                T(Txt::config_alInstante));
 
     // La cruz de volver.

@@ -174,13 +174,13 @@ void DelegadoResultado::pintarWeb(QPainter* p, const QStyleOptionViewItem& opcio
     p->setFont(Fuentes::interfaz(tipo::nombreResultado, QFont::Medium));
     p->setPen(m_tema.texto);
     p->drawText(QRect(textoX, area.top() + 5, area.width() - textoX - 70, 16),
-                Qt::AlignLeft | Qt::AlignVCenter,
+                Qt::AlignLeading | Qt::AlignVCenter,
                 recortar(QFontMetrics(p->font()), f.titulo, area.width() - textoX - 70));
 
     p->setFont(Fuentes::datos(tipo::ruta));
     p->setPen(m_tema.textoTenue);
     p->drawText(QRect(textoX, area.top() + 21, area.width() - textoX - 70, 14),
-                Qt::AlignLeft | Qt::AlignVCenter,
+                Qt::AlignLeading | Qt::AlignVCenter,
                 T(Txt::resultado_navegador));
 
     // La etiqueta "Enter" a la derecha.
@@ -332,10 +332,10 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
 
         p->setFont(fArriba);
         p->setPen(m_tema.textoSuave);
-        p->drawText(caja, Qt::AlignRight | Qt::AlignTop, arriba);
+        p->drawText(caja, Qt::AlignTrailing | Qt::AlignTop, arriba);
         p->setFont(fAbajo);
         p->setPen(m_tema.textoTenue);
-        p->drawText(caja, Qt::AlignRight | Qt::AlignBottom, abajo);
+        p->drawText(caja, Qt::AlignTrailing | Qt::AlignBottom, abajo);
         derecha = caja.left() - kHueco;
     }
 
@@ -396,7 +396,7 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
         p->drawText(x, y, despues);
     } else {
         p->setPen(m_tema.texto);
-        p->drawText(cajaNombre, Qt::AlignLeft | Qt::AlignVCenter,
+        p->drawText(cajaNombre, Qt::AlignLeading | Qt::AlignVCenter,
                     recortar(fmNombre, nombre, anchoTexto));
     }
 
@@ -422,7 +422,7 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
     if (!r.alias.isEmpty())
         debajo = QStringLiteral("%1  ·  %2").arg(r.alias, debajo);
     p->drawText(QRect(textoX, area.top() + 20, anchoTexto, 14),
-                Qt::AlignLeft | Qt::AlignVCenter,
+                Qt::AlignLeading | Qt::AlignVCenter,
                 recortar(QFontMetrics(fRuta), debajo, anchoTexto));
 }
 

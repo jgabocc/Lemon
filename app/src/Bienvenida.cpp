@@ -194,25 +194,25 @@ void Bienvenida::paintEvent(QPaintEvent*) {
     p.setPen(m_tema.texto);
     const QFontMetrics fmTitulo = p.fontMetrics();
     p.drawText(QRect(dentro.left(), dentro.top(), dentro.width(), fmTitulo.height()),
-               Qt::AlignLeft | Qt::AlignVCenter, paso.titulo);
+               Qt::AlignLeading | Qt::AlignVCenter, paso.titulo);
 
     p.setFont(Fuentes::interfaz(tipo::ajusteDescripcion));
     p.setPen(m_tema.textoSuave);
     const int arribaDelTexto = dentro.top() + fmTitulo.height() + 6;
     p.drawText(QRect(dentro.left(), arribaDelTexto, dentro.width(),
                      dentro.bottom() - arribaDelTexto - 18),
-               Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, paso.texto);
+               Qt::AlignLeading | Qt::AlignTop | Qt::TextWordWrap, paso.texto);
 
     // Por dónde va, y cómo se sale. Abajo, pequeño, sin estorbar.
     p.setFont(Fuentes::interfaz(tipo::pie));
     p.setPen(m_tema.textoTenue);
     const QRect pie(dentro.left(), dentro.bottom() - 14, dentro.width(), 14);
-    p.drawText(pie, Qt::AlignLeft | Qt::AlignVCenter,
+    p.drawText(pie, Qt::AlignLeading | Qt::AlignVCenter,
                F(Txt::bienvenida_paso)
                    .con(QStringLiteral("n"), m_donde + 1)
                    .con(QStringLiteral("total"), int(m_pasos.size())));
     p.setPen(m_tema.brote);
-    p.drawText(pie, Qt::AlignRight | Qt::AlignVCenter,
+    p.drawText(pie, Qt::AlignTrailing | Qt::AlignVCenter,
                m_donde + 1 == m_pasos.size() ? T(Txt::bienvenida_entendido)
                                              : T(Txt::bienvenida_siguiente));
 }

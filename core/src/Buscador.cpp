@@ -90,6 +90,93 @@ bool esSeparadorDePalabra(QChar c) {
     return c.isSpace() || esSeparadorDePalabra(c.toLatin1());
 }
 
+// ── palabras donde no hay espacios ───────────────────────────────────
+//
+// El orden de los resultados tiene cuatro niveles: exacta, por el principio,
+// por palabra, y en cualquier parte. El tercero se apoya en que las palabras
+// vienen separadas por algo —un espacio, un guión, un punto—.
+//
+// **En chino, japonés y coreano eso no existe.** Se escribe seguido, y no hay
+// forma de saber dónde acaba una palabra sin un diccionario. Segmentar de
+// verdad significa traerse una biblioteca entera —ICU, MeCab— y varios megas
+// de datos, para mejorar un nivel de desempate de cuatro.
+//
+// **La decisión es no segmentar**, y está tomada a propósito, no por descuido:
+// en esas escrituras el nivel «por palabra» no aplica, y una coincidencia en
+// mitad del nombre cuenta como «en cualquier parte». Los otros tres niveles
+// funcionan igual que en cualquier idioma.
+//
+// Lo que sí se hace, porque es gratis: **el cambio de escritura cuenta como
+// frontera**. En «設定setup», buscar «setup» es empezar una palabra, aunque
+// delante no haya ningún separador. Con eso se cubre el caso que de verdad
+// aparece, que es un nombre mezclado.
+bool esDeEscrituraSinEspacios(char32_t c) {
+    // Los bloques donde se escribe seguido: kana y kanji japoneses, han chino,
+    // hangul coreano, y los signos de puntuación que van con ellos.
+    return (c >= 0x2E80 && c <= 0x9FFF)     // radicales, kana, han
+           || (c >= 0xA960 && c <= 0xA97F)  // hangul jamo extendido
+           || (c >= 0xAC00 && c <= 0xD7FF)  // hangul
+           || (c >= 0xF900 && c <= 0xFAFF)  // han de compatibilidad
+           || (c >= 0x20000 && c <= 0x3FFFF);  // han de los planos altos
+}
+
+// Dónde acaba la primera letra de un bloque de UTF-8.
+qsizetype primerCorte(const QByteArray& datos) {
+    if (datos.isEmpty()) return 0;
+    const auto b0 = static_cast<unsigned char>(datos.at(0));
+    qsizetype cuantos = 1;
+    if (b0 >= 0xF0) cuantos = 4;
+    else if (b0 >= 0xE0) cuantos = 3;
+    else if (b0 >= 0xC0) cuantos = 2;
+    return qMin(cuantos, datos.size());
+}
+
+// El carácter que hay justo antes de `pos`, en un bloque de UTF-8.
+//
+// Se anda hacia atrás hasta la cabecera de la letra, que son tres bytes como
+// mucho. Solo se llama cuando ya hubo coincidencia, no en cada byte mirado.
+char32_t letraDeAntes(const char* base, qsizetype pos, qsizetype inicio) {
+    if (pos <= inicio) return 0;
+
+    qsizetype i = pos - 1;
+    while (i > inicio && (static_cast<unsigned char>(base[i]) & 0xC0) == 0x80) --i;
+
+    const auto b0 = static_cast<unsigned char>(base[i]);
+    const qsizetype cuantos = pos - i;
+    if (b0 < 0x80) return b0;
+    if (cuantos == 2) return ((b0 & 0x1Fu) << 6) | (static_cast<unsigned char>(base[i + 1]) & 0x3Fu);
+    if (cuantos == 3)
+        return ((b0 & 0x0Fu) << 12) | ((static_cast<unsigned char>(base[i + 1]) & 0x3Fu) << 6)
+               | (static_cast<unsigned char>(base[i + 2]) & 0x3Fu);
+    if (cuantos == 4)
+        return ((b0 & 0x07u) << 18) | ((static_cast<unsigned char>(base[i + 1]) & 0x3Fu) << 12)
+               | ((static_cast<unsigned char>(base[i + 2]) & 0x3Fu) << 6)
+               | (static_cast<unsigned char>(base[i + 3]) & 0x3Fu);
+    return b0;
+}
+
+// ¿Lo que hay en `pos` empieza palabra?
+// La misma pregunta sobre un QString, para las aplicaciones, que son pocas y no
+// pasan por el bloque de bytes.
+bool empiezaPalabra(const QString& donde, int pos, const QString& aguja) {
+    if (pos <= 0) return true;
+    if (esSeparadorDePalabra(donde.at(pos - 1))) return true;
+    if (aguja.isEmpty()) return false;
+    return esDeEscrituraSinEspacios(donde.at(pos - 1).unicode())
+           != esDeEscrituraSinEspacios(aguja.at(0).unicode());
+}
+
+bool empiezaPalabra(const char* base, qsizetype pos, qsizetype inicio,
+                    char32_t primeraDeLaAguja) {
+    if (pos <= inicio) return true;
+    if (esSeparadorDePalabra(base[pos - 1])) return true;
+
+    // Cambio de escritura: de china a latina o al revés.
+    const char32_t antes = letraDeAntes(base, pos, inicio);
+    return esDeEscrituraSinEspacios(antes)
+           != esDeEscrituraSinEspacios(primeraDeLaAguja);
+}
+
 // Cuantos caracteres hay en un trozo de UTF-8, para poder decirle a la interfaz
 // donde resaltar en caracteres y no en bytes.
 int caracteresEn(const char* datos, int bytes) {
@@ -429,6 +516,10 @@ void Buscador::reunirPorNombre(const QByteArray& aguja, Cosecha* cosecha,
     const size_t nFilas = m_filas.size();
 
     const int ancla = anclaDe(aguja, m_frecNombres);
+    // Para saber si una coincidencia empieza palabra hace falta saber de qué
+    // escritura es lo que se busca. Se calcula una vez, no en cada acierto.
+    const char32_t primeraDeLaAguja = letraDeAntes(aguja.constData(),
+                                                  primerCorte(aguja), 0);
     qsizetype pos = 0;
     size_t fila = 0;
 
@@ -469,7 +560,7 @@ void Buscador::reunirPorNombre(const QByteArray& aguja, Cosecha* cosecha,
             c.como = Coincidencia::Exacta;
         else if (c.desdeEnNombre == 0)
             c.como = Coincidencia::PorElPrincipio;
-        else if (esSeparadorDePalabra(base[pos - 1]))
+        else if (empiezaPalabra(base, pos, inicio, primeraDeLaAguja))
             c.como = Coincidencia::PorPalabra;
         else
             c.como = Coincidencia::EnElNombre;
@@ -907,7 +998,7 @@ Resultados Buscador::buscar(const Consulta& c) const {
                 r.como = Coincidencia::Exacta;
             else if (donde == 0)
                 r.como = Coincidencia::PorElPrincipio;
-            else if (esSeparadorDePalabra(nombre.at(donde - 1)))
+            else if (empiezaPalabra(nombre, donde, plegado))
                 r.como = Coincidencia::PorPalabra;
             else
                 r.como = Coincidencia::EnElNombre;

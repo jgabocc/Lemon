@@ -47,7 +47,7 @@ QWidget* filaDeDato(const QString& clave, const QString& valor, const Tema& tema
 
     auto* dato = new QLabel(valor, fila);
     dato->setFont(Fuentes::datos(10));
-    dato->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    dato->setAlignment(Qt::AlignTrailing | Qt::AlignVCenter);
     dato->setStyleSheet(
         QStringLiteral("color: %1;").arg(tema.textoSuave.name(QColor::HexArgb)));
     // Se parte si no cabe.

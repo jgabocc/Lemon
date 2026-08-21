@@ -30,6 +30,7 @@ add_executable(lemon-tests
   tst_herramientas.cpp
   tst_atajos_favoritos.cpp
   tst_idiomas.cpp
+  tst_escrituras.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app Qt6::Test lemon-avisos)
 
