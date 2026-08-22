@@ -2,6 +2,9 @@
 
 **Versión 0.1.2** · etiquetada en `main` · instalador listo
 
+> **La versión de referencia es `ESTADO.en.md`.** Esta se mantiene al día con
+> ella; si alguna vez difieren, manda la inglesa. Ver §9.
+
 Este documento cuenta qué es Lemon hoy, qué hace, cómo está hecho por dentro y
 qué falta. No es la especificación —esa es `Lemon.md`, que sigue mandando— ni el
 diario —ese es `PROGRESS.md`—. Es la foto del estado actual.
@@ -18,8 +21,8 @@ Con el tiempo se le fueron sumando cosas que no estaban en el plan y que hoy son
 parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
 pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
-**En números:** 30 archivos de pruebas con **383 pruebas** que pasan, 26 opciones
-de configuración, 25 órdenes de consola, 407 textos en dos idiomas.
+**En números:** 30 archivos de pruebas con **384 pruebas** que pasan, 26 opciones
+de configuración, 25 órdenes de consola, 499 textos en dos idiomas.
 
 ---
 
@@ -159,7 +162,7 @@ Añadir una función no ha significado nunca añadir una pantalla.
 ### Los dos idiomas
 
 Lemon habla inglés y español, y **ningún texto que vea una persona está escrito
-dentro del código**. Los 401 que hay viven en `core/textos/en.txt` y `es.txt`
+dentro del código**. Los 499 que hay viven en `core/textos/en.txt` y `es.txt`
 con una clave estable, y se piden por esa clave.
 
 La clave es un `enum` generado antes de compilar, no una cadena: escribirla mal
@@ -232,6 +235,7 @@ fallos que se notaban al usarlo.
 | Tamaño del índice | 2 330 MB | 383 MB |
 | Buscar "e" con 660 766 elementos | 28 ms | **20 ms** |
 | Enterarse de que un archivo cambió por dentro | nunca | **medio minuto** |
+| Elegir destino con 2 000 programas | 60 ms | **19 ms** |
 
 **Qué era cada uno**, porque el patrón se repite:
 
@@ -307,7 +311,7 @@ otro modo parecerían raras.
 
 ```powershell
 .\build.ps1 -Config Release          # compila y publica el puente
-.\run-tests.sh Release               # las 383 pruebas
+.\run-tests.sh Release               # las 384 pruebas
 .\build.ps1 -Config Release -Msi -Desktop   # el MSI, en el escritorio
 ```
 

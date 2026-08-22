@@ -5,6 +5,9 @@ si algo no está aquí, se pregunta antes de inventarlo.
 
 **Stack obligatorio:** C++20 · Qt 6.6+ (Widgets) · SQLite · CMake · MSVC 2022 · Windows 10 21H2+
 
+> **La versión de referencia es `Lemon.en.md`.** Esta se mantiene al día con
+> ella; si alguna vez difieren, manda la inglesa. Ver `ESTADO.md` §9.
+
 > **Este documento se corrige, no se archiva.** Cuando una decisión posterior
 > cambia algo de aquí, se reescribe lo que vale hoy y se anota en una línea por
 > qué cambió. La historia entera está en `PROGRESS.md`, que no se edita hacia
@@ -70,7 +73,7 @@ Y además:
 
 ## 1. Sistema de diseño
 
-Hay una maqueta HTML funcional de referencia (`lemon-mockup-v7.html`). Es normativa
+Hay una maqueta HTML funcional de referencia (`LemonMockup v7.html`). Es normativa
 para medidas, colores y comportamiento. Ábrela antes de escribir código de UI.
 
 ### 1.1 Paleta
@@ -592,7 +595,8 @@ misma consulta con `GLOB` de verdad y una prueba comprueba que las dos respuesta
 coinciden.
 
 **Escaneo inicial:** lectura directa de la tabla maestra de archivos de cada volumen NTFS,
-no recorrido con `FindFirstFile`. Un millón de archivos en segundos.
+no recorrido con `FindFirstFile`. Los 663 759 elementos de este equipo
+salen en 21 s entre los dos discos.
 
 **Cambios en vivo:** diario de cambios USN por volumen, con el número de secuencia
 guardado para sobrevivir a reinicios. Un archivo descargado aparece en menos de un segundo.
@@ -866,7 +870,7 @@ el menú contextual aparece y desaparece del Explorador sin reiniciar Windows.
 
 ## 8. Referencia rápida de la maqueta
 
-`lemon-mockup-v7.html` — se abre en el navegador y trae una barra de pruebas.
+`LemonMockup v7.html` — se abre en el navegador y trae una barra de pruebas.
 
 | Acción | Cómo |
 |---|---|
