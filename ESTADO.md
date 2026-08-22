@@ -14,12 +14,12 @@ Un buscador de escritorio para Windows, tipo Spotlight, que vive en la bandeja
 del sistema. Se abre con `Alt + Espacio`, encuentra lo que hay en el equipo al
 instante, y actúa sobre ello.
 
-Con el tiempo se le fueron sumando tres cosas que no estaban en el plan y que
-hoy son parte de lo que es: ejecutar comandos, un portapapeles con memoria, y
-recortar la pantalla.
+Con el tiempo se le fueron sumando cosas que no estaban en el plan y que hoy son
+parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
+pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
-**En números:** 22 800 líneas de C++, 27 archivos de pruebas con **328 pruebas**
-que pasan, 25 opciones de configuración, 23 órdenes de consola.
+**En números:** 30 archivos de pruebas con **383 pruebas** que pasan, 26 opciones
+de configuración, 25 órdenes de consola, 407 textos en dos idiomas.
 
 ---
 
@@ -52,14 +52,16 @@ Escrito a mano, con su propio analizador: `2024`, `v1.2.3` y `192.168.1.1`
 
 ### Comandos
 
-Escribe `>` y lo que venga después va a PowerShell, en una sesión que recuerda:
+Escribe `>` —o `PWSLL:`, que sigue valiendo— y lo que venga después va a
+PowerShell, en una sesión que recuerda:
 `$x = 5` y luego `$x + 37` da 42. La salida llega en vivo, coloreada por flujo,
 con barras de progreso de verdad —las de PowerShell y las que dibujan con texto
 `curl`, `git`, `winget`, `pip`, `npm` y `robocopy`—. Se corta con Escape.
 
 ### Instalar herramientas
 
-Escribe `instalar` y sale un catálogo de **38 programas de desarrollo** —Git, VS
+Escribe `install` —o `instalar`— y sale un catálogo de **38 programas de
+desarrollo** —Git, VS
 Code, Docker, Node, Python, .NET, Java, Go, Rust, Terraform, kubectl, DBeaver,
 Postman, PowerToys, Ollama…— agrupados por para qué sirven. Enter instala, con su
 barra de progreso.
@@ -147,10 +149,10 @@ mientras estaba cerrado.
 
 ### Lo que se ve
 
-Una sola ventana con cinco modos: **buscando**, **vista previa de un comando**,
-**sesión de comandos**, **portapapeles** y **aviso**. Todos comparten la misma
-barra, la misma lista, el mismo pie y la misma animación. Añadir una función no
-ha significado nunca añadir una pantalla.
+Una sola ventana con seis modos: **buscando**, **vista previa de un comando**,
+**sesión de comandos**, **portapapeles**, **destinos** y **aviso**. Todos
+comparten la misma barra, la misma lista, el mismo pie y la misma animación.
+Añadir una función no ha significado nunca añadir una pantalla.
 
 ---
 
@@ -305,7 +307,7 @@ otro modo parecerían raras.
 
 ```powershell
 .\build.ps1 -Config Release          # compila y publica el puente
-.\run-tests.sh Release               # las 328 pruebas
+.\run-tests.sh Release               # las 383 pruebas
 .\build.ps1 -Config Release -Msi -Desktop   # el MSI, en el escritorio
 ```
 
@@ -313,7 +315,8 @@ otro modo parecerían raras.
 disco y su diario de cambios no se puede sin ello.
 
 Las pruebas que tocan discos de verdad **se saltan** si no corres elevado, y lo
-dicen. `VERIFY-WINDOWS.md` tiene los pasos exactos para comprobar a mano lo que
+dicen. Las que comprueban textos fijan idioma y país: sin eso, lo que comprueban
+dependería de cómo tenga configurado el equipo quien las lanza. `VERIFY-WINDOWS.md` tiene los pasos exactos para comprobar a mano lo que
 no se puede automatizar.
 
 ### El instalador
@@ -337,8 +340,12 @@ configuración**.
   un Lemon que ya no está y falla en silencio.
 - **El texto de ayuda del recorte** sale centrado en todos los monitores juntos,
   así que en el principal no se lee.
-- **El texto del instalador va en un solo idioma.** WiX elige la cultura al
-  construir el paquete, así que hoy salen dos MSI o ninguno.
+- **El texto del instalador va en un solo idioma.** No es que un MSI no pueda
+  llevar varios: Windows Installer lo hace con transformaciones de idioma
+  incrustadas. Lo que pasa es que **WiX 5 no sabe generarlas**: su `-culture`
+  admite una sola cultura por paquete, y la propuesta de hacerlo nativo sigue
+  abierta y sin versión asignada. Para un MSI bilingüe habría que construir uno
+  por idioma y coserlos después con una herramienta de fuera.
 - **La documentación sigue en español.** El código y la interfaz ya no.
 - **El paquete no va firmado.** Windows avisará de que el editor es desconocido.
 
@@ -346,23 +353,35 @@ configuración**.
 
 ## 8. Qué sigue
 
-**Antes de nada**, dos deudas que bloquean lo demás:
+Las dos deudas que bloqueaban lo demás **están cerradas y medidas** (§3 y §4).
 
-1. **Separar lo que el usuario crea de lo que Lemon deriva.** Los favoritos, los
-   alias y las macros no pueden vivir dentro del archivo que se borra al
-   desinstalar.
-2. **Releer los archivos que cambian.**
+### El orden
 
-**Después**, en el orden que decidas:
+    Fase 2 (macros) → B → C → D → D2 → F → G
+
+**Macros va primero** porque la fase de APIs depende de ella y porque sus dos
+condiciones previas ya están cerradas. **B** (permisos en el índice), **C**
+(unidades de red) y **D** (política y despliegue) no dependen de nada y podrían
+ir en paralelo.
 
 - **Fase 2 — Macros con Lua.** Documentada entera en `MACROS.md`: un lenguaje
   para automatizar, en su proceso, hablando solo con Lemon y con permisos
   declarados por macro. Lua ya está decidido.
+- **B — Permisos en el índice.**
+- **C — Unidades de red.**
+- **D — Política, registro y datos sensibles.** Incluye el bloqueo de patrones
+  en el portapapeles y la retención del registro de auditoría.
+- **D2 — Catálogo remoto**: instalar apuntando a una dirección web en vez de a
+  la lista escrita a mano.
+- **F — APIs.** Añade `lemon.api.run` y `lemon.api.request` a las macros, bajo
+  un permiso `net` con la lista de dominios declarada.
+- **G.**
+
+### Suelto, sin fase asignada
+
 - **Voz.** Palabra mágica primero, porque es lo más difícil y conviene saber
   pronto si se sostiene. Empieza por medir tres números: falsos positivos por
   hora, gasto en reposo, y cuánto tarda en despertar.
-- **Instalar desde el catálogo apuntando a una dirección web** en vez de a la
-  lista escrita a mano.
 - **Ordenar el escaneo** para que entren primero tus carpetas y no rutas
   profundas del sistema.
 
@@ -370,10 +389,28 @@ configuración**.
 
 ## 9. Los documentos
 
-| | |
-|---|---|
-| `Lemon.md` | La especificación. Manda sobre todo lo demás. |
-| `PROGRESS.md` | El diario: qué se hizo en cada fase, qué se midió, qué se decidió y por qué. |
-| `VERIFY-WINDOWS.md` | Lo que hay que comprobar a mano, con permisos de administrador. |
-| `MACROS.md` | La arquitectura de la fase 2. |
-| `ESTADO.md` | Este. |
+**Cuando dos se contradicen, manda `Lemon.md`.** Y si lo que dice `Lemon.md` ya
+no es verdad, se corrige `Lemon.md`: no se le quita el rango ni se archiva. La
+historia entera está en `PROGRESS.md`, que **no se edita hacia atrás**.
+
+| | qué es | estado |
+|---|---|---|
+| `Lemon.md` | La especificación. Manda sobre todo lo demás. | Al día |
+| `ESTADO.md` | Este. La foto de lo que Lemon es hoy. | Al día |
+| `PROGRESS.md` | El diario: qué se hizo en cada fase, qué se midió, qué se decidió y por qué. No se reescribe. | Al día |
+| `MACROS.md` | La especificación de la fase 2, que es la siguiente. **Todavía no hay código.** | Al día |
+| `VERIFY-WINDOWS.md` | Lo que hay que comprobar a mano, con permisos de administrador. | Al día |
+
+### En qué idioma está cada uno
+
+El producto sale bilingüe, y la documentación va detrás.
+
+- **`Lemon.md` y `ESTADO.md` tienen versión en inglés, y esa es la de
+  referencia**: `Lemon.en.md` y `ESTADO.en.md`. Es la que se publica. La
+  española se mantiene al día con ella; si alguna vez difieren, manda la
+  inglesa.
+- **`PROGRESS.md` y `VERIFY-WINDOWS.md` se quedan en español**, y es a
+  propósito, no un olvido: el primero es historia y no se lee de fuera; el
+  segundo son pasos para quien tiene el repositorio delante.
+- **`MACROS.md` se traducirá cuando la fase 2 empiece**, no antes: hasta
+  entonces es un documento de trabajo y va a cambiar.

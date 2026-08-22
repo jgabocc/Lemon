@@ -87,6 +87,8 @@ public:
     Modo modo() const { return m_modo; }
     VistaComandos* comandos() const { return m_comandos; }
     // El texto del pie cambia con el modo.
+    // El prefijo que hay que teclear. Se enseña en el pie y en la chapa de la
+    // sesión, y cambia si alguien lo cambia en la configuración.
     void establecerPistaDeComandos(const QString& pista);
 
     // Sin transparencia el vidrio se pinta opaco: es lo que pide quien nota
@@ -269,6 +271,7 @@ private:
     BotonBarra* m_salirSesion = nullptr;  // la cruz de volver de los comandos
     VistaComandos* m_comandos = nullptr;
     VistaConfiguracion* m_config = nullptr;
+    QString m_prefijoComandos = QStringLiteral(">");
     bool m_configCaducada = false;
     Modo m_modo = Modo::Buscando;
     Ajustes* m_ajustes = nullptr;

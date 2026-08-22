@@ -45,6 +45,13 @@ public:
     bool activo(const QString& clave) const;
     QString texto(const QString& clave) const;
 
+    // Los prefijos que abren un comando, el elegido primero.
+    //
+    // «>» es el de fábrica. «PWSLL:» se sigue reconociendo siempre, aunque no
+    // sea el que esté puesto: es el que tenía Lemon antes y hay gente que lo
+    // tiene en los dedos. Mismo trato que los nombres de la consola.
+    QStringList prefijosDeComandos() const;
+
     // Accesos con nombre para lo que ya se usa.
     ModoTema tema() const;
     bool establecerTema(ModoTema modo);

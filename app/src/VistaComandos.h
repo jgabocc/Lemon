@@ -28,6 +28,11 @@ public:
 
     void aplicarTema(const Tema& tema);
 
+    // Lo que hay que teclear para que algo sea un comando. Se enseña en la
+    // chapa azul, así que no puede estar escrito a mano aquí dentro: quien lo
+    // cambia en la configuración tiene que verlo cambiado.
+    void establecerPrefijo(const QString& prefijo);
+
     // Lo que se va a ejecutar, mientras todavía se escribe.
     void mostrarVistaPrevia(const QString& comando);
     // Ya hay sesión: se enseña lo que ha pasado en ella.
@@ -56,6 +61,8 @@ protected:
 
 private:
     void alFondo();
+
+    QString m_prefijo = QStringLiteral(">");
     BloqueComando* bloqueDe(qint64 id) const;
 
     Tema m_tema = Tema::oscuro();

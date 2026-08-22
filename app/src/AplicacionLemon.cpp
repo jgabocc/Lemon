@@ -483,6 +483,7 @@ void AplicacionLemon::aplicarLoGuardado() {
         m_ventana->establecerTransparencia(
             m_ajustes.activo(QStringLiteral("transparency")));
         m_ventana->establecerSonido(m_ajustes.activo(QStringLiteral("sound.enabled")));
+        m_ventana->establecerPistaDeComandos(prefijoDeComandos());
     }
     if (m_bandeja)
         m_bandeja->establecerVisible(m_ajustes.activo(QStringLiteral("tray.visible")));
@@ -648,22 +649,25 @@ QString AplicacionLemon::prefijoDeComandos() const {
 bool AplicacionLemon::esUnComando(const QString& texto, QString* comandoFuera) const {
     if (!m_ajustes.activo(QStringLiteral("ps.enabled"))) return false;
 
-    const QString prefijo = prefijoDeComandos();
-    if (prefijo.isEmpty()) return false;
-
     const QString limpio = texto.trimmed();
-    // El prefijo se reconoce sin distinguir mayusculas: nadie tiene por que
-    // acordarse de como se escribia.
-    if (limpio.left(prefijo.size()).compare(prefijo, Qt::CaseInsensitive) != 0)
-        return false;
 
-    if (comandoFuera) {
-        QString resto = limpio.mid(prefijo.size());
-        // Un espacio pegado al prefijo es de separacion, no del comando.
-        if (resto.startsWith(QLatin1Char(' '))) resto.remove(0, 1);
-        *comandoFuera = resto;
+    // Vale el que este puesto y valen los de siempre. El prefijo se reconoce
+    // sin distinguir mayusculas: nadie tiene por que acordarse de como se
+    // escribia.
+    for (const QString& prefijo : m_ajustes.prefijosDeComandos()) {
+        if (prefijo.isEmpty()) continue;
+        if (limpio.left(prefijo.size()).compare(prefijo, Qt::CaseInsensitive) != 0)
+            continue;
+
+        if (comandoFuera) {
+            QString resto = limpio.mid(prefijo.size());
+            // Un espacio pegado al prefijo es de separacion, no del comando.
+            if (resto.startsWith(QLatin1Char(' '))) resto.remove(0, 1);
+            *comandoFuera = resto;
+        }
+        return true;
     }
-    return true;
+    return false;
 }
 
 void AplicacionLemon::alEscribir(const QString& texto) {
@@ -1372,6 +1376,8 @@ void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant& valo
         Textos::establecerIdioma(valor.toString());
         m_ventana->rehacerLaConfiguracion();
         decirEnLaVentana(T(Txt::config_idioma_hecho));
+    } else if (clave == QLatin1String("ps.prefix")) {
+        m_ventana->establecerPistaDeComandos(valor.toString());
     } else if (clave == QLatin1String("transparency")) {
         m_ventana->establecerTransparencia(valor.toBool());
     } else if (clave == QLatin1String("sound.enabled")) {

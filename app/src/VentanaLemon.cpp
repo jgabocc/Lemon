@@ -374,7 +374,10 @@ void VentanaLemon::establecerModo(Modo modo) {
 }
 
 void VentanaLemon::establecerPistaDeComandos(const QString& pista) {
-    Q_UNUSED(pista);
+    QString limpio = pista.trimmed();
+    if (limpio.endsWith(QLatin1Char(':'))) limpio.chop(1);
+    if (!limpio.isEmpty()) m_prefijoComandos = limpio;
+    if (m_comandos) m_comandos->establecerPrefijo(m_prefijoComandos);
     actualizarPie();
 }
 
@@ -423,7 +426,7 @@ void VentanaLemon::actualizarPie() {
             {QStringLiteral("Shift+Enter"), T(Txt::atajo_nuevaLinea)},
             {QStringLiteral("Esc"), T(Txt::atajo_vuelveABuscar)},
         });
-        m_pie->establecerResumen(QStringLiteral("PWSLL"));
+        m_pie->establecerResumen(m_prefijoComandos);
         return;
     }
 

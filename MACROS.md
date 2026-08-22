@@ -21,9 +21,12 @@ pata: **encadenar** lo que ya sabe hacer, con un poco de lógica en medio.
 
 ### El ejemplo que lo explica todo
 
+Los verbos van en inglés —son contrato, §5— y los comentarios en el idioma de
+quien escribe, que no lo son.
+
 ```lua
 -- Ordenar las descargas
--- necesita: leer archivos, mover archivos
+-- requires: read, move
 
 local cajones = {
   jpg = "Imágenes", png = "Imágenes", gif = "Imágenes",
@@ -31,19 +34,19 @@ local cajones = {
   zip = "Comprimidos", rar = "Comprimidos", ["7z"] = "Comprimidos",
 }
 
-local sueltos = lemon.buscar("*.*", { carpeta = lemon.carpeta("descargas") })
+local sueltos = lemon.search("*.*", { folder = lemon.folder("downloads") })
 local movidos = 0
 
 for _, cosa in ipairs(sueltos) do
   local cajon = cajones[cosa.extension]
   if cajon then
-    lemon.mover(cosa.ruta, lemon.carpeta("descargas") .. "\\" .. cajon)
+    lemon.move(cosa.path, lemon.folder("downloads") .. "\\" .. cajon)
     movidos = movidos + 1
   end
-  lemon.avanzando(movidos, #sueltos, "Ordenando " .. cosa.nombre)
+  lemon.progress(movidos, #sueltos, "Ordenando " .. cosa.name)
 end
 
-lemon.decir(movidos .. " archivos guardados en su sitio")
+lemon.say(movidos .. " archivos guardados en su sitio")
 ```
 
 Cuarenta segundos de trabajo cada semana, hechos una vez y para siempre.
@@ -163,42 +166,63 @@ Lemon, nunca en el intérprete.
 
 ## 5. La superficie: qué puede pedir una macro
 
-Los mismos verbos que la línea de órdenes, con los mismos nombres. Quien sepa usar
-`lemon search` sabe escribir `lemon.buscar`.
+Los mismos verbos que la línea de órdenes, con los mismos nombres. Quien sepa
+usar `lemon search` sabe escribir `lemon.search`.
 
-### Buscar y mirar — permiso: **leer**
+### Esto es contrato
+
+**Los nombres canónicos van en inglés.** Una macro es código que alguien escribe
+una vez y que después se copia a otro equipo, se pega en un ticket o se comparte
+con un compañero. Una macro escrita en Madrid tiene que correr en Berlín, y eso
+no se sostiene si el nombre de un verbo depende del idioma de quien la escribió.
+Es exactamente el mismo problema que la consola, y se resuelve igual (`Lemon.md`
+§4).
+
+**Los nombres en español quedan como alias permanentes.** No están en desuso:
+valen y van a seguir valiendo. Lo que sale en la documentación, en los ejemplos
+que vienen puestos y en los mensajes de error es el canónico.
+
+Los **comentarios** de una macro no son contrato: se escriben en el idioma que
+sea.
+
+### Buscar y mirar — permiso: **read**
 
 ```lua
-lemon.buscar(texto, opciones)   -- devuelve una lista
-lemon.detalles(ruta)            -- tamaño, fechas, tipo, con qué se abre
-lemon.existe(ruta)
-lemon.carpeta(cual)             -- "descargas", "documentos", "escritorio"…
-lemon.favoritos()
+lemon.search(text, options)   -- devuelve una lista        alias: buscar
+lemon.details(path)           -- tamaño, fechas, tipo      alias: detalles
+lemon.exists(path)                                         alias: existe
+lemon.folder(which)           -- "downloads", "documents", "desktop"…
+                                                           alias: carpeta
+lemon.favorites()                                          alias: favoritos
 ```
 
-### Actuar — permiso: **abrir**
+Los campos de lo que devuelven también: `path`, `name`, `extension`, `size`,
+`modified`, `type`, `favorite`. Son las mismas claves que `--json`.
+
+### Actuar — permiso: **open**
 
 ```lua
-lemon.abrir(ruta)
-lemon.abrir_con(ruta, aplicacion)
-lemon.mostrar_en_carpeta(ruta)
-lemon.copiar_ruta(ruta)
-lemon.copiar(texto)             -- al portapapeles
+lemon.open(path)                                           alias: abrir
+lemon.open_with(path, destination)  -- un destino de Lemon.md §2.6
+                                                           alias: abrir_con
+lemon.reveal(path)                                         alias: mostrar_en_carpeta
+lemon.copy_path(path)                                      alias: copiar_ruta
+lemon.copy(text)              -- al portapapeles           alias: copiar
 ```
 
-### Mover cosas — permiso: **mover archivos**
+### Mover cosas — permiso: **move**
 
 ```lua
-lemon.mover(desde, hasta)
-lemon.copiar_archivo(desde, hasta)
-lemon.crear_carpeta(ruta)
-lemon.renombrar(ruta, nombre)
+lemon.move(from, to)                                       alias: mover
+lemon.copy_file(from, to)                                  alias: copiar_archivo
+lemon.make_folder(path)                                    alias: crear_carpeta
+lemon.rename(path, name)                                   alias: renombrar
 ```
 
-### Tirar cosas — permiso: **borrar** (siempre pregunta la primera vez)
+### Tirar cosas — permiso: **trash** (siempre pregunta la primera vez)
 
 ```lua
-lemon.a_la_papelera(ruta)
+lemon.trash(path)                                          alias: a_la_papelera
 ```
 
 No hay borrado sin papelera. La línea de órdenes lo tiene con `--yes` porque ahí
@@ -207,41 +231,63 @@ hay alguien escribiendo; una macro puede correr sola.
 ### Hablar con quien la ejecuta
 
 ```lua
-lemon.decir(texto)                    -- en el pie de la ventana
-lemon.avanzando(hecho, total, que)    -- la barra de progreso que ya existe
-lemon.preguntar(texto, opciones)      -- devuelve lo elegido, o nil si se cierra
-lemon.elegir_archivo(filtro)
+lemon.say(text)                     -- en el pie de la ventana   alias: decir
+lemon.progress(done, total, what)   -- la barra que ya existe    alias: avanzando
+lemon.ask(text, options)            -- devuelve lo elegido, o nil
+                                                                 alias: preguntar
+lemon.pick_file(filter)                                          alias: elegir_archivo
 ```
 
-### Favoritos y alias — permiso: **favoritos**
+### Favoritos y alias — permiso: **favorites**
 
 ```lua
-lemon.anadir_favorito(ruta, alias)
-lemon.quitar_favorito(ruta)
+lemon.add_favorite(path, alias)                            alias: anadir_favorito
+lemon.remove_favorite(path)                                alias: quitar_favorito
 ```
 
-### La salida de emergencia — permiso: **ejecutar comandos**
+### La salida de emergencia — permiso: **run**
 
 ```lua
-lemon.ejecutar("Get-Service | Where-Object Status -eq 'Running'")
+lemon.run("Get-Service | Where-Object Status -eq 'Running'")
+                                                           alias: ejecutar
 ```
 
 Esto es PowerShell, y con esto una macro alcanza todo Windows. Va aparte a
-propósito, con su permiso propio, con un aviso distinto al concederlo, y marcado en
-la lista de macros con un símbolo que se ve. Es la diferencia entre «esta macro
-ordena mis descargas» y «esta macro puede hacer cualquier cosa».
+propósito, con su permiso propio, con un aviso distinto al concederlo, y marcado
+en la lista de macros con un símbolo que se ve. Es la diferencia entre "esta
+macro ordena mis descargas" y "esta macro puede hacer cualquier cosa".
 
 ---
 
 ## 6. Los permisos
 
-Se declaran arriba de la macro, en castellano, en un comentario. Sin sintaxis rara:
+Se declaran arriba de la macro, en un comentario. Sin sintaxis rara:
 
 ```lua
--- necesita: leer archivos, mover archivos
+-- requires: read, move
 ```
 
-Al guardarla, Lemon lee esa línea y enseña una pantalla:
+**Los nombres de los permisos son estables y no son frases.** De esa línea
+depende que la macro arranque, así que no puede depender del idioma en que se
+escribió. Los ocho:
+
+| permiso | qué abre |
+|---|---|
+| `read` | buscar y mirar |
+| `open` | abrir cosas |
+| `move` | mover y copiar archivos |
+| `trash` | mandar a la papelera |
+| `favorites` | añadir y quitar favoritos |
+| `clipboard` | copiar al portapapeles |
+| `run` | ejecutar comandos de PowerShell |
+| `net` | peticiones a la red (§10; llega en la fase de APIs) |
+
+La palabra `requires:` tiene su alias: `necesita:` vale igual, y los nombres de
+los permisos también —`leer`, `abrir`, `mover`, `papelera`, `favoritos`,
+`portapapeles`, `ejecutar`, `red`—.
+
+**Lo que se le enseña al usuario sí va traducido**, desde el catálogo de textos
+de la fase 0. La pantalla de permisos no dice `read`: dice lo que eso significa.
 
 ```
    Ordenar las descargas quiere:
@@ -254,13 +300,13 @@ Al guardarla, Lemon lee esa línea y enseña una pantalla:
 
 Reglas:
 
-- **Lo que no se declara, no se puede.** Llamar a un verbo sin su permiso corta la
-  macro con un error que se lee: «Esta macro intentó borrar algo y no tiene permiso
-  para eso».
+- **Lo que no se declara, no se puede.** Llamar a un verbo sin su permiso corta
+  la macro con un error que se lee: "Esta macro intentó borrar algo y no tiene
+  permiso para eso".
 - **Se conceden una vez** y quedan guardados con la macro. Se pueden quitar desde
   la configuración, en su propia pestaña.
 - **Cambiar la macro vuelve a preguntar** si cambian los permisos.
-- **«Ejecutar comandos» nunca se concede en silencio**, ni siquiera al reeditar.
+- **`run` y `net` nunca se conceden en silencio**, ni siquiera al reeditar.
 
 ---
 
@@ -278,13 +324,14 @@ Archivos sueltos, uno por macro:
 En archivos y no en el índice, por tres razones: se editan con cualquier editor, se
 copian a otro equipo, y **sobreviven a una reinstalación**.
 
-> Esto último tiene deuda pendiente del primer documento: hoy desinstalar borra
-> `%ProgramData%\Lemon` entero, y ahí dentro están también los favoritos y los
-> alias. Antes de esta fase hay que separar **lo que el usuario crea** de **lo que
-> Lemon deriva**, y que desinstalar solo se lleve lo segundo sin preguntar.
+> **Hecho.** Esto dependía de separar lo que el usuario crea de lo que Lemon
+> deriva, porque desinstalar se llevaba la carpeta de datos entera. Ya está:
+> `tuyo.db` y las preferencias se quedan, el índice se va. Ver `PROGRESS.md`,
+> "Deuda 1".
 
-Los permisos concedidos sí van en el índice, junto a los favoritos: son estado de
-esta instalación, no de la macro.
+Los permisos concedidos van en **`tuyo.db`**, junto a los favoritos: son estado
+de esta instalación y los concedió una persona mirando, así que no se derivan de
+nada y no pueden perderse al rehacer el índice.
 
 ---
 
@@ -343,8 +390,13 @@ Escribirlo importa tanto como lo otro.
   actualizaciones. Se copian a mano, como un archivo cualquiera.
 - **No hay bibliotecas de terceros dentro de la macro.** No hay `require`. Lo que
   hay es lo que Lemon da.
-- **No hay red.** Ni `http`, ni sockets. Si hace falta bajar algo, se hace con
-  `lemon.ejecutar` y su permiso, a la vista.
+- **No hay red en esta fase**, y cuando la haya no será red por libre. Ni sockets
+  crudos ni acceso directo nunca: lo que habrá son **peticiones que Lemon hace
+  por la macro** —`lemon.api.run`, `lemon.api.request`— bajo el permiso `net`,
+  con la lista de dominios declarada en la propia macro. La macro pide, Lemon
+  hace, igual que con todo lo demás. **Llega en la fase de APIs; hasta entonces
+  no existe**, y si hace falta bajar algo se hace con `lemon.run` y su permiso, a
+  la vista.
 - **No hay interfaz propia.** Una macro no dibuja ventanas. Habla por el pie, por
   la barra de progreso y por `lemon.preguntar`, y nada más.
 
@@ -352,7 +404,8 @@ Escribirlo importa tanto como lo otro.
 
 ## 11. Lo que hay que decidir antes de empezar
 
-1. ~~¿Lua o JavaScript?~~ **Lua.** Decidido.
+1. ~~¿Lua o JavaScript?~~ **Lua.** Decidido, y anotado como la cuarta dependencia
+   en `Lemon.md` §7.
 2. **¿Los ejemplos vienen puestos o se instalan aparte?** Puestos pero apagados es
    lo que más enseña, y lo que más pesa en la primera impresión.
 3. **¿Qué pasa con una macro que tarda cinco minutos?** Hoy la sesión de comandos
@@ -367,10 +420,17 @@ Escribirlo importa tanto como lo otro.
 
 ## 12. Antes de esto
 
-Queda pendiente del primer documento, y conviene cerrarlo antes:
+**Nada. Las tres cosas que faltaban están hechas y medidas.**
 
-- **Releer los archivos que cambian.** Hoy un archivo modificado nunca se vuelve a
-  leer por dentro: su texto se queda como el día que se indexó.
-- **Separar lo que el usuario crea de lo que Lemon deriva**, para que desinstalar
-  no se lleve los favoritos y los alias. La sección 7 depende de esto.
-- **Apuntar la fase 10 en `PROGRESS.md`** y en `VERIFY-WINDOWS.md`.
+- ~~Releer los archivos que cambian.~~ Hecho. El vigilante apunta la ruta y el
+  lector de contenido se la lleva; antes un archivo modificado no se volvía a
+  leer nunca. `PROGRESS.md`, "Deuda 2".
+- ~~Separar lo que el usuario crea de lo que Lemon deriva.~~ Hecho. `tuyo.db`
+  sobrevive a desinstalar, comprobado de punta a punta. `PROGRESS.md`,
+  "Deuda 1". De esto dependía la sección 7.
+- ~~Apuntar la fase 10 en `PROGRESS.md` y en `VERIFY-WINDOWS.md`.~~ Hecho.
+
+Lo que sí conviene tener presente al empezar: la fase 0 dejó un catálogo de
+textos con clave estable y una prueba que impide escribir frases sueltas en el
+código. **La pantalla de permisos y los mensajes de error de las macros salen de
+ahí**, no de cadenas escritas a mano.

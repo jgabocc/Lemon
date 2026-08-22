@@ -5,6 +5,11 @@ si algo no está aquí, se pregunta antes de inventarlo.
 
 **Stack obligatorio:** C++20 · Qt 6.6+ (Widgets) · SQLite · CMake · MSVC 2022 · Windows 10 21H2+
 
+> **Este documento se corrige, no se archiva.** Cuando una decisión posterior
+> cambia algo de aquí, se reescribe lo que vale hoy y se anota en una línea por
+> qué cambió. La historia entera está en `PROGRESS.md`, que no se edita hacia
+> atrás.
+
 ---
 
 ## 0. Qué es Lemon
@@ -13,23 +18,53 @@ Un buscador tipo Spotlight que vive **en la bandeja del sistema** de Windows.
 Se invoca con un atajo global, aparece centrado en la parte superior del monitor
 activo, busca en todo el disco al instante y se cierra al hacer clic afuera.
 
-Hace cuatro cosas y las hace bien:
+Hace esto:
 
 1. **Buscar** aplicaciones, archivos y carpetas por nombre, por contenido y por comodines.
-2. **Actuar** sobre el resultado: abrir, abrir con otra app, ver detalles, ir a la carpeta, borrar.
-3. **Ejecutar** comandos de PowerShell con el prefijo `PWSLL:`, con la salida en vivo dentro de Lemon.
-4. **Todo lo anterior también desde la línea de comandos** con el ejecutable `lemon`.
+2. **Actuar** sobre el resultado: abrir, abrir en otro sitio, ver detalles, ir a la carpeta, borrar.
+3. **Ejecutar** comandos de PowerShell con el prefijo `>`, con la salida en vivo dentro de Lemon.
+4. **Recordar lo que copias** —Lemon Clipboard, §2.7— y **recortar la pantalla**
+   —LemonShot, §2.8—.
+5. **Instalar herramientas** de un catálogo escrito a mano, escribiendo `install`.
+6. **Todo lo anterior también desde la línea de órdenes** con el ejecutable `lemon`.
+
+Los puntos 4 y 5 no estaban en el plan original: se añadieron después de la fase
+10 y hoy son parte de lo que Lemon es.
 
 ### Reglas de producto que no se negocian
 
-- El usuario nunca ve jerga técnica en la interfaz. No se menciona SQLite, ni el diario de
-  cambios de NTFS, ni índices, ni FTS. Se dice "al día · 1 284 617 elementos",
-  "detectar cambios al instante", "ocupa el índice".
+Estas siete mandan sobre cualquier otra cosa de este documento. Cuatro de ellas
+nacieron después de las diez primeras fases y explican decisiones que de otro
+modo parecerían raras.
+
+1. **La carpeta de Windows queda fuera del índice.** Y la de Lemon también. Es la
+   única exclusión de fábrica, y se puede quitar como cualquier otra (§5).
+2. **Nada de tocar el sistema por su cuenta.** Arrancar con Windows y la entrada
+   del menú del clic derecho vienen **apagadas de fábrica** y solo escriben en la
+   parte del usuario del registro. Nada nuevo se enciende solo.
+3. **Lo que puede tardar, en otro proceso. Siempre.** Leer lo que dicen los
+   archivos por dentro y la sesión de comandos son programas aparte: si se
+   atascan o se caen, la ventana no se entera.
+4. **Sin avisos del sistema.** Lemon habla en el pie de su propia ventana, y si
+   no está delante, no dice nada. Un buscador que interrumpe lo que estás
+   haciendo es exactamente lo que no queremos.
+5. **El usuario nunca ve jerga técnica.** No se menciona SQLite, ni el diario de
+   cambios de NTFS, ni índices, ni FTS. Se dice "al día · 1 284 617 elementos",
+   "detectar cambios al instante", "ocupa el índice".
+6. **Lo que un gestor de contraseñas marca como reservado no entra al
+   portapapeles.** Nunca.
+7. **El portapapeles no se guarda en disco.** Solo lo que se fija a mano. Por ahí
+   pasan contraseñas.
+
+Y además:
+
 - Lemon **se instala siempre con permisos de administrador**. No hay modo sin elevar.
 - El icono vive en la **bandeja** (junto al reloj), nunca en la barra de tareas.
 - La instalación **agrega `lemon` al PATH** del sistema.
 - La UI y el CLI son dos caras del mismo núcleo. Cualquier acción disponible en una
   debe existir en la otra.
+- **Una sola ventana.** Añadir una función no puede significar añadir una pantalla:
+  si hace falta, es un modo más de los que ya hay (§2.9).
 
 ---
 
@@ -108,10 +143,25 @@ y en mayúsculas · pie 10 px · configuración: título de fila 12 px, descripc
 Todas en **píxeles lógicos**, a 100 % de escala. Se declaran como constantes y se dejan
 escalar por Qt (`QT_ENABLE_HIGHDPI_SCALING`). Nunca se cablean valores por pantalla.
 
+La maqueta fija un **escenario de 640 de ancho**: solo con 640 cuadran las otras
+dos cifras que ella misma usa —la rodaja en reposo queda centrada
+(264 + 112/2 = 320 = 640/2) y la barra llega justo al borde derecho
+(72 + 568 = 640)—. De ahí sale el margen libre de **90 px** a cada lado, no 85:
+con 85 el escenario sería de 650 y ninguna de las dos cifras encajaría.
+
+La ventana **es más grande que la de la maqueta, por indicación expresa**: con
+las medidas de allí el panel de detalles salía cortado por la derecha, no se
+leía la ruta y no cabía el botón de abrir. Encoger el detalle dejaba las letras
+ilegibles. Lo que **no** cambia son las relaciones que la maqueta fija: el
+escenario centrado con 90 px libres a cada lado, la barra llegando al borde
+derecho, la rodaja en reposo centrada y la rodaja abierta tapando 24 px de la
+barra. Los valores vigentes están en `Theme.h`, que es donde manda.
+
 ```
-Ventana (sin marco, fondo transparente)   820 × 650
-  margen lateral libre                     85 px a cada lado
-  margen superior libre                    40 px
+Ventana (sin marco, fondo transparente)   980 × 718
+  escenario útil                          800 × 588
+  margen lateral libre                      90 px a cada lado
+  margen superior libre                     40 px
 
 Rodaja en reposo                          112 × 112, centrada horizontalmente
 Rodaja abierta                             96 ×  96, esquina superior izquierda
@@ -142,7 +192,7 @@ Panel de resultados                       568 × 352, radio 18, separado 10 px d
 | Abrir | El contenido de la barra aparece con 160 ms de retardo | 250 ms |
 | Filas | Entran escalonadas 6 px hacia arriba | 280 ms |
 | Detalles | El panel lateral se despliega de 0 a 214 | 320 ms |
-| Sesión PWSLL | El halo cambia de verde a azul | 250 ms |
+| Sesión de comandos | El halo cambia de verde a azul | 250 ms |
 
 La rodaja **no es parte del buscador**: es la fuente de la que sale. Nunca se convierte en
 un icono dentro del campo de texto; conserva su tamaño y su lugar propio, solapada
@@ -168,7 +218,11 @@ El SVG exacto está en la maqueta. Se convierte a un recurso vectorial y se rend
 
 ### 2.1 Ciclo de vida
 
-- Arranque de Windows → Lemon queda en la bandeja, sin ventana, con el índice precargado.
+- Arranque de Windows → Lemon queda en la bandeja, sin ventana, con el índice
+  precargado. **Viene apagado de fábrica** (regla 2 de §0): se enciende en la
+  configuración. Se hace con una tarea programada y no con una entrada en el
+  registro, porque una entrada de arranque **nunca lanza un programa que pide
+  elevación**, y Lemon la pide.
 - Atajo global (predeterminado `Alt + Espacio`; alternativa `Ctrl + Shift + Espacio` o uno propio)
   o clic en el icono de la bandeja → aparece en el monitor donde está el cursor.
 - **Clic fuera de la ventana → se cierra y se descarta la sesión.** La próxima vez abre limpio:
@@ -180,10 +234,13 @@ El SVG exacto está en la maqueta. Se convierte a un recurso vectorial y se rend
 ### 2.2 Búsqueda y selección
 
 - Al abrir, el foco está en el campo de texto y **la lista no tiene nada seleccionado**.
-- Sin texto: se muestran Favoritos y Recientes.
+- Sin texto: los favoritos arriba y debajo lo último que se hizo —lo que se
+  abrió, las cuentas resueltas y los comandos ejecutados—.
 - `↑` `↓` recorren la lista. Al pasar del último elemento se vuelve al estado sin selección.
 - **`Enter` sin selección busca en la web** lo escrito, con el navegador configurado.
 - **`Enter` con selección abre ese elemento.** Si es carpeta, la abre en el Explorador.
+- **`Ctrl + Enter` elige dónde abrirlo** (§2.6).
+- **`Ctrl` y un clic marcan varias cosas**, y `Enter` las abre todas.
 - **Un clic muestra los detalles. Doble clic abre.**
 - El pie de la ventana dice en todo momento qué hará `Enter`.
 
@@ -209,25 +266,111 @@ manualmente (arrastrando), por uso o alfabéticamente.
 
 Se abre con un clic. Contiene: vista previa (miniatura si es imagen, reproductor con onda
 si es audio, icono de la app en el resto), nombre, ruta, tipo, tamaño, fecha,
-selector **Abrir con** con la opción "usar siempre esta app", y las acciones:
+selector **Abrir con** —que es el mismo registro de destinos de §2.6—, y las acciones:
 Abrir · Ver la carpeta que lo contiene · Copiar la ruta · Añadir a favoritos ·
 Enviar a la papelera (con confirmación) · Eliminar del disco (con confirmación aparte
 y advertencia de que no se puede deshacer).
 
-### 2.6 Iconos
+### 2.6 Dónde se abre cada cosa
 
-Toda aplicación muestra su icono real. Todo archivo muestra el icono de la aplicación que
-lo abre, y a la derecha el nombre de esa aplicación. Se obtienen con `SHGetFileInfoW`
-(`SHGFI_ICON | SHGFI_SYSICONINDEX`) y `AssocQueryStringW`, y se guardan en una caché
-en memoria y en disco por extensión.
+`Enter` abre con lo que diga Windows, **salvo que el usuario haya dicho otra
+cosa**. Esa preferencia existía desde la fase 6 y no la usaba nadie: se guardaba,
+se enseñaba en el panel de detalles y al pulsar `Enter` se abría igualmente con
+el programa de Windows. Hoy manda.
+
+Un **destino** es un sitio donde algo puede abrirse. Salen de las aplicaciones
+instaladas; además hay dos de fábrica —el Explorador y el navegador— y se puede
+añadir un programa que Windows no tenga indexado.
+
+- **`Ctrl + Enter`** sobre lo elegido abre el selector. Es un modo más de la
+  ventana, no una pantalla nueva. Lo que se escriba dentro filtra destinos.
+- **`Enter`** abre ahí. **`Ctrl + Enter`** abre ahí y se queda con ese destino
+  para ese tipo de archivo. **`Esc`** vuelve a la lista.
+- El orden no es alfabético: manda la regla puesta, después lo que de verdad se
+  usa **para ese tipo**, después lo que se usa en general.
+
+**No hay destinos de carpeta**, y es una decisión: abrir un archivo "en" una
+carpeta solo podría significar copiarlo o moverlo allí, y eso choca con la
+regla 2. Para llevar algo a una carpeta está el Explorador.
+
+Las reglas puestas se ven y se quitan en la configuración. No se añaden desde
+ahí: se ponen abriendo algo, que es cuando uno sabe lo que quiere.
+
+### 2.6.1 Iconos
+
+Toda aplicación muestra su icono real, y todo archivo el de la aplicación que lo
+abre. Se obtienen con `SHGetFileInfoW` (`SHGFI_ICON | SHGFI_SYSICONINDEX`) y
+`AssocQueryStringW`, y se guardan en una caché en memoria y en disco.
+
+**Se piden en otro hilo** (regla 3): uno de la Tienda tarda cientos de
+milisegundos, y pedírselos a Windows desde el hilo de la ventana trababa la lista
+mientras alguien escribía. La fila se pinta cuando llegan.
+
+A la derecha de la fila va el tamaño y la fecha, no el nombre de la aplicación:
+con la ruta debajo y la aplicación a la derecha no cabía ninguno de los dos.
+
+### 2.7 Lemon Clipboard
+
+No estaba en el plan. Se añadió después de la fase 10 y hoy es parte del
+producto.
+
+`Ctrl + Alt + V` abre **las últimas quince cosas que se copiaron**. Las flechas
+recorren la lista y **`Enter` pega donde estabas**, sin tener que volver.
+
+- **`Ctrl + P`** fija una: sale de la cola, no se cae por mucho que se copie
+  encima, y sobrevive al cierre.
+- **`F2`** cambia el texto antes de pegarlo. **`Supr`** la quita.
+- **Un clic pega.** Ahí no hay panel de detalles: cada fila ya es su propio
+  detalle. Un texto largo se ve entero pasando el ratón por encima.
+
+Dos reglas de §0 mandan aquí y no se negocian:
+
+- **Lo que un gestor de contraseñas marca como reservado no entra** (regla 6).
+  Se mira el valor del formato de exclusión del portapapeles, no su mera
+  presencia.
+- **Nada de esto se guarda en disco** salvo lo que se fija a mano (regla 7).
+
+`Ctrl + C` de toda la vida alimenta esta lista además del portapapeles de
+Windows: no hay que hacer nada distinto.
+
+### 2.8 LemonShot
+
+`Ctrl + Alt + C` congela la pantalla, se arrastra un rectángulo y la captura se
+guarda. Va a **los dos sitios**: a Lemon Clipboard, donde se ve con su
+miniatura, y al portapapeles de Windows, para que `Ctrl + V` la pegue en
+cualquier parte.
+
+La captura es **un archivo en una carpeta temporal**, y lo único que se recuerda
+es su ruta. No entra en el índice.
+
+### 2.9 Los modos de la ventana
+
+Una sola ventana. Añadir una función no significa añadir una pantalla: significa
+un modo más de estos, compartiendo la misma barra, la misma lista, el mismo pie
+y la misma animación.
+
+| | |
+|---|---|
+| **buscando** | lo normal |
+| **vista previa de un comando** | se escribió el prefijo y todavía no se ejecutó |
+| **sesión de comandos** | §3 |
+| **portapapeles** | §2.7 |
+| **destinos** | §2.6 |
+| **aviso** | Lemon dice una frase en lugar del hueco de escribir, y al segundo se va con la animación al revés |
 
 ---
 
-## 3. PWSLL — comandos de PowerShell
+## 3. Comandos de PowerShell
 
 ### 3.1 Interacción
 
-- El prefijo es **`PWSLL:`**. Todo lo que venga después es un comando.
+- El prefijo es **`>`**. Todo lo que venga después es un comando.
+- **`PWSLL:` sigue valiendo siempre**, sea cual sea el prefijo que esté puesto.
+  Era el de las primeras versiones y hay quien lo tiene en los dedos; se queda
+  como alias permanente, igual que los nombres en español de la consola (§4).
+- El prefijo se cambia con `lemon config set ps.prefix`. Si es una palabra se le
+  añaden dos puntos —sin ellos, "cmd algo" no se distingue de buscar un archivo
+  que se llame así—; si es un signo, no, porque ya se distingue solo.
 - Mientras se escribe, el panel muestra el comando con números de línea y resaltado.
 - `Shift + Enter` añade una línea. `Enter` ejecuta.
 - **`Enter` abre una sesión que se queda abierta**: la ventana pasa a modo consola, el
@@ -282,12 +425,31 @@ PowerShell. La alternativa —hospedar el CLR desde C++— es más frágil y no 
 
 ---
 
-## 4. El CLI
+## 4. La línea de órdenes
 
-El ejecutable `lemon` se instala en el PATH del sistema. **Toda función de la interfaz
-existe también aquí.** No es un envoltorio parcial: es la misma API por otra puerta.
+El ejecutable `lemon` se instala en el PATH del sistema. **Toda función de la
+interfaz existe también aquí.** No es un envoltorio parcial: es el mismo núcleo
+por otra puerta.
 
-Salida legible por defecto; `--json` en cualquier comando para salida estructurada.
+### La consola es contrato
+
+La ventana habla el idioma de quien la mira (§7). **La consola no.** Un archivo
+de tareas, un `pipeline` de integración continua o el apunte que alguien dejó en
+un ticket no pueden dejar de funcionar porque la máquina donde corren tenga otro
+idioma puesto.
+
+- Los nombres **canónicos** de las órdenes, de las banderas y de los huecos de
+  sintaxis (`<path>`, `<extension>`) van **en inglés** y no cambian nunca.
+- Los nombres **en español** —`buscar`, `abrir`, `instalar`, `favoritos`,
+  `--limite`, `--contenido`— son **alias permanentes**. No están en desuso: valen
+  y van a seguir valiendo. Lo que no hacen es salir en la ayuda como si fueran
+  otra orden ni viajar por dentro: en cuanto se entiende lo que se escribió,
+  todo pasa a ser el nombre canónico.
+- **Las claves de `--json` van siempre en inglés**, en cualquier idioma de la
+  interfaz. Eso lo lee un programa, no una persona.
+
+Salida legible por defecto; `--json` en cualquier orden para salida
+estructurada.
 
 ```
 lemon                                  abre la ventana (equivale a lemon show)
@@ -295,65 +457,86 @@ lemon show | hide | toggle             control de la ventana
 lemon quit                             cierra Lemon por completo
 
 BUSCAR
-lemon search <consulta> [opciones]
+lemon search <query> [options]         alias: buscar
   --apps --files --folders --favorites   limitar el tipo
   --content                              buscar dentro de los archivos
-  --limit <n>                            (por defecto 20)
+  --limit <n>                            (por defecto 20)     alias: --limite
   --sort name|size|modified|relevance
   --json
   ejemplos:  lemon search "*.jpg" --limit 50
              lemon search factura --content --json
 
 ACTUAR
-lemon open <ruta|#n> [--with <app>]    abre; #n = posición del último search
-lemon reveal <ruta>                    abre la carpeta que lo contiene
-lemon copy-path <ruta>
-lemon trash <ruta> [--yes]             a la papelera
-lemon delete <ruta> --yes              borrado definitivo (--yes obligatorio)
-lemon assoc set <extensión> <app>      asociación propia de Lemon
-lemon assoc list | clear <extensión>
+lemon open <path|#n> [--with <app>]    abre; #n = posición del último search
+                                       --with admite el nombre de un destino,
+                                       no solo la ruta de un programa
+lemon reveal <path>                    abre la carpeta que lo contiene
+lemon copy-path <path>
+lemon trash <path> [--yes]             a la papelera
+lemon delete <path> --yes              borrado definitivo (--yes obligatorio)
+lemon assoc set <extension> <app>      con qué se abre cada tipo de archivo;
+                                       <app> es el nombre de un destino y se
+                                       comprueba que exista
+lemon assoc list | clear <extension>
 
-FAVORITOS
-lemon fav add <ruta> | remove <ruta> | list [--json]
-lemon fav move <ruta> <posición>
+DÓNDE SE ABREN LAS COSAS               alias: destinos
+lemon destinations list
+lemon destinations add <exe>           un programa que Windows no tiene indexado
+lemon destinations remove <name>
+
+FAVORITOS                              alias: favoritos
+lemon fav add <path> | remove <path> | list [--json]
+lemon fav move <path> <position>
 lemon fav order manual|used|alpha
+lemon fav alias <path> <alias> | unalias <alias>
 
-ÍNDICE
+EL PORTAPAPELES                        alias: portapapeles
+lemon clip list | copy #n | pin #n | unpin #n | remove #n | clear
+
+ÍNDICE                                 alias: indice
 lemon index status                     elementos, tamaño, última revisión
 lemon index rebuild [--drive C:]       reconstrucción completa
 lemon index pause | resume
-lemon index add <ruta> | exclude <patrón> | include <patrón>
+lemon index add <path> | exclude <path or pattern> | include <path or pattern>
 lemon index paths
 
-COMANDOS
-lemon run "<comando>" [--stream]       ejecuta en PowerShell; --stream mantiene la salida en vivo
+HERRAMIENTAS                           alias: instalar
+lemon install [what] [--list]          el catálogo de §5.1; sin --list deja la
+                                       lista puesta en la ventana para que se
+                                       elija y se confirme ahí
+
+COMANDOS                               alias: ejecutar
+lemon run "<command>" [--stream]       ejecuta en PowerShell
 lemon session start | stop | status    la misma sesión que usa la ventana
 
-CONFIGURACIÓN
+CONFIGURACIÓN                          alias: configuracion
 lemon config list [--json]
-lemon config get <clave>
-lemon config set <clave> <valor>
-lemon config reset [<clave>]
-  claves:  startup.enabled  tray.visible  hotkey.open  theme  transparency
+lemon config get <key>
+lemon config set <key> <value>
+lemon config reset [<key>]
+  claves:  startup.enabled  tray.visible  hotkey.open  hotkey.clipboard
+           hotkey.capture  theme  ui.language  transparency  sound.enabled
            monitor  search.appsFirst  search.wildcards  search.content
            search.web  browser  ps.enabled  ps.prefix  ps.confirm  ps.history
            windows.contextMenu  windows.respectAssoc  favorites.order
-           favorites.showOnOpen  index.watch  index.systemFiles  index.folderSizes
+           favorites.showOnOpen  index.watch  index.systemFiles
+           index.folderSizes                                    (26 en total)
 
 SISTEMA
-lemon theme dark|light|auto
-lemon hotkey set "Ctrl+Shift+Space"
-lemon startup on|off
-lemon context-menu install|uninstall
-lemon doctor                           diagnóstico: permisos, PATH, índice, puente
+lemon theme dark|light|auto            alias: tema
+lemon hotkey set "Ctrl+Shift+Space"    alias: atajo
+lemon startup on|off                   alias: arranque
+lemon context-menu install|uninstall   alias: menu-contextual
+lemon doctor                           permisos, PATH, índice, puente, atajo
 lemon version
-lemon --help [comando]
+lemon --help [orden]
 ```
 
-**Cómo funciona por dentro:** el CLI no toca la base ni el índice directamente. Se conecta
-por *named pipe* (`\\.\pipe\lemon`) al proceso residente y le manda la orden en el mismo
-formato que usa la interfaz. Si Lemon no está corriendo, el CLI lo levanta en segundo
-plano y reintenta. Un único núcleo, dos fachadas.
+**Cómo funciona por dentro:** la consola no toca la base ni el índice
+directamente. Se conecta por *named pipe* (`\\.\pipe\lemon`) al proceso
+residente y le manda la orden en el mismo formato que usa la interfaz. Si Lemon
+no está corriendo, lo levanta en segundo plano y reintenta. Un único núcleo, dos
+fachadas.
 
 ---
 
@@ -361,18 +544,52 @@ plano y reintenta. Un único núcleo, dos fachadas.
 
 ```
 lemon-core        (biblioteca estática C++)
-  índice, búsqueda, favoritos, configuración, acciones de archivo, sesión de comandos
-  no conoce Qt Widgets ni la consola
+  índice, búsqueda, destinos, favoritos, configuración, acciones de archivo,
+  portapapeles, textos; no conoce Qt Widgets ni la consola
 
-lemon.exe         (Qt Widgets) ventana, bandeja, atajo global, servidor del named pipe
-lemon-cli.exe     cliente del named pipe → se instala en el PATH como `lemon`
-lemon-psbridge.exe (.NET 8) host de PowerShell con salida NDJSON
+lemon.exe             (Qt Widgets) ventana, bandeja, los tres atajos globales,
+                      servidor del named pipe
+cli\lemon.exe         cliente del named pipe → es el `lemon` del PATH
+lemon-indexador.exe   lee lo que dicen los archivos por dentro
+lemon-psbridge.exe    (.NET 8) host de PowerShell con salida NDJSON
 ```
 
-**Base de datos:** SQLite en `%ProgramData%\Lemon\index.db`, modo WAL.
-Tabla de entradas con ruta, nombre, extensión, tamaño, fechas, tipo, número de referencia
-del archivo y padre. Índice sobre el nombre para `GLOB`, tabla FTS aparte solo para el
-contenido. El nombre se busca con `GLOB`/`LIKE`, nunca con FTS.
+La consola **se llama `lemon.exe` y vive en su propia carpeta**, `cli\`, no
+`lemon-cli.exe` al lado de la ventana: son dos programas distintos que se llaman
+igual y en Windows no pueden estar en el mismo sitio. Lo que se teclea es
+`lemon`, que es lo que importa, y **esa carpeta es la que entra en el PATH**.
+
+**Todo lo que puede tardar corre en otro proceso** (regla 3 de §0). Si el lector
+de contenido se atasca con un archivo de dos gigas o el puente de comandos se
+cae, la ventana sigue buscando como si nada.
+
+**Base de datos:** SQLite en `%ProgramData%\Lemon`, modo WAL. Son **dos
+archivos**, y la diferencia entre ellos decide qué se borra al desinstalar:
+
+- **`index.db`** es una copia de lo que hay en los discos. Rehacerlo cuesta un
+  cuarto de hora de máquina y cero de persona, así que desinstalar se lo lleva.
+  Dentro van también el texto leído de los archivos, la actividad reciente y la
+  cola de lo que hay que releer.
+- **`tuyo.db`** es lo que hizo el usuario a mano: favoritos, alias, con qué abre
+  cada cosa, qué carpetas deja fuera, cuánto usa cada archivo y lo que fija en
+  el portapapeles. No se deriva de nada y **sobrevive a rehacer el índice y a
+  desinstalar**. Va adjuntado a la misma conexión (`ATTACH`), no en otra
+  aparte: así una operación que toca las dos cosas sigue siendo una sola
+  transacción.
+
+La tabla de entradas lleva ruta, nombre, extensión, tamaño, fechas, tipo y el
+número de referencia del archivo y de su padre. El índice va sobre un **número
+derivado de la ruta**, no sobre el texto: indexar el texto se pasaba del tamaño
+que esta misma sección permite. Hay una tabla de texto completo aparte solo para
+el contenido.
+
+**Buscar por nombre no le pregunta a la base.** Con un millón de entradas,
+`GLOB` sobre SQLite no baja de 30 ms porque un comodín por delante no puede usar
+el índice. El buscador vuelca una vez los nombres plegados a memoria y busca
+ahí; la base sigue siendo la fuente de verdad y de ella salen los datos completos
+de los veinte resultados que se enseñan. `Indice::porPatronDeNombre` hace la
+misma consulta con `GLOB` de verdad y una prueba comprueba que las dos respuestas
+coinciden.
 
 **Escaneo inicial:** lectura directa de la tabla maestra de archivos de cada volumen NTFS,
 no recorrido con `FindFirstFile`. Un millón de archivos en segundos.
@@ -380,20 +597,54 @@ no recorrido con `FindFirstFile`. Un millón de archivos en segundos.
 **Cambios en vivo:** diario de cambios USN por volumen, con el número de secuencia
 guardado para sobrevivir a reinicios. Un archivo descargado aparece en menos de un segundo.
 
-**Se indexa todo tipo de archivo**, incluidos los del sistema de Windows. Las exclusiones
-son elección del usuario, no del programa.
+**Se indexa todo tipo de archivo**, sin excepciones por extensión, y las
+exclusiones las pone el usuario —**con una única excepción de fábrica**: la
+carpeta donde está instalado Windows, y la de Lemon.
+
+Es la regla 1 de §0, y entró por indicación expresa **en contra de lo que decía
+antes esta sección**. Ahí dentro no hay nada que el usuario busque —son archivos
+del sistema, y muchos enlaces duros a copias del almacén de componentes— y
+dejarlos fuera quita ciento treinta mil resultados que solo estorban. Se le
+pregunta al sistema dónde está Windows (`%SystemRoot%`), no se supone
+`C:\Windows`, y **es una regla como cualquier otra: se puede quitar**.
+
+Y Lemon **no crea nada en el disco de nadie**: el escaneo abre el volumen en solo
+lectura y no crea el diario de cambios cuando no existe, porque eso sería
+modificar la configuración del equipo (regla 2).
 
 **Elevación:** el instalador exige administrador y el ejecutable declara
 `requireAdministrator` en su manifiesto. Así el diario USN, la escritura en `%ProgramData%`,
 el menú contextual y los comandos de PowerShell funcionan desde el primer arranque
 sin pedir permiso otra vez.
 
+### 5.1 El catálogo de herramientas
+
+Escribir `install` —o `instalar`— saca un catálogo de **38 programas de
+desarrollo** agrupados por para qué sirven, y `Enter` instala con su barra de
+progreso.
+
+La lista está **escrita a mano dentro del código, a propósito**. El instalador de
+Windows no sabe contestar en un formato que se pueda leer de fiar: devuelve una
+tabla alineada con espacios, con las cabeceras traducidas al idioma del equipo y
+los nombres recortados con puntos suspensivos. Sabiendo de antemano cómo se llama
+cada cosa, ese problema desaparece. Cada identificador está comprobado uno a uno
+contra el catálogo real.
+
+Instalar **lo pide siempre una persona mirando** (regla 2): `lemon install` sin
+`--list` no instala nada, deja la lista puesta en la ventana.
+
 ---
 
-## 6. Las diez fases
+## 6. Las fases
 
 Cada fase termina con algo que se puede ejecutar y probar. No se pasa a la siguiente sin
 cumplir los criterios de aceptación. No adelantar trabajo de fases posteriores.
+
+Las diez de abajo son las del plan original y están hechas. Después vinieron
+otras que no estaban previstas —el portapapeles, las capturas, dos deudas, la
+fase 0 (bilingüe) y la fase A (destinos)—, y las que faltan están en
+`ESTADO.md` §8. El detalle de todas, con lo medido y lo decidido, en
+`PROGRESS.md`.
 
 ---
 
@@ -438,7 +689,7 @@ en los bordes; a 60 fps sobre un fondo con vídeo.
 
 - Esquema SQLite y capa de acceso en `lemon-core`.
 - Escaneo inicial leyendo la tabla maestra de cada volumen NTFS, con progreso.
-- Todo tipo de archivo, incluidos los del sistema.
+- Todo tipo de archivo, con la única exclusión de fábrica de §5.
 - Tamaño de carpetas calculado en segundo plano, sin bloquear.
 - Aplicaciones detectadas aparte: menú Inicio, accesos directos, paquetes instalados,
   con nombre visible, icono y ejecutable.
@@ -494,8 +745,8 @@ la sugerencia web solo aparece cuando corresponde.
   `IThumbnailProvider`), reproductor de audio con onda, icono en el resto.
 - Metadatos: tipo, tamaño, fechas.
 - Abrir · Ver la carpeta que lo contiene · Copiar la ruta · Favorito.
-- Abrir con: lista de aplicaciones capaces, y opción de fijar la asociación **dentro de Lemon**,
-  con un interruptor global que decide si manda Windows o Lemon.
+- Abrir con: lista de aplicaciones capaces, y opción de fijar la asociación
+  **dentro de Lemon**. Lo que el usuario fija manda siempre: ver §2.6.
 - Papelera con confirmación (`SHFileOperation` con `FOF_ALLOWUNDO`).
 - Borrado definitivo con confirmación aparte.
 - Carpetas: abrir en el Explorador, y también favoriteables.
@@ -541,7 +792,7 @@ el menú contextual aparece y desaparece del Explorador sin reiniciar Windows.
 
 ---
 
-### Fase 9 — PWSLL con salida en vivo y barras de progreso
+### Fase 9 — La sesión de comandos, con salida en vivo y barras de progreso
 
 **Objetivo:** la parte difícil, aislada y bien hecha.
 
@@ -568,7 +819,7 @@ el menú contextual aparece y desaparece del Explorador sin reiniciar Windows.
 
 **Objetivo:** que se instale, esté en el PATH y se pueda usar sin abrir la ventana.
 
-- `lemon-cli.exe` con todos los comandos de la sección 4, cliente del named pipe.
+- La consola con todas las órdenes de la sección 4, cliente del named pipe.
 - Levanta el proceso residente si no está corriendo.
 - `--json` en todo, códigos de salida coherentes, `--help` por comando.
 - `lemon doctor`: permisos, PATH, estado del índice, puente de PowerShell, atajo registrado.
@@ -589,9 +840,26 @@ el menú contextual aparece y desaparece del Explorador sin reiniciar Windows.
 - Una fase por rama. Nada de mezclar fases.
 - Cada fase entrega código que compila y corre, con pruebas donde tenga sentido
   (ranking, comodines, parseo de progreso, esquema del índice).
-- Nada de dependencias que no estén justificadas. Qt, SQLite y el puente de .NET son las únicas.
-- Los textos de la interfaz van en español, sin jerga, tal como están en la maqueta.
-  Nunca se nombran las tecnologías al usuario.
+- Nada de dependencias que no estén justificadas. Son cuatro: Qt, SQLite, el
+  puente de .NET y **Lua**, esta última decidida para la fase 2 y justificada en
+  `MACROS.md` §3. Ninguna se nombra al usuario.
+- **Ningún texto que vea una persona se escribe dentro del código.** Viven en
+  `core/textos/<idioma>.txt` con una clave estable, y se piden por esa clave. La
+  clave es un `enum` generado antes de compilar: escribirla mal es un error de
+  compilación, no una frase en blanco.
+- **Los dos idiomas se mantienen enteros a la vez.** Si a uno le falta una clave,
+  **no compila** y dice cuál falta. Caer al otro en silencio dejaría media
+  ventana en cada idioma, y eso no se ve hasta que lo ve un usuario. Hay además
+  una prueba que recorre el código y falla si alguien vuelve a escribir una
+  frase suelta.
+- El idioma sale de Windows, se cambia en la configuración y se puede fijar por
+  política. **La consola no cambia con él** (§4).
+- **El idioma y el país son cosas distintas.** El primero es de quien mira; el
+  segundo, de dónde está. Los números, los tamaños y las fechas salen de las
+  costumbres del sistema; los plurales, de reglas de plural. Las frases con
+  datos dentro se arman con marcadores con nombre, nunca pegando trozos: el
+  orden de las palabras cambia de una lengua a otra.
+- Sin jerga, tal como está en la maqueta.
 - Antes de inventar una pantalla o un texto que no esté aquí ni en la maqueta, preguntar.
 
 ---
@@ -607,6 +875,6 @@ el menú contextual aparece y desaparece del Explorador sin reiniciar Windows.
 | Cambiar de tema | tecla `T` |
 | Simular una descarga | tecla `D` |
 | Comodines | escribir `*.jpg`, `toll*.sql`, `D:\Proyectos\atsol\assets\*.png` |
-| Comandos | `PWSLL:` y `Enter`; después `get-service`, `dir`, `whoami`, `clear` |
+| Comandos | `>` y `Enter`; después `get-service`, `dir`, `whoami`, `clear` |
 | Detalles | un clic en una fila; probar con la imagen y con el mp3 |
 | Abrir | doble clic, o `↓` y `Enter` |

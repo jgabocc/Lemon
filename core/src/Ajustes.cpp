@@ -91,7 +91,14 @@ bool validarPrefijo(QVariant& v) {
     QString t = v.toString().trimmed();
     if (t.isEmpty() || t.size() > 15) return false;
     if (t.contains(QLatin1Char(' '))) return false;
-    if (!t.endsWith(QLatin1Char(':'))) t += QLatin1Char(':');
+
+    // Los dos puntos solo hacen falta cuando el prefijo es una palabra: sin
+    // ellos, «PWSLL algo» no se distingue de buscar un archivo que se llame
+    // así. Un signo como «>» ya se distingue solo, y ponerle dos puntos
+    // detrás obligaría a teclear «>:», que no escribe nadie.
+    const QChar ultima = t.at(t.size() - 1);
+    if (ultima.isLetterOrNumber()) t += QLatin1Char(':');
+
     v = t;
     return true;
 }
@@ -166,7 +173,9 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
 
     // Comandos
     declarar(QStringLiteral("ps.enabled"), true, validarBooleano);
-    declarar(QStringLiteral("ps.prefix"), QStringLiteral("PWSLL:"), validarPrefijo);
+    // «>» es el de fábrica y «PWSLL:» sigue reconociéndose siempre: ver
+    // `Ajustes::prefijosDeComandos`.
+    declarar(QStringLiteral("ps.prefix"), QStringLiteral(">"), validarPrefijo);
     declarar(QStringLiteral("ps.confirm"), false, validarBooleano);
     declarar(QStringLiteral("ps.history"), true, validarBooleano);
 
@@ -291,6 +300,16 @@ bool Ajustes::establecerTema(ModoTema modo) {
 
 bool Ajustes::activo(const QString& clave) const {
     return m_valores.value(clave).toBool();
+}
+
+QStringList Ajustes::prefijosDeComandos() const {
+    QStringList cuales;
+    const QString suyo = texto(QStringLiteral("ps.prefix"));
+    if (!suyo.isEmpty()) cuales.append(suyo);
+
+    for (const QString& viejo : {QStringLiteral(">"), QStringLiteral("PWSLL:")})
+        if (!cuales.contains(viejo, Qt::CaseInsensitive)) cuales.append(viejo);
+    return cuales;
 }
 
 QString Ajustes::texto(const QString& clave) const {

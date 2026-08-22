@@ -38,6 +38,15 @@ VistaComandos::VistaComandos(QWidget* padre) : QWidget(padre) {
     m_area->hide();
 }
 
+void VistaComandos::establecerPrefijo(const QString& prefijo) {
+    // Sin los dos puntos: la chapa no es lo que se teclea, es de qué va esto.
+    QString limpio = prefijo.trimmed();
+    if (limpio.endsWith(QLatin1Char(':'))) limpio.chop(1);
+    if (limpio.isEmpty()) return;
+    m_prefijo = limpio;
+    update();
+}
+
 void VistaComandos::aplicarTema(const Tema& tema) {
     m_tema = tema;
     for (BloqueComando* b : m_bloques) b->aplicarTema(tema);
@@ -175,7 +184,7 @@ void VistaComandos::paintEvent(QPaintEvent*) {
                                 100.0 + tipo::etiquetaPsEspaciado * 100.0);
     p.setFont(deEtiqueta);
     const QFontMetrics fmEtiqueta = p.fontMetrics();
-    const QString etiqueta = QStringLiteral("PWSLL");
+    const QString etiqueta = m_prefijo;
     const QRect marcoEtiqueta(x, y, fmEtiqueta.horizontalAdvance(etiqueta) + 14,
                               fmEtiqueta.height() + 6);
 

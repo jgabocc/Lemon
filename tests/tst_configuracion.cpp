@@ -34,6 +34,7 @@ private slots:
     void loQueNoValeVuelveASuValorDeFabrica();
     void elMonitorAceptaLoQueTieneSentido();
     void elPrefijoSeArreglaSoloSiLeFaltanLosDosPuntos();
+    void losPrefijosDeSiempreSiguenValiendo();
     void elOrdenDeFavoritosEntiendeLosDosIdiomas();
     void losTresOrdenesDeFavoritos();
     void quitarUnFavoritoDesdeLaConfiguracion();
@@ -171,7 +172,7 @@ void PruebaConfiguracion::loQueNoValeVuelveASuValorDeFabrica() {
     QCOMPARE(a.atajoAbrir(), QStringLiteral("Alt+Space"));
     QCOMPARE(a.texto(QStringLiteral("monitor")), QStringLiteral("cursor"));
     QCOMPARE(a.texto(QStringLiteral("favorites.order")), QStringLiteral("manual"));
-    QCOMPARE(a.texto(QStringLiteral("ps.prefix")), QStringLiteral("PWSLL:"));
+    QCOMPARE(a.texto(QStringLiteral("ps.prefix")), QStringLiteral(">"));
     QCOMPARE(a.activo(QStringLiteral("transparency")), true);
 
     // Y lo que sí valía se respeta: no se descarta el archivo entero por una
@@ -218,6 +219,35 @@ void PruebaConfiguracion::elPrefijoSeArreglaSoloSiLeFaltanLosDosPuntos() {
     QVERIFY(!a.establecer(clave, QStringLiteral("corre esto:")));
     QVERIFY(!a.establecer(clave, QStringLiteral("un prefijo larguisimo:")));
     QCOMPARE(a.texto(clave), QStringLiteral("cmd:"));
+
+    // Un signo no lleva dos puntos detras. Se los ponia a todo, y entonces el
+    // de fabrica habria que teclearlo como «>:», que no lo escribe nadie.
+    QVERIFY(a.establecer(clave, QStringLiteral(">")));
+    QCOMPARE(a.texto(clave), QStringLiteral(">"));
+    QVERIFY(a.establecer(clave, QStringLiteral("$")));
+    QCOMPARE(a.texto(clave), QStringLiteral("$"));
+}
+
+// «>» es el de fabrica, pero «PWSLL:» era el de antes y hay quien lo tiene en
+// los dedos. Se queda valiendo siempre, como los nombres de la consola.
+void PruebaConfiguracion::losPrefijosDeSiempreSiguenValiendo() {
+    Ajustes a;
+    QCOMPARE(a.texto(QStringLiteral("ps.prefix")), QStringLiteral(">"));
+
+    QStringList valen = a.prefijosDeComandos();
+    QCOMPARE(valen.first(), QStringLiteral(">"));
+    QVERIFY(valen.contains(QStringLiteral("PWSLL:")));
+
+    // Y con otro puesto, el elegido manda pero los de siempre no se caen.
+    QVERIFY(a.establecer(QStringLiteral("ps.prefix"), QStringLiteral("cmd")));
+    valen = a.prefijosDeComandos();
+    QCOMPARE(valen.first(), QStringLiteral("cmd:"));
+    QVERIFY(valen.contains(QStringLiteral(">")));
+    QVERIFY(valen.contains(QStringLiteral("PWSLL:")));
+
+    // Sin repetidos: el elegido no sale dos veces.
+    QVERIFY(a.establecer(QStringLiteral("ps.prefix"), QStringLiteral(">")));
+    QCOMPARE(a.prefijosDeComandos().count(QStringLiteral(">")), 1);
 }
 
 void PruebaConfiguracion::elOrdenDeFavoritosEntiendeLosDosIdiomas() {
