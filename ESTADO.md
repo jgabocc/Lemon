@@ -391,6 +391,17 @@ configuración**.
 
 ## 7. Fallos conocidos
 
+- **Abrir la ventana mientras escanea puede colgar Lemon, y Windows lo mata.**
+  Encontrado instalando el paquete en un equipo de verdad, el 22/08/2026: se
+  lanzó `lemon.exe` sin banderas —que abre la ventana— con el índice pendiente de
+  revisar, y ochenta segundos después el registro de sucesos decía *«The program
+  lemon.exe version 0.1.2.0 stopped interacting with Windows and was closed»*.
+  Arrancado en bandeja (`--bandeja`, que es como lo lanza el acceso del menú de
+  inicio) el mismo equipo va bien: responde, busca en 44-103 ms y se sostiene.
+  El escaneo corre en su hilo desde la fase 5, así que lo que bloquea el bucle
+  de mensajes es otra cosa y **está sin averiguar**. `lemon test` no puede verlo:
+  esto es Windows decidiendo que un programa no contesta, no una prueba de
+  lógica.
 - **La tarea de arranque sobrevive a la desinstalación.** La crea Lemon, no el
   instalador, así que el instalador no sabe que existe. Windows intenta arrancar
   un Lemon que ya no está y falla en silencio.

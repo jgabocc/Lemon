@@ -249,9 +249,21 @@ Test-Path "$env:ProgramFiles\Lemon\lemon-tests.exe"                 # False
 [Environment]::GetEnvironmentVariable('PATH','Machine') -split ';' |
   Where-Object { $_ -match 'Lemon' }                # ...\Lemon\cli\
 
-# 3. Automatic start.
-(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name Lemon).Lemon
+# 3. Automatic start is NOT set by the installer: this has to come out empty.
+#    A `Run` entry does not launch a program that asks for elevation, so Lemon
+#    sets itself a scheduled task when you turn it on in its settings. If
+#    something comes out here, somebody put it there by hand.
+(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name Lemon -EA SilentlyContinue).Lemon
 ```
+
+> **Checked on 22/08/2026** on this machine: the four programs where they
+> belong, `lemon-tests.exe` and `lemon-wiki.exe` out, `C:\Program
+> Files\Lemon\cli\` on the machine's PATH, an entry in the start menu, and
+> automatic start empty, which is correct. Installing took **7 s**.
+>
+> And one thing **not** to do: launch `lemon.exe` with no flags with the index
+> due for a check. It hangs and Windows kills it (§7 of `ESTADO.en.md`). The
+> start-menu entry launches it the right way.
 
 **The check the specification asks for.** In a **new** console, so that it has
 the new PATH:

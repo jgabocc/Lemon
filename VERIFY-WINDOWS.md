@@ -247,9 +247,21 @@ Test-Path "$env:ProgramFiles\Lemon\lemon-tests.exe"                 # False
 [Environment]::GetEnvironmentVariable('PATH','Machine') -split ';' |
   Where-Object { $_ -match 'Lemon' }                # ...\Lemon\cli\
 
-# 3. Arranque automatico.
-(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name Lemon).Lemon
+# 3. El arranque automatico NO lo pone el instalador: tiene que salir vacio.
+#    Una entrada en `Run` no arranca un programa que pide elevacion, asi que
+#    Lemon se pone una tarea programada cuando lo enciendes en su
+#    configuracion. Si aqui sale algo, alguien lo puso a mano.
+(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name Lemon -EA SilentlyContinue).Lemon
 ```
+
+> **Comprobado el 22/08/2026** en este equipo: los cuatro programas en su sitio,
+> `lemon-tests.exe` y `lemon-wiki.exe` fuera, `C:\Program Files\Lemon\cli\` en
+> el PATH del equipo, acceso en el menú de inicio, y el arranque automático
+> vacío, que es lo correcto. Instalar tardó **7 s**.
+>
+> Y una cosa que **no** hay que hacer: lanzar `lemon.exe` sin banderas con el
+> índice pendiente de revisar. Se cuelga y Windows lo mata (§7 de `ESTADO.md`).
+> El acceso del menú de inicio lo lanza como toca.
 
 **La prueba que pide la especificación.** En una consola **nueva**, para que
 tenga el PATH nuevo:

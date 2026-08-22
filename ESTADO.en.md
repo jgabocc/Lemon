@@ -385,7 +385,17 @@ Updating over a previous installation **does not lose the index or the settings*
 
 ## 7. Known faults
 
-- **The startup task survives uninstalling.** Lemon creates it, not the
+- **Opening the window while it scans can hang Lemon, and Windows kills it.**
+  Found while installing the package on a real machine, on 22/08/2026:
+  `lemon.exe` was launched with no flags —which opens the window— with the index
+  due for a check, and eighty seconds later the event log said *"The program
+  lemon.exe version 0.1.2.0 stopped interacting with Windows and was closed"*.
+  Started in the tray (`--bandeja`, which is how the start-menu entry launches
+  it) the same machine is fine: it responds, searches in 44-103 ms and holds up.
+  The scan has run in its own thread since phase 5, so whatever blocks the
+  message loop is something else and **has not been worked out**. `lemon test`
+  cannot see this: it is Windows deciding a program is not answering, not a
+  logic test. Lemon creates it, not the
   installer, so the installer does not know it exists. Windows tries to start a
   Lemon that is no longer there and fails silently.
 - **The crop's help text** is centred across all monitors together, so it cannot
