@@ -5,6 +5,14 @@
 // El segundo recorre las carpetas para poner el peso y las fechas, y de paso
 // suma el tamaño de cada carpeta. El segundo pase corre en segundo plano y no
 // hace falta esperarlo.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// The first scan: finding out what is on the disk.
+//
+// It goes in two passes. The first reads the volume's master file table, builds the
+// paths and puts everything into the index: as soon as it finishes you can already
+// search by name. The second walks the folders to fill in sizes and dates, and adds
+// up each folder's size along the way. The second pass runs in the background and
+// there is no need to wait for it.
 #pragma once
 
 #include <QHash>

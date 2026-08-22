@@ -3,6 +3,12 @@
 // Cada clave se declara con su valor por defecto y su validador,
 // de modo que un archivo corrupto o editado a mano nunca deja a Lemon sin
 // arrancar: la clave inválida vuelve a su valor por defecto.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// Lemon's settings, kept in %ProgramData%\Lemon\config.json.
+//
+// Every key is declared with its default and its validator, so a corrupt file, or
+// one edited by hand, never leaves Lemon unable to start: an invalid key goes back
+// to its default.
 #pragma once
 
 #include <QHash>

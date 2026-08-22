@@ -36,9 +36,9 @@ const DeDonde kPaginas[] = {
     {"how-it-works", "ESTADO.en.md", "ESTADO.md", "How it works", "Cómo funciona"},
     {"code", "", "", "Code reference", "Referencia del código"},
     {"cli", "", "", "The command line", "La línea de órdenes"},
-    {"macros", "MACROS.md", "MACROS.md", "Macros", "Macros"},
-    {"history", "PROGRESS.md", "PROGRESS.md", "History", "Historia"},
-    {"by-hand", "VERIFY-WINDOWS.md", "VERIFY-WINDOWS.md", "Checks by hand",
+    {"macros", "MACROS.en.md", "MACROS.md", "Macros", "Macros"},
+    {"history", "PROGRESS.en.md", "PROGRESS.md", "History", "Historia"},
+    {"by-hand", "VERIFY-WINDOWS.en.md", "VERIFY-WINDOWS.md", "Checks by hand",
      "Comprobaciones a mano"},
 };
 
@@ -196,14 +196,41 @@ QString Paginas::referenciaDelCodigo(const QString& raiz, const QString& idioma,
 
         md += QStringLiteral("## %1\n\n").arg(f.fileName());
 
-        // El comentario de cabecera: es lo que de verdad explica la pieza.
-        QString cabecera;
+        // El comentario de cabecera: es lo que de verdad explica la pieza, y
+        // viene en los dos idiomas.
+        //
+        // El código se comenta en español, que es la lengua en la que se trabaja
+        // aquí. Pero esto sale publicado, y la wiki va en los dos idiomas: por eso
+        // cada cabecera lleva su versión en inglés detrás del marcador. Si falta,
+        // no se construye —igual que si faltara una página—: media wiki en cada
+        // idioma es peor que ninguna, y no se ve hasta que alguien la abre.
+        QString enEspanol, enIngl;
+        bool yaEnIngles = false;
         for (const QString& l : texto.split(QLatin1Char('\n'))) {
             if (!l.startsWith(QStringLiteral("//"))) break;
-            cabecera += l.mid(2).trimmed() + QLatin1Char('\n');
+            const QString limpia = l.mid(2).trimmed();
+            if (limpia.startsWith(QString::fromUtf8("\u2500\u2500 EN"))) {
+                yaEnIngles = true;
+                continue;
+            }
+            (yaEnIngles ? enIngl : enEspanol) += limpia + QLatin1Char('\n');
         }
-        if (!cabecera.trimmed().isEmpty())
-            md += cabecera.trimmed() + QStringLiteral("\n\n");
+
+        if (enEspanol.trimmed().isEmpty()) {
+            if (porque)
+                *porque = QStringLiteral("%1 no dice para qué es")
+                              .arg(f.fileName());
+            return md;
+        }
+        if (enIngl.trimmed().isEmpty()) {
+            if (porque)
+                *porque = QStringLiteral(
+                              "%1 no tiene su cabecera en inglés: hace falta una "
+                              "línea «// \u2500\u2500 EN \u2500\u2500» y debajo lo mismo en inglés")
+                              .arg(f.fileName());
+            return md;
+        }
+        md += (ing ? enIngl : enEspanol).trimmed() + QStringLiteral("\n\n");
 
         QStringList firmas;
         bool publico = false;
@@ -251,7 +278,12 @@ int Paginas::construir(const QString& raiz, const QString& destino, QString* por
             if (p.id == QLatin1String("cli")) {
                 md = consolaEnMarkdown(idioma);
             } else if (p.id == QLatin1String("code")) {
-                md = referenciaDelCodigo(raiz, idioma, porque);
+                QString falla;
+                md = referenciaDelCodigo(raiz, idioma, &falla);
+                if (!falla.isEmpty()) {
+                    if (porque) *porque = falla;
+                    return -1;
+                }
             } else {
                 const QString archivo = enIngles(idioma)
                                             ? QString::fromLatin1(d.archivo)

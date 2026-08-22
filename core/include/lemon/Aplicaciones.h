@@ -4,6 +4,12 @@
 // usuario ve en el menú Inicio, con su nombre visible y su icono. Ahí caben
 // por igual los programas de toda la vida, los accesos directos y los
 // paquetes instalados desde la tienda.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// The installed applications, as Windows shows them.
+//
+// They are kept apart from files: an application is not its executable, it is what
+// the user sees in the Start menu, with its display name and its icon. That covers
+// long-standing programs, shortcuts and packages installed from the store alike.
 #pragma once
 
 #include <QList>

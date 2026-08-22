@@ -17,6 +17,26 @@
 //
 // Y los números pasan por `Formato`, que usa las costumbres del país: el
 // separador de miles de un alemán no es el de un francés.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// What Lemon says, in the language of whoever is looking at it.
+//
+// No text a person sees is written inside the code. They all live in
+// `core/textos/<language>.txt`, with a stable key, and here they are asked for by
+// that key. The key is an `enum`, not a string: misspelling it is a compile error
+// and not a sentence that comes out blank.
+//
+// Both languages are kept whole at the same time. If one is missing a key, **it
+// does not compile**; it does not fall back to the other language quietly, because
+// then the window would show half a sentence in each and nobody would find out
+// until a user saw it.
+//
+// Sentences with data inside are assembled with named placeholders, never by gluing
+// pieces together: word order changes from one language to another.
+//
+//     decir(F(Txt::pie_elementos, cuantos).con("n", cuantos));
+//
+// And numbers go through `Formato`, which uses the country's customs: a German's
+// thousands separator is not a Frenchman's.
 #pragma once
 
 #include <QDateTime>

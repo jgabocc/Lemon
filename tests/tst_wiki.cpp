@@ -42,6 +42,7 @@ private slots:
     void seAbreConDobleClicYElBuscadorFunciona();
     void unaOrdenNuevaApareceSinTocarLaWiki();
     void lasDosLenguasTienenLasMismasPaginas();
+    void ningunaPaginaEnseniaElOtroIdioma();
 };
 
 void PruebaWiki::elMarkdownSeConvierteEnteroYBien() {
@@ -278,6 +279,62 @@ void PruebaWiki::lasDosLenguasTienenLasMismasPaginas() {
     const QString html =
         leer(QDir(dir.path()).filePath(QStringLiteral("en/cli.html")));
     QVERIFY(html.contains(QStringLiteral("../es/cli.html")));
+}
+
+// Las mismas páginas en los dos idiomas no basta: pueden estar las catorce y
+// que siete de ellas enseñen el mismo texto en español.
+//
+// Eso es lo que pasaba. `macros`, `history` y `by-hand` leían el mismo archivo
+// para los dos idiomas, y la referencia del código sacaba las cabeceras, que
+// están comentadas en español. La wiki decía catorce páginas y cuatro de las
+// inglesas no lo eran. Se veía perfecta y nadie lo notó hasta que se miró.
+void PruebaWiki::ningunaPaginaEnseniaElOtroIdioma() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString porque;
+    QVERIFY2(Paginas::construir(raizDelProyecto(), dir.path(), &porque) > 0,
+             qPrintable(porque));
+
+    // Se compara el texto, no el HTML: la plantilla, el menú y el pie ya vienen
+    // traducidos y sacarían adelante una página que por dentro es toda igual.
+    static const QRegularExpression etiquetas(QStringLiteral("<[^>]*>"));
+    static const QRegularExpression espacios(QStringLiteral("\\s+"));
+    const auto soloTexto = [](QString html) {
+        html.remove(etiquetas);
+        return html.replace(espacios, QStringLiteral(" ")).trimmed();
+    };
+
+    QStringList iguales;
+    const QDir carpetaEn(QDir(dir.path()).filePath(QStringLiteral("en")));
+    for (const QString& nombre :
+         carpetaEn.entryList({QStringLiteral("*.html")}, QDir::Files, QDir::Name)) {
+        const QString en = soloTexto(leer(carpetaEn.filePath(nombre)));
+        const QString es = soloTexto(
+            leer(QDir(dir.path()).filePath(QStringLiteral("es/") + nombre)));
+        QVERIFY2(!en.isEmpty(), qPrintable(nombre));
+        if (en == es) iguales.append(nombre);
+    }
+
+    QVERIFY2(iguales.isEmpty(),
+             qPrintable(QStringLiteral(
+                            "estas páginas dicen lo mismo en los dos idiomas, o "
+                            "sea que una de las dos no está traducida:\n%1")
+                            .arg(iguales.join(QStringLiteral("\n")))));
+
+    // Y la otra mitad: cada cabecera pública tiene que traer su bloque en
+    // inglés, porque de ahí sale la página de la referencia del código.
+    const QDir cabeceras(
+        QDir(raizDelProyecto()).filePath(QStringLiteral("core/include/lemon")));
+    QStringList sinIngles;
+    for (const QFileInfo& f :
+         cabeceras.entryInfoList({QStringLiteral("*.h")}, QDir::Files, QDir::Name)) {
+        const QString texto = leer(f.absoluteFilePath());
+        if (!texto.contains(QString::fromUtf8("\u2500\u2500 EN")))
+            sinIngles.append(f.fileName());
+    }
+    QVERIFY2(sinIngles.isEmpty(),
+             qPrintable(QStringLiteral("sin cabecera en inglés: %1")
+                            .arg(sinIngles.join(QStringLiteral(", ")))));
 }
 
 LEMON_PRUEBA(PruebaWiki);

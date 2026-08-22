@@ -1,0 +1,1467 @@
+# Progress
+
+One entry per phase: what got done, what was decided and what is left.
+
+---
+
+## Phase 1 — Skeleton, window and tray
+
+**Done**
+
+- CMake project with Qt 6.8.3 and MSVC 2022. Targets: `lemon-core` (static),
+  `lemon-app` (static, the interface), `lemon.exe` and `lemon-tests.exe`.
+  `sqlite3` goes in as the official amalgamation in `third_party/sqlite`
+  (3.50.4).
+- `core/include/lemon/Theme.h` gathers **all** the tokens from section 1: the
+  palette (`fruta::`), the three theme modes, the type scale (`tipo::`), the
+  measurements (`medida::`) and the motion (`movimiento::`) with the mock-up's
+  `cubic-bezier` curves. Not one loose value in the rest of the code.
+- Frameless, translucent window, always on top and out of the taskbar
+  (`Qt::Tool | FramelessWindowHint | WindowStaysOnTopHint` +
+  `WA_TranslucentBackground`). 820 × 650, centred at the top of the monitor where
+  the pointer is.
+- Tray icon with its menu: Open Lemon · Settings · Check the index · Quit. The
+  icon's slice is drawn by hand.
+- Global shortcut over a message-only window of its own. If the combination is
+  taken, Lemon says so through the tray and still opens from the icon.
+- A click outside closes, `Esc` closes, and closing discards the session.
+- Settings in `%ProgramData%\Lemon\config.json` with per-key validation.
+- Bricolage Grotesque, Inter Tight and JetBrains Mono packaged in the `.qrc`
+  (OFL, licences included), with a system fallback.
+- 27 tests, all passing. Automated acceptance check in
+  `tools/verificar-fase1.ps1`: the five criteria green.
+
+**Decisions of our own**
+
+- *The stage measures 640, not 650.* Section 1.3 says "85 px clear on each side",
+  which would give 650. But only with 640 do the other two figures the same
+  section fixes, and the mock-up uses, add up: the slice at rest ends up centred
+  (264 + 112/2 = 320 = 640/2) and the bar reaches exactly the right edge
+  (72 + 568 = 640). With 650 neither fits. The mock-up governs, which the
+  specification declares normative for measurements; the clear margin works out
+  at 90 px. It is noted in `Theme.h` itself.
+- *Minimal settings in this phase.* Only `theme` and `hotkey.open` exist, which
+  is what the phase needs. The full catalogue from section 4 arrives in phase 8.
+  The mechanism (key, default, validator) is already built to grow.
+- *A development build without elevation.* The executable carries
+  `requireAdministrator` in its manifest, as the specification requires. So that
+  it can be run and tested without elevation popping up on every start, there is
+  a `Dev` configuration (`.\build.ps1 -Config Dev`) that builds with `asInvoker`.
+  `Debug` and `Release` ask for administrator, and that is what ships.
+- *The fonts are variable.* Google Fonts no longer publishes static instances of
+  the three families; the variable ones are packaged and the weight is asked for
+  with `QFont::setWeight`.
+- *The slice's slot is marked with a dotted circle.* It is a reserved place, not
+  a drawing: the real slice is phase 2.
+- *Reduced motion.* It is read from Windows with `SPI_GETCLIENTAREAANIMATION` and
+  can be forced from the tests.
+- *Test output goes to a file.* This environment's console swallows the test
+  executable's standard output, so the report is also written to
+  `build/<config>/bin/pruebas.txt`. `./run-tests.sh` shows it.
+
+**Left**
+
+- Nothing from this phase. The slice, its halo and the opening animation are
+  phase 2, which is what fills the reserved circle.
+
+---
+
+## Phase 2 — The slice and the opening animation
+
+**Done**
+
+- The slice as a vector resource (`app/resources/rodaja.svg`), copied stroke by
+  stroke from the mock-up: gradient rind, ring, albedo, radial pulp, eight
+  segments, veins, two pips and the diagonal highlight. It is rasterised with
+  `QSvgRenderer` to a pixmap **cached by size and screen density**.
+- A separate halo underneath: a blurred conical gradient, rotating on a 15 s
+  loop. It is generated once and the rotation is applied when drawing.
+- Breathing at rest: scale 1 → 1.03 → 1 over 5.5 s, which fades out as the slice
+  opens and takes its −14° rotation.
+- The full opening from section 1.4, each piece with its curve, its duration and
+  its delay: slice 500 ms `cubic-bezier(.2,1.05,.3,1)`, bar 450 ms
+  `cubic-bezier(.16,1,.3,1)`, panel 420 ms with a 60 ms delay, content 250 ms
+  with a 160 ms delay.
+- The slice keeps a layer of its own, above the bar and overlapping 24 px over
+  its left edge.
+- Reduced motion: no transitions, everything jumps into place.
+- 41 tests, all passing in debug and in release.
+
+**Decisions of our own**
+
+- *Shadows are drawn in nine pieces.* The first version cached one shadow per
+  size, and since the bar and the panel change size on every frame while opening,
+  it re-blurred sixty times a second: the opening ran at 5 frames per second. Now
+  a small piece is blurred once and stretched in bands. A frame went from 45 ms
+  to 2.1 ms in the build that ships.
+- *Resources have to be started by hand.* The `.qrc` lives in a static library
+  and the linker was discarding its initialiser, so neither the slice nor the
+  fonts reached the executable — the fonts had been falling back to the system
+  since phase 1 without anyone noticing. `lemon::inicializarRecursos()` fixes it.
+- *Closing is not animated.* The mock-up undoes the transition on close; Lemon
+  hides at once. A search box invoked with a shortcut has to release the focus
+  immediately, and half a second of retreat reads as sluggishness. The opening,
+  which is "the moment that defines the product", does run in full.
+- *Smoothness limits are measured on what ships.* Qt's drawing engine built for
+  debugging runs twenty times slower; the per-frame cost test demands under 12 ms
+  in release and only checks that nothing jams in debug.
+- *There is a `RelDev` configuration*: optimised and without elevation. It is the
+  one to use for looking at the animations on screen; `Dev` is for debugging but
+  not for judging smoothness.
+- *The halo is clipped by a couple of pixels at the top* when the slice is in its
+  open position, because the window is flush against the edge of the screen. The
+  same happens to the mock-up and it does not show: at that height the blur is
+  already almost gone.
+
+**Left**
+
+- Nothing from this phase.
+
+---
+
+## Phase 3 — Index
+
+**Done**
+
+- SQLite schema in `%ProgramData%\Lemon\index.db`, WAL mode, with the tables for
+  entries, applications, exclusions and loose notes. The `nombre_plegado` column
+  keeps the name without case and without accents, which is what `GLOB` will
+  search over.
+- An access layer (`Indice`) with batched writes inside a single transaction,
+  explicit transactions, queries by path and by parent folder, and index status
+  (files, folders, applications, how much it takes up).
+- The first scan reading each NTFS volume's **master file table** with
+  `FSCTL_ENUM_USN_DATA`, building the paths on the fly and memoising each folder
+  only once. With progress by phase and cancellable at any moment.
+- Every kind of file is indexed, Windows system files included.
+- A second pass in the background: size and dates by folder enumeration —one call
+  per folder, not one per file— and each folder's size summed upwards, with a
+  count of what it holds.
+- Applications detected separately, from the shell's applications folder: desktop
+  programs, Start-menu shortcuts and installed packages, with display name, icon,
+  executable and version.
+- Exclusions by path and by pattern, kept in the index. A pattern that matches a
+  folder takes what is inside it too.
+- Volumes behind an interface, with a fake implementation that builds a tree by
+  hand: all the indexing logic is tested without touching the real disk and
+  without needing rights.
+- 77 tests, all passing.
+
+**Measured**
+
+- Index density: **272 MB per million** items with realistic paths (the criterion
+  asked for under 350). 100 000 rows are written in 0.62 s, so about 7 s per
+  million.
+- Application detection on the development machine: 121 applications, 84 with a
+  resolved executable and 28 packages.
+
+**Decisions of our own**
+
+- *The master file table gives the tree; the size comes later.* The table's
+  records carry name, reference and parent, but not size or dates. Instead of
+  asking file by file —a million system calls— a second pass enumerates **each
+  folder once**, which returns the size and dates of everything inside it at
+  once. That way you can search as soon as the first pass finishes, and the size
+  appears shortly after.
+- *The root folder's reference is asked for, not assumed.* In NTFS a reference is
+  not the bare record number: it carries a sequence number in the top 16 bits.
+  Assuming the root is 5 left the whole disk orphaned. It is obtained with
+  `GetFileInformationByHandle` on `C:\`.
+- *With no volume open, the second pass still works.* Reading the master file
+  table demands administrator; enumerating folders does not. When the volume
+  cannot be opened, the reader is returned anyway: the table will say no, but
+  sizes and dates can still be filled in. It also makes that half checkable
+  without elevating.
+- *An application's executable is asked for as a property.* The parsing name of
+  the applications folder is almost never a path —Windows makes up identifiers of
+  its own— so `System.Link.TargetParsingPath` is queried. With that we went from
+  3 to 84 resolved executables out of 121 applications.
+- *If the schema changes version, the index is thrown away and rebuilt.*
+  Rebuilding it costs seconds; migrating it costs bugs.
+- *Folding also removes the tilde from ñ.* It is a diacritic to Unicode, and it
+  means typing "manana" finds "mañana", which is what you expect from a search
+  tool. It is noted in the code.
+- *The content table for searching inside files is not created yet.* It belongs
+  to phase 4, which is what uses it.
+
+**Left to check with administrator rights**
+
+- Scanning the whole of `C:` in under 60 s and contrasting the item count with
+  Explorer. The test is already written
+  (`PruebaIndiceGrande::escanearElDiscoDeVerdad`): unelevated it skips and says
+  so; elevated it runs. The exact steps are in `VERIFY-WINDOWS.md`.
+
+---
+
+## Phase 4 — Search engine
+
+**Done**
+
+- `Buscador`: queries by name and by path, without distinguishing case or
+  accents, with section 4's ranking —exact match > from the start > by word >
+  anywhere— and ties broken by recent use, by how often it is opened and by
+  favourite.
+- Wildcards `*` and `?` with the same semantics as `GLOB`, including the
+  `folder\pattern` form. In pattern mode applications and the web suggestion are
+  not mixed in, and the heading carries the total number of matches and what they
+  weigh.
+- Strict separation into groups: applications, folders and files are never mixed.
+  "Show applications first" changes the order of the groups, not what is inside
+  them.
+- Searching inside content in a separate FTS table, switchable, and never used
+  for the name.
+- With no text: favourites and recents. Favourites accept applications, files and
+  folders alike.
+- The index gains the usage tables (what gets opened and when), favourites with
+  their manual order, and content.
+- 129 tests: 30 wildcard cases plus the check that the search engine and SQLite's
+  `GLOB` give exactly the same thing over 20 patterns.
+
+**Measured, on the machine's two real disks**
+
+| | C: | D: |
+|---|---|---|
+| items | 415 480 | 375 987 |
+| scan | 5.8 s | 4.8 s |
+
+- **791 467 items** in total (656 292 files and 135 175 folders) in **10.6 s**.
+  The index takes 234 MB, so 296 MB per million.
+- Contrast with the system: C:'s master file table declares 426 752 records and
+  Lemon indexed 415 480 (97.3 %); D:'s, 376 320 against 375 987 (99.9 %). The
+  difference is free records and NTFS's internal files.
+- Dumping those 791 467 entries into memory costs 2.9 s, once at start-up and
+  while Lemon is still hidden in the tray.
+- Latency over that real data: between **6.4 and 19.8 ms**. With the synthetic
+  million, between **1.6 and 12.8 ms**. The criterion was 30 ms.
+
+**Decisions of our own**
+
+- *Searching does not ask the database.* With a million entries, `GLOB` over
+  SQLite does not go below 30 ms because a leading wildcard cannot use the index.
+  The engine dumps the folded paths into memory once and searches there; the
+  database is still the source of truth and the full data for the twenty results
+  shown comes from it. `Indice::porPatronDeNombre` runs the same query with real
+  `GLOB`, and a test checks that both answers agree over twenty different
+  patterns.
+- *Whole paths are not kept in memory.* The name goes in one block and the folder
+  in a shared dictionary: this machine's eight hundred thousand files fit in
+  28 MB instead of 72, and searching reads a third as much.
+- *Three things that were expensive and no longer are.* The first version took
+  between 24 and 71 ms. `QByteArray::indexOf` rebuilds its skip table on every
+  call, and it is called once per match; searching `*.jpg` walked the pattern
+  with backtracking a million times; and keeping the hundreds of thousands of
+  candidates only to throw all but twenty away cost more than finding them. Now
+  the walk is our own over `memchr`, the patterns `*something` and `something*`
+  are resolved with one comparison, and the candidates go into a heap of exactly
+  the right size.
+- *The search starts from the least common letter.* Searching "sys" starting from
+  the "s" stopped the walk at every step. How often each byte appears is counted
+  on load and the search is anchored on the rarest one in the query: "sys" went
+  from 30.4 to 13.6 ms.
+- *Between two files with the same name, the less buried one wins.* Any Windows
+  has eight copies of `kernel32.dll`, one useful and seven in backup folders with
+  extremely long names. The short path adds little on purpose: it breaks ties, it
+  does not govern.
+- *The tab counters count everything.* Even though only two hundred candidates
+  are refined, the count by type is kept separately, so the tab says "387 459"
+  and not "200".
+- *Removable drives stay out of the index.* They come and go, and a disconnected
+  USB stick would leave the index full of paths that no longer exist. Only
+  internal disks are indexed.
+
+**Known limitation: hard links**
+
+In Windows, almost everything in `System32` is a hard link to a copy in the
+component store. The master file table keeps **one record per file** with **one
+single name**, so of the two names only one gets indexed, and it is usually the
+store's: searching `kernel32.dll` finds the file, but shows the long `WinSxS`
+path instead of the `System32` one.
+
+The file is indexed and the path given is valid —it opens exactly the same
+content— but it is not the one the user recognises. Fixing it properly requires
+reading each record's additional names, and that clashes with the fact that right
+now the index assumes a single `(volume, reference)` per entry, which is
+precisely what the change journal holds on to. Noted for a decision in phase 7,
+which is the one that touches the same ground.
+
+---
+
+## Change requested: the Windows folder stays out
+
+At the user's express instruction, and **against what the specification said**
+(§5: "Every kind of file is indexed, Windows system files included. Exclusions
+are the user's choice, not the program's"), Lemon ships with one single
+exclusion: the folder Windows is installed in.
+
+- The system is asked where it is (`%SystemRoot%`), `C:\Windows` is not assumed.
+- It is a rule like any other: it can be removed.
+- Everything else is indexed just the same. The user's files, whole.
+
+Besides, **Lemon no longer touches anything of the system's**: the scan opened
+the volume read-only but *created* the disk's change journal when it did not
+exist, and that is modifying the machine's settings. It was removed; the master
+file table is walked just the same without it, and whoever needs the journal will
+have to ask for it beforehand.
+
+**Measured on both disks, with the exclusion in place**
+
+| | without excluding | with Windows out |
+|---|---|---|
+| C: | 414 957 | **284 956** |
+| D: | 340 820 | 340 820 |
+| index | 224 MB | **171 MB** |
+
+130 001 entries stay out, all of them from `C:\WINDOWS`. A test checks it against
+the real disk: it walks the whole index and verifies that not one slipped in.
+Searches are still between 11.6 and 26.2 ms.
+
+---
+
+## Phase 5 — Result list and keyboard interaction
+
+**Done**
+
+- Rows with the real Windows icon, the name with the match highlighted in pulp
+  and underlined, the path below, the application that opens the file, the size
+  with its date, and the favourite star.
+- `ProveedorIconos`: real system icons, cached in memory and on disk. Ordinary
+  files share their type's icon —a folder with a thousand photos uses one— and
+  only executables and shortcuts, which carry an icon of their own, are asked for
+  one by one.
+- Group headings with their counter, and in pattern mode with the total number of
+  matches and their combined size.
+- Tabs All · Apps · Files · Favourites with live counters, and on the right the
+  index status without jargon: "up to date · 625 869 items".
+- On opening, nothing is selected. `↑` and `↓` walk **skipping the headings**,
+  and going past the end returns to "nothing selected" instead of stopping at the
+  edge.
+- `Enter` with no selection searches the web; with a selection it opens. A click
+  selects, a double click opens, and the star has a click area of its own.
+- The footer says at all times what `Enter` will do: "searches the web", "opens
+  the folder", "opens notas.txt".
+- The window goes from painting everything to hosting real widgets inside two
+  boxes that clip as they grow, so during the opening the content peeks out just
+  as it does in the mock-up.
+- The scan runs in its own thread: reading both disks freezes nothing.
+- 150 tests, all passing.
+
+**Tried live**
+
+With the release executable over the real disks: 625 869 items indexed; typing
+"lemon" gives 1503 results and "notepad" 281, with Notepad coming out as an
+application with its real icon; two arrows down select the second row skipping
+the headings and the footer changes to "Enter opens the folder".
+
+**Decisions of our own**
+
+- *The list is a real `QListView`, not hand-painting.* Scrolling, selection and
+  working out where a click landed come for free, and headings are modelled as
+  rows that cannot be selected.
+- *The focus always lives in the text field.* The list never takes it: the arrows
+  reach the field, which forwards them. That way you can keep typing without
+  losing the selection, which is what you expect from a search tool.
+- *The controller was renamed `AplicacionLemon`.* It clashed with phase 3's
+  `Aplicacion` struct, which describes an installed application.
+- *The icon is asked for by type except when it is its own.* Asking the system
+  about every file costs milliseconds, and the list paints twenty rows per
+  keystroke.
+
+---
+
+## Phase 6 — Details and actions on files
+
+**Done**
+
+- A side panel that unfolds from 0 to 214 px in 320 ms when a row is selected,
+  and folds back when there is no longer a selection.
+- A preview according to type: **a real thumbnail** —the same one Explorer shows,
+  asked of the shell and fetched on another thread—, a player if it is audio, and
+  a large icon for the rest.
+- Data: type, size (or contents and file count for folders) and modification
+  date.
+- Actions: Open · Show the folder it is in · Copy the path · Favourite · Send to
+  the recycle bin · Delete from the disk.
+- **Open with**: the list of applications Windows says know how to open that
+  file, with the option of pinning the association *inside Lemon*, saved in a
+  table of its own, and the global `windows.respectAssoc` switch that decides who
+  governs.
+- An audio player that blocks nothing, with the waveform moving while it plays
+  and a jump when you click on it.
+- Folders open in Explorer and can also be marked as favourites.
+- 163 tests, all passing, including the recycle bin and deletion over real files
+  created for the occasion.
+
+**Decisions of our own**
+
+- *The two ways of deleting are kept apart from top to bottom.* They share one
+  single function, and the only difference is the `FOF_ALLOWUNDO` flag: that way
+  they cannot be confused. Each asks for its own confirmation, the deletion one
+  warns that it cannot be undone, and in both the button that does **not** delete
+  is the one selected to begin with.
+- *An installed application is not deleted from Lemon.* Uninstalling is Windows's
+  business; neither the recycle bin nor deletion appear for applications.
+- *The thumbnail is asked of the system, not computed.* Windows already has them
+  made and stored; opening a forty-megabyte RAW to shrink it would be slower and
+  would come out worse. And it is asked for on another thread, because even so it
+  can take a while.
+- *The panel scrolls.* With the preview, the data, "open with" and the six
+  actions, the content does not fit in the 287 px of height available: without
+  scrolling the buttons came out squashed.
+- *The player's waveform is decorative, as in the mock-up.* Drawing the real
+  waveform requires decoding the whole audio; the mock-up animates bars with a
+  fixed profile, and that is what is done.
+
+**Fixed along the way**
+
+- *The magnifier was behind the slice.* It sat 22 px from the bar's edge, and the
+  first 24 are covered by the slice. Now it goes after the left padding, as in
+  the mock-up, and the text starts after it.
+- *"Pick an app" is not the name of an application.* It is what Windows answers
+  when there is none associated, and it was being shown as if it were one.
+
+---
+
+## Phase 7 — Live changes
+
+**Done**
+
+- `Vigilante`: reads each NTFS volume's change journal **in its own thread**,
+  every 250 ms, and applies only the difference.
+- Additions, deletions, renames and moves, incrementally. Renaming or moving a
+  folder drags everything under it with **one single operation**.
+- The sequence number is saved, so on start-up whatever happened while Lemon was
+  closed gets processed.
+- If the journal overflowed —or Windows rebuilt it— there is no way to know what
+  changed: that volume is looked at whole again, and it says so.
+- The interface shows **"noticing changes…"** and goes back to "up to date ·
+  N items".
+- 179 tests, all passing.
+
+**Measured**
+
+- Renaming a folder with **10 000 files**: **5 ms**, 10 001 paths changed,
+  without looking at the disk again.
+- Over the real disk: a new file appears in the index in **99 ms** and disappears
+  on deletion in **103 ms**. The criterion was under a second.
+- Tried live with the window open: a file is created and typing its name it is
+  already there, with its size, its date and the application that opens it.
+
+**Decisions of our own**
+
+- *Lemon does not create the journal when it is missing.* Creating it changes the
+  settings of the user's disk. Volumes with no journal get no notifications, and
+  Lemon says so once, without jargon, inviting you to use "Check the index". Both
+  of this machine's disks already had one.
+- *The in-memory copy is brought up to date, not rebuilt.* Rebuilding it costs
+  two seconds with seven hundred thousand entries, and that cannot be done every
+  time someone saves a file. Additions and deletions are applied one at a time
+  —what is deleted leaves its gap, which is cheaper than moving seven hundred
+  thousand items— and folder renames and bulk changes mark the copy, which is
+  rebuilt while the window is closed.
+- *When the folder is not in the index, the volume is asked.* A file created
+  inside a folder Lemon did not know about was being left out. Now its path is
+  resolved from the reference number, with `OpenFileById`, and it goes in just
+  the same.
+- *`renombrarRama` uses its caller's transaction.* It opened its own inside the
+  watcher's, and since they cannot nest it failed quietly: renames were not being
+  applied.
+- *Folder sizes are not recomputed on every change.* Summing upwards on every
+  saved file would be repeating work constantly; it is left to the second pass,
+  which already does it, and redone when the index is checked.
+
+**Fixed along the way**
+
+- Paths resolved by reference came with the Windows long-path prefix (`\?\`),
+  which also broke comparisons against the rest of the index.
+
+---
+
+## Phase 8 — Settings, favourites and Windows integration
+
+**Done**
+
+- The **twenty-two settings** from section 4, each with its factory value and its
+  validator. A `config.json` edited by hand or broken never leaves Lemon unable
+  to start: the key that is not valid goes back to its factory value and the ones
+  that are valid are respected.
+- The **settings screen**: the seven groups with the mock-up's exact wording,
+  coming in from the right in 380 ms over the whole panel. Everything applies
+  instantly, with no save button, as its own subtitle says.
+- The controls, hand-painted so that they follow the theme: the 36 × 20 switch
+  with the knob sliding in 200 ms, the group of joined buttons, the pill, and the
+  row that puts title, explanation and control together. The bits between accents
+  in the explanations come out in the pulp yellow.
+- **Favourites**: reordered by dragging, with the three criteria —manual, most
+  used and alphabetical—. The handle only appears with manual order, because with
+  the other two the criterion governs and dragging would be lying.
+- **Windows integration**: starting with the system, the "New folder with Lemon"
+  entry in the right-click menu, the list of installed browsers and the monitor
+  Lemon appears on. All in the **user's** registry; nothing is ever written to
+  the machine's part and no associations are touched.
+- The menu entry really works: `lemon.exe --nueva-carpeta "%V"` creates the
+  folder finding it a free name and leaves Explorer showing it. It is added and
+  removed live, without restarting anything.
+- **Searching inside files** now means something: a content reader that goes
+  behind everything else, in its own thread and at low priority, puts the text of
+  notes, lists, configuration files, code and subtitles into the index.
+- The gear on the search bar, and `--bandeja` to start without opening the
+  window, which is what the startup entry writes.
+- 34 new tests. All 199 pass, in Dev and in Release.
+
+**Measured**
+
+- Latencies in Release over a million entries: from 2.0 to 19.8 ms, with the
+  limit at 30. The index is still at 273 MB per million.
+- Painting a frame: 2.97 ms.
+
+**Decisions of our own**
+
+- *Starting with Windows and the menu entry ship turned off*, even though the
+  mock-up shows them on. Turning them on at the factory would mean writing to the
+  user's registry the first time Lemon starts, without anyone having asked. The
+  phase 10 installer leaves them set, or whoever wants to from this screen. The
+  other settings do ship as in the mock-up.
+- *Only real text goes into the content.* A PDF or a Word document keeps its text
+  compressed and would need a separate library to open, and the specification
+  does not allow adding any. Those are still found by name. UTF-8, UTF-16 with a
+  mark and the system encoding are recognised, and at most the first 256 KB of
+  each file are kept.
+- *What has no text is noted anyway, blank.* A `.txt` that is really raw bytes
+  was being opened on every start for nothing; now it is noted that it has been
+  looked at and it is not looked at again.
+- *The column width is computed, not asked for.* When the screen receives its
+  size, the scroll area has not yet laid out its interior and would answer with a
+  width of nothing: the rows came out piled on top of each other. The bar's
+  width, which is a fixed token, is subtracted.
+- *The window does not close if it never got the focus.* On start-up, Windows can
+  deny the foreground to a program that has just begun, and the window vanished
+  without anyone having seen it.
+- *Turning off "include system files" does not touch folders*, only files:
+  removing a folder would orphan everything hanging from it.
+
+**Careful**
+
+- The keyboard does not reach the gear yet: it opens with the mouse or from the
+  tray menu. Left for the final pass.
+
+---
+
+## Phase 9 — The command session, with live output and progress bars
+
+**Done**
+
+- **`lemon-psbridge`**: a separate program, in .NET 8 and self-contained, with a
+  PowerShell host of its own. You talk to it over standard input and output, one
+  line of JSON per message. It lives apart on purpose: if it gets stuck or falls
+  over, Lemon carries on searching as if nothing happened.
+- **One single session, alive from beginning to end.** It is the reason the
+  bridge exists: `$x = 5` and then `$x + 37` gives 42, and functions, modules and
+  the current folder are still there on the next command.
+- **Live output, by stream.** Ordinary output, errors, warnings, verbose and
+  debug arrive as they happen, each with its colour. Objects are shown formatted
+  as in a console, with their tables aligned.
+- **Progress bars** from what PowerShell reports: activity, status, percentage,
+  time remaining and bars hanging off others.
+- **The progress that outside tools draw with text** —`curl`, `winget`, `git`,
+  `pip`, `npm`, `robocopy`— is recognised and turned into the same bar. What
+  matches no pattern is shown as it is.
+- **A history of the last 50**, recalled with ↑ and ↓, without repeats, and which
+  survives closing.
+- **Cancelling** cuts the running command and leaves the session alive.
+- Optional confirmation beforehand, and `clear` to empty the session.
+- The interface: the bar and the halo turn blue, the magnifier makes room for the
+  `❯`, the field accepts several lines with Shift+Enter and the bar grows with
+  the text. While typing you see what is going to run, numbered and coloured,
+  with its run button.
+- 30 new tests. All 209 pass, in Dev and in Release.
+
+**Measured**
+
+- `Invoke-WebRequest` of a 60 MB file served from the machine itself, in 11.7 s:
+  **12 bars**, with "Downloaded: 5.5 MB of 60.0 MB" and its percentage, and not
+  one line of console text. The same file without throttling takes 813 ms and
+  gives no bars, which is correct: there is nothing to show.
+- Cutting a `Start-Sleep -Seconds 60` and having a session again: under 20 s,
+  counting start-up.
+
+**Decisions of our own**
+
+- *Recognising progress in text lives in Lemon, not in the bridge.* The bridge
+  deals with PowerShell and already has enough; recognising how `curl` draws its
+  bar is presentation, and here it can be properly tested. The tests cover the
+  six programs the specification asks for and, above all, that an ordinary line
+  is **never** mistaken for a bar: hiding output the user needs to read is worse
+  than drawing no bar at all.
+- *A lone carriage return is not a line break.* It is a program rewriting over
+  what it has just put down. The bridge sends it as a separate stream, and Lemon
+  replaces the line instead of piling it up: otherwise a download would leave
+  thousands of nearly identical lines.
+- *Nothing is listened to on the information stream.* What `Write-Host` would
+  show in a console already goes through the host, and listening to its stream as
+  well painted every line twice. Same with warnings and errors, which arrive on
+  their streams with more detail —which line the error came from— than through
+  the host.
+- *The exit code is not asked for with `HadErrors`.* Errors are taken off their
+  stream as they arrive, and emptying it leaves that count at zero: a command
+  that failed said it had gone fine.
+- *Interactive questions are refused rather than waited on.* There is nobody here
+  to ask, and waiting for an answer that is not going to come would leave the
+  session hanging forever.
+- *The session starts without the user's profile.* Having a profile change
+  Lemon's behaviour would be an unpleasant surprise.
+- *Escape does three different things, depending on where you are*: with
+  something running it cuts it; with the session open and idle, it closes it and
+  leaves the search box; and while searching, it closes Lemon. It is what the
+  specification asks for, plus the cancellation.
+- *The search field now accepts several lines.* A command can have them, and the
+  mock-up uses a text area that grows. While searching it behaves as before: the
+  arrows navigate the list as long as there is a single line.
+
+**What it does not do**
+
+- The bridge does **not** run external programs with their output unbuffered.
+  Windows delivers a console program's output in whole lines, so a tool that
+  draws its progress **only** with carriage returns and no line breaks at all is
+  not seen moving until it lets a whole line go. `curl`, `git` and `winget` do
+  let lines go, and that is why they are recognised.
+
+---
+
+## Phase 10 — Command line, installer and packaging
+
+**Done**
+
+- **`lemon` in the console**: the specification's 22 commands, a client of the
+  named pipe. `--json` on all of them, coherent exit codes (`0` fine, `1`
+  failure, `2` mistyped, `3` not there, `4` no Lemon) and `--help` per command.
+  It starts the resident process if it is not running.
+- **`lemon doctor`**: rights, index, space taken, shortcut, commands, PATH and
+  change detection. Eight checks, each with what to do if it fails.
+- **An MSI installer** made with WiX 5. Programs in `%ProgramFiles%\Lemon`, data
+  in `%ProgramData%\Lemon`, `lemon` on the machine's PATH, automatic start, an
+  entry in the start menu and a clean uninstall.
+- **The icon**, drawn by `tools/iconos.ps1` with the same colours and the same
+  measurements as the tray slice. Seven sizes; the ones up to 128 in the classic
+  format and only the 256 one in PNG, because there are programs that cannot read
+  PNG inside an icon.
+- **A manifest** with administrator rights, compatibility with Windows 10 and 11,
+  and per-monitor density awareness.
+- **The first-time welcome**: six steps over the real window, a dark veil with a
+  hole above the piece it is talking about. It starts with `Alt + Space`, you
+  move on with any key and you leave with Escape. That it has been seen is noted
+  in the index, not in the settings.
+
+**Measured**
+
+- Installation: 544 files, 193 MB laid down, 66.9 MB the package.
+- From a new console, with `lemon` freshly on the PATH:
+  `lemon search "*.pdf" --json` answers in **5.5 s the first time** —it starts
+  Lemon— and in **37 ms** afterwards.
+- Updating over a previous installation: index and settings identical, and a
+  single entry on the PATH.
+
+**Decisions of our own**
+
+- *The command line lives in `cli\`, one folder further in, and that is the one
+  that goes on the PATH.* The window and the console are two different programs
+  with the same name, and in Windows they cannot sit together. What you type is
+  `lemon`, which is what matters.
+- *No licence screen.* Lemon does not carry one, and showing an invented text
+  under the heading "agreement" would be saying something nobody has decided.
+  From the welcome you go straight to choosing the folder.
+- *The dialogs' image is light where the installer writes.* Windows paints the
+  text in black over it, so Lemon's dark band stays on the left, where it writes
+  nothing.
+- *Automatic start goes in the machine's part* and, on installing, whatever the
+  user had set up on their own is removed: leaving both would start two Lemons
+  pointing at different places.
+
+**Known faults**
+
+- **The "Open Lemon now" checkbox at the end of the installer does nothing.** You
+  tick it, you press Finish and Lemon does not open; you have to open it by hand
+  the first time. It does not break the installation and leaves nothing half
+  done. The action is a `WixShellExec` over `[INSTALLFOLDER]lemon.exe`, and most
+  likely the property holding the path is not set yet in the interface sequence,
+  or launching while impersonating the user cannot manage a program that asks for
+  administrator. It is fixed with an `ExeCommand` action, which does not depend
+  on that property.
+
+**What it does not do**
+
+- Uninstalling takes `%ProgramData%\Lemon` **whole**, and inside it are the
+  favourites and the aliases too. It is what the specification asks for —"nothing
+  is left"— and it works, but it deletes things the user did by hand and that are
+  derived from nothing. What is created has to be separated from what is derived
+  before the macros phase, which keeps files there.
+- The package is not signed. Windows will warn that the publisher is unknown.
+
+---
+
+## Debt 1 — Yours, kept apart from what Lemon derives
+
+**Done**
+
+- Favourites, aliases, what you open each thing with, the folders you leave out,
+  how much you use each file and what you pin in the clipboard now live in
+  **`tuyo.db`**, next to the index and not inside it.
+- It goes **attached to the same connection** (`ATTACH ... AS tuyo`), not on a
+  separate one. That way an operation touching both is still one single
+  transaction and there are not two truths that can drift apart.
+- **Whoever comes from an earlier version loses nothing**: if the tables are
+  still inside the index, they are brought over the first time and dropped from
+  where they were.
+
+**Measured**
+
+Separating the files introduced a latency regression, because ordering the
+results asked twice per candidate and those questions started crossing into
+another file:
+
+| searching "e" with 660 766 items | |
+|---|---|
+| before separating | 28 ms |
+| freshly separated | **34 ms** — above the 30 limit |
+| fixed | **20 ms** |
+
+**Decisions of our own**
+
+- *The fix was not undoing the separation, it was removing the queries.* The
+  search engine already has the whole index in memory; the usage counters are a
+  few thousand rows and they change when you open something. Now they are
+  fetched in one go on reload and the ordering is computed without touching the
+  database. It was **two queries per candidate on every keystroke**; now it is
+  zero.
+- *An in-memory index carries its own in memory too.* Without this, every fake
+  index wrote a real `tuyo.db` in the working directory and all the tests shared
+  the same one: whatever one left behind the next one found. It showed up in five
+  tests at once.
+- *Recent activity stays in the index.* What you did yesterday is disposable
+  history, not something you did by hand.
+
+**The installer**
+
+It no longer deletes the whole data folder: it takes `index.db*`, `comandos.txt`
+and the icon cache **by name**, and leaves the rest. Checked end to end on the
+real machine: install, mark a favourite and an alias, uninstall, and see that
+`tuyo.db` is still there with both inside while the index's 615 MB and its log
+are gone.
+
+---
+
+## Debt 2 — Re-reading the insides of files that change
+
+**The problem**
+
+A file whose text had already been saved and that was later edited **kept what it
+said before, forever**. It was found by a phrase you had already deleted and was
+not found by the one you had just written. The watcher saw the change —it updated
+the size and the dates— but nobody opened the file again. The code's own comment
+said *"if it ever changes, the watcher will make it be re-read"*; the watcher did
+not.
+
+**Done**
+
+- The watcher **notes the path** in a queue inside the index and carries on. It
+  does not open the file: a turn of the journal can bring twenty thousand notes
+  and it has to finish fast.
+- The **content reader**, which lives in another process, takes what has been
+  noted **before anything else** when it starts its turn.
+- Lemon calls it **half a minute after** seeing the change, not right away:
+  saving a file leaves several notes and building a project leaves hundreds.
+- **Deleting** now takes the text inside with it, a whole folder's too. Before, a
+  phrase from a file that no longer existed was still being found.
+- **Renaming and moving do not force a re-read**: the text does not change, only
+  where it lives does. It is moved with one query.
+
+**Measured**
+
+| | |
+|---|---|
+| noting 10 000 files changed inside | **243 ms** (0.024 ms each) |
+| re-reading what was noted, with 100 000 files in the index | **0 ms** |
+| finding out by going over the whole index, with the same 100 000 | **126 ms** |
+| renaming a folder with 10 000 files | **16 ms**, re-reading none |
+| an edited file being found by its new text | **before: never.** Now, half a minute |
+
+The general sweep costs in proportion to the **size of the index**, not to how
+many files changed: with this machine's 660 766 items that is about 800 ms every
+time, and growing. That is why there is a queue and not a sweep.
+
+**Decisions of our own**
+
+- *The queue lives in the index, not in memory.* Waiting half a minute loses
+  nothing: if Lemon closes in that time, what was noted is still there for the
+  next start. And it is derived data, so it goes with the index on uninstall.
+- *The note is cleared whatever happens.* If the file was deleted, or grew past
+  the size limit, or turned out to have no text, leaving it in the queue would
+  make it retry on every turn forever.
+- *Only what had already been read is noted.* What has not been read yet is
+  picked up by the normal sweep; noting it would be doing the same work twice.
+- *Emptying a file is a change too.* `leerUno` removed the old text only if there
+  was something new to put in. A file left blank —or that grows past the limit—
+  was still being found by what it used to say.
+
+**A fault found along the way**
+
+`unComandoDeAntesSeReconoceComoTal` passed a temporary to a function that returns
+a pointer into it: the pointer pointed at freed memory as soon as the line ended.
+It worked by accident and then stopped working. Fixed.
+
+**343 tests, all green.** Nine new.
+
+---
+
+## Phase 0 — Bilingual
+
+It goes before everything else because at 22 800 lines this is an afternoon and
+at 60 000 it is a redesign.
+
+### The console is contract
+
+A task file or a continuous-integration pipeline cannot stop working because the
+machine it runs on is in another language. So:
+
+- The **command** names were already in English. What was missing were the
+  **Spanish aliases** —`buscar`, `abrir`, `instalar`, `favoritos`…— which work
+  and are going to keep working. As soon as what was typed is understood,
+  everything becomes the canonical name: nobody else has to know they existed.
+- The **flags**, the same: `--limit` is canonical, `--limite` still works.
+- The **`--json` keys** move to English. There was a real fault there: the check
+  used the same text as a label and as a key, so a script looking at
+  `data["Permisos"]` stopped working as soon as someone put Lemon in English.
+- The **placeholders** in the syntax lines too: `<path>`, `<extension>`,
+  `<position>`. That is what has to be typed, and it is typed by people of any
+  language.
+- A gap that did not exist: `lemon install`. It installs nothing on its own —it
+  leaves the list up in the window so you choose and confirm there— and the word
+  that opens that mode in the bar is now `install` **or** `instalar`, both at
+  once.
+
+And in the repository: `instalador\` → `installer\`, the folder the installer
+creates for the command line from `linea\` to `cli\` —that one appears on the
+machine's PATH, so it is contract too— and `installer\construir.ps1` folds into
+`build.ps1 -Msi`.
+
+### The texts
+
+**401 keys**, in English and in Spanish, with a stable key. No text a person sees
+is written inside the code any more.
+
+The key is a generated `enum`, not a string: misspelling it is a compile error
+and not a sentence that comes out blank. **If a language is missing a key, it
+does not compile**, and it says which one is missing; falling back to the other
+quietly would leave half the window in each and nobody sees that until a user
+does.
+
+The generator runs with `cmake -P` and not as a separate program: CMake is needed
+to build anyway, and adding a new dependency to read a text file is not worth it.
+
+And **a test that walks the code and fails if a loose sentence appears**. It
+looks at two things: the calls through which a text reaches somebody's eyes, and
+separately every file whose job is to talk. Without that, the regression comes
+back on its own in three weeks.
+
+### Formatting, which is not translation
+
+The language and the country are two different things and are chosen separately:
+you can have Lemon in English while living in Spain, and then dates are still
+read the way they are written here.
+
+It was all written by hand —a thin thousands separator always, decimals with a
+comma always, `dd/MM/yyyy` always—. Read from Germany, France or the United
+States, all of that is wrong.
+
+| with 1 284 617 items | |
+|---|---|
+| es-ES | 1.284.617 |
+| en-US | 1,284,617 |
+| de-DE | 1.284.617 |
+
+Plurals came from sticking an "s" on: "1 resultado" / "%1 resultados",
+"coincidencia" / "coincidencias". Now they come from a rule, which is the only
+thing that works in a language with three forms or with six. And sentences with
+data inside are assembled with **named placeholders**, never by gluing pieces
+together: word order changes from one language to another.
+
+### Search — this part really is technical
+
+**Turkish.** Lower-casing with the country's rule turns "I" into "ı", not into
+"i": the same search would give one result in Istanbul and another in Madrid. It
+is folded with Unicode's rule, which is the same everywhere. And "ı" folds to
+"i", for the same reason "ñ" folds to "n": a search tool that makes you get the
+keyboard right is no use at all.
+
+**German.** "Straße" and "Strasse" are the same street and both get written. The
+simple Unicode folding does not bring them together, so ß is expanded by hand
+—and along with it the ligatures ﬀ ﬁ ﬂ, which some programs slip in when saving a
+name and which nobody types—.
+
+**Chinese, Japanese and Korean.** There are no spaces. Result ordering has four
+levels —exact, from the start, by word, anywhere— and the third leans on words
+being separated by something.
+
+> **The decision is not to segment.** Doing it properly means bringing in a whole
+> library and several megabytes of data to improve **one** tie-break level out of
+> four. In those writing systems that level does not apply, the other three work
+> just the same, and it is written down as a test so that it does not look like
+> an oversight.
+
+What is done, because it comes for free: **a change of writing system counts as a
+boundary**. In a mixed name, searching the Latin part starts a word even with no
+separator in front of it.
+
+Greek, Russian, Japanese, Arabic and Korean go in and come out whole, with and
+without case and with and without diacritics.
+
+**Right to left.** The mirrored window is not touched yet, but: truncating a text
+no longer counts positions but letters —`left(31)` cuts an emoji, or a letter
+with its accent, down the middle— and alignment stops being pinned left in thirty
+places. `AlignLeading` is worth the same today and turns around by itself the day
+it is needed; there is a test watching that it does not come back.
+
+### Measured
+
+| | |
+|---|---|
+| searching "e" with 663 759 items, before | 20 ms |
+| … after adding the writing-system boundary | **20.4 ms** |
+| texts in the catalogue | **401**, in 2 languages |
+| loose sentences left in the code | **0**, and someone is watching |
+
+The writing-system boundary sits inside the loop that walks the block of names,
+which is the hottest place there is. It does not show because it is only asked
+**once there has already been a match**, not on every byte looked at: it walks
+back to the letter's lead byte, which is three bytes at most.
+
+### Decisions of our own
+
+- *The indexer stays out of the catalogue.* Lemon launches it with the console
+  hidden and its help is only read by whoever works on the code. It goes in
+  English directly, and the test skips it with the reason written next to it.
+- *Tool names are not translated.* "Visual Studio Code" is called the same
+  everywhere; what gets translated is the line explaining what it is.
+- *Changing the language shows immediately everywhere except in the settings
+  screen itself*, which is rebuilt on leaving it: its texts are asked for while
+  each row is assembled, and pulling it out from under whoever is using it would
+  be worse. Lemon says so in the footer.
+- *The tests pin the language and the country.* Without that, what they check
+  depends on how whoever runs them has their machine set up. It showed
+  immediately: this machine has Windows in English and half a dozen tests started
+  failing depending on the order they ran in.
+
+### What is left from this phase
+
+- **The installer's text** is still in one language only. WiX picks the culture
+  when the package is built (`build.ps1 -Culture`), so today you get two MSIs or
+  none. A package with both cultures inside is another afternoon of work.
+- **`ESTADO.md` and the rest of the documentation** are still in Spanish. The
+  brief arrived cut off right there —"Documentation: `ESTADO.md` and"— and the
+  rest was not made up.
+
+**371 tests green.** Twenty new.
+
+---
+
+## Phase A — Where what you find opens
+
+### The underlying fault
+
+You could save "I open `.psd` files with this". It really was saved, it was seen
+saved in the details panel —with its "always" box ticked— and pressing Enter
+opened it with whatever program Windows named anyway.
+
+The preference existed, the settings screen had a switch for it, and **nobody
+looked at it**: `alAbrir` called `Acciones::abrir`, which is "let Windows
+decide", and never anything else.
+
+### What a destination is
+
+A place where something can be opened. Almost all of them come from the
+application index, which already existed. Two ship by default —File Explorer and
+the browser— because they are not indexed applications but get used just the
+same. And you can add a program Windows does not have indexed, by picking it off
+disk.
+
+> **There are no folder destinations**, and that is a decision, not an oversight.
+> Opening a file "in" a folder could only mean copying or moving it there, and
+> that is touching someone's disk over a mistyped key. To take something to a
+> folder there is File Explorer, which is one of the two that ship.
+
+### The order is not alphabetical
+
+What governs, in this order:
+
+1. The rule you have set for that kind of file.
+2. What you actually use **for that kind**.
+3. What you use in general.
+4. The two that ship, the ones you added, and the rest by name.
+
+Opening `.psd` files three times with the same program leaves it on top
+**without anyone configuring anything**. That is what makes this useful without
+having to learn it.
+
+### How it is used
+
+- **Ctrl+Enter** over whatever is selected opens the picker. It is one more mode
+  of the window, not a new screen.
+- Whatever is typed inside it **filters destinations**. That is the text
+  operator: there is no second way of getting to the same thing.
+- **Enter** opens there. **Ctrl+Enter** opens there and keeps that destination
+  for that kind of file too. **Escape** goes back to the list.
+- **Ctrl and a click** mark several things, and they all get sent to the same
+  place.
+- In **settings** you see the rules that are set and remove them one at a time.
+  They are not added from there: they are set by opening something, which is when
+  you know what you want.
+
+### In the console
+
+`lemon destinations list|add <exe>|remove <name>`, with `destinos` as an alias.
+
+`lemon open --with` now accepts **a destination's name** as well as a program's
+path: writing the whole path from a script is possible, but nobody knows it by
+heart.
+
+`lemon assoc set` too. And pointing a rule at a made-up name is refused on the
+spot:
+
+```
+> lemon assoc set psd NoSuchThing
+"NoSuchThing" is not a place where anything opens.
+```
+
+Before it was saved as it was and opened nothing, and that was not seen until
+someone pressed Enter over a file.
+
+### Measured
+
+| | |
+|---|---|
+| rules honoured on opening, before | **none** |
+| … now | all of them |
+| picking a destination with 2000 programs, 8 keystrokes | 60 ms → **19 ms** |
+| destinations on this machine | 124 |
+| searching "e" with 663 759 items | **20 ms**, unchanged |
+
+The 60 ms came from sorting while asking for the usage counts **inside each
+comparison**: two table lookups for every pair compared, and with two thousand
+destinations that is tens of thousands per keystroke. Each one's position is
+computed once and then indices are sorted.
+
+### Decisions of our own
+
+- *The rule always governs.* The "Respect the Windows-associated app" switch, as
+  it was written, made setting an association useless while it was on —and it
+  ships on—. A preference that does nothing is worse than not having it.
+- *A destination has no details.* Like the clipboard: what you are looking at
+  there is where to open something, not the program itself. And a click means
+  "there", not "show me more".
+- *A destination's identifier is not its name.* It is `app:<path>`, and that is
+  why a rule does not break because Windows changes a program's display name.
+- *Removing a destination takes its rules and its counts with it.* Leaving them
+  pointing at something that no longer exists would mean opening a file did
+  nothing.
+- *The destinations you add and what is known about how you use them live in
+  `tuyo.db`.* They are derived from nothing: they survive rebuilding the index
+  and uninstalling.
+- *Whoever comes from an earlier version does not lose their association.* The
+  program's bare path was saved, and a loose path is exactly that application's
+  destination: it is read as what it is.
+
+**383 tests green.** Twelve new.
+
+---
+
+## Phase T1 — Automating the interface
+
+There were 384 tests and **not one touched the window**. Everything about the
+interface was checked by hand or not checked at all, and a fault of exactly that
+kind had already slipped through —associations were saved and pressing Enter left
+nobody looking at them— with `lemon-core` green the whole time.
+
+### The decision that makes it useful
+
+**Events are injected into the widgets, the system mouse is not moved.** A
+`SendInput` fails if someone touches the mouse, does not run without an
+interactive desktop, does not let two tests run at once, and is slow.
+
+And **without bringing Qt Test into the binary that ships**: `QTest::mouseClick`
+does exactly this, but linking a test library inside the user's program has no
+defence. It is twenty lines of `QMouseEvent` and `QKeyEvent`.
+
+### The selector
+
+**Never by position.** A test that says "the third row" breaks when the order
+changes, and the order depends on what each person uses. Things are pointed at by
+a stable name set with `setObjectName`, plus a path:
+
+```
+search                          list/row[name="notas.txt"]
+list                            list/selected
+footer, tabs, details, settings, commands
+```
+
+And **if a selector finds nothing, the case fails**. It never walks past.
+
+### Waiting without sleeping
+
+No `sleep`. `wait` looks at the state, lets the events run and looks again, with
+a cap. A test with fixed waits is a test that fails on somebody else's machine.
+
+### The cases
+
+A text file with steps, not code: that way whoever tests writes it and not only
+whoever builds. Verbs in English with the usual Spanish ones as aliases, for the
+same reason as the console.
+
+### Isolation
+
+`lemon.exe --pruebas <folder>` uses a data folder of its own and a pipe of its
+own; `lemon test` brings up **that** Lemon, never yours, and kills it when it is
+done. A test can delete things.
+
+### The five modes, each with its case
+
+The first thing written with it is the window's five modes, because they are the
+whole window: searching, the preview of a command, the command in flight, the
+clipboard and choosing where to open. Plus the settings, which are not a mode but
+a panel, and for that very reason it is worth checking that they open and close
+**inside the same window**.
+
+Two things were needed before that could be written:
+
+- **A `mode` selector.** Checking which pieces are visible does not say what mode
+  the window is in, and there are modes that differ only in that. `assert: mode
+  is "clipboard"` resolves it like any other target, so `read` reads it too
+  without touching anything.
+- **A `clipboard` verb.** The clipboard is opened with a global shortcut, and a
+  global shortcut is handled by Windows, not by a widget: there is no event to
+  inject. Without that verb the fourth mode could never be tested.
+
+And a new condition, `not-visible`, which is the one that catches phase A's fault
+from the other side: the mode was the right one and what was visible on top was
+the commands panel, empty.
+
+### What it caught on day one
+
+**Phase A's destination picker was never visible.** The visibility rule was
+written backwards —"everything except searching and the clipboard"— so Ctrl+Enter
+hid the list and the commands panel appeared in its place, empty. It is exactly
+the class of fault this tool exists to find: the core was right, the wiring was
+wrong.
+
+And three more, all of them from the test mode itself: the test Lemon **started
+scanning the whole disks** (empty folder = first time), **the welcome** came up in
+front waiting for clicks nobody was going to give, and one case left the next one
+with the window hidden because Escape closes.
+
+### What it does NOT cover, written on purpose
+
+This tests Lemon's logic, not that Windows delivers the click where you think.
+These are still checked by hand, in `VERIFY-WINDOWS.md`: **the opening animation
+and how smooth it is, the global shortcut, density per monitor, the Explorer
+right-click menu and the installer.** It is written in `Escenario.h`'s header and
+in the footer of every report, so that nobody assumes something is covered when
+it is not.
+
+### Measured
+
+| | |
+|---|---|
+| tests that touched the window, before | **none** |
+| interface cases, now | 10 green and 3 that have to fail |
+| the whole interface suite | **~2 s** (10 cases, 154 ms of steps) |
+| window modes with a case of their own | **5 out of 5**, plus the settings |
+| real faults found on day one | **4** |
+
+---
+
+## Phase T2 — The test report
+
+A one-page HTML per run, to be read without having the repository in front of
+you. It is what you show someone who asks whether it works.
+
+- **Nothing from outside**: no CDN, no downloaded fonts, no analytics. It opens
+  from a USB stick and from a machine with no internet. There is a test that
+  checks this over the generated HTML, not over the intention.
+- **Failures at the top, and open.** The ones that passed, folded. Nobody opens
+  this to read what went well.
+- A failure shows the step, what was expected, what was there, and the file and
+  line where it is written.
+- **Screenshots, carefully.** Only on the step that fails and **on the one
+  before** —the before and after is what says what happened— and on the ones the
+  case marks by hand. Never on the rest: one per step makes reports of hundreds
+  of megabytes that nobody opens. And alongside, as files, not embedded.
+- **Of Lemon's window, not of the desktop.** Behind it there can be anything,
+  including information belonging to whoever runs the tests.
+- Each run in its own folder named by the date, and a page that shows the latest
+  ones with **a cap of twenty**: going past it deletes the old ones with their
+  screenshots.
+
+**A decision of our own:** the "before" is captured **in memory before every
+step** and only written to disk if the next one fails. By the time you know a
+step has failed, the state before it no longer exists: it has to have been
+captured already.
+
+### Measured
+
+| | |
+|---|---|
+| screenshots from a suite of 6 cases that passes | **0** |
+| screenshots from a case that fails after walking | **2**, the before and the after |
+| size of the report of a green run | **11 KB** |
+| requests to an outside domain | **0** |
+
+The three cases that **have to fail** live in `pruebas/ui-rotos`. The third was
+added while checking this: the other two fail on their first step, and there is
+no "before" to capture there, so nobody was testing the pair.
+
+---
+
+## Phase W — The wiki
+
+Seven pages per language, generated from the repository with `build.ps1 -Wiki`.
+
+**The text still lives in Markdown, in the repository, under version control.**
+The wiki is generated; nobody edits HTML by hand. If the wiki were the source, it
+would be edited in the browser, it would stop being in Git and it would drift out
+of step with the code within a month. This way a documentation change travels in
+the same commit as the change it documents.
+
+### What does not come from a text
+
+- **The console reference comes from the command catalogue itself.** A new
+  command appears in the wiki without anyone touching the wiki, with its syntax,
+  its flags, its aliases and its examples. There is a test that walks the
+  catalogue and checks they are all there.
+- **The code reference comes from `lemon-core`'s headers.** A reference written
+  by hand starts lying in three weeks.
+- And along the way, `lemon help --json` dumps the whole catalogue: it serves for
+  this and for the wiki of any future version.
+
+### What it is like
+
+- **One file per page**, linked. No 400 KB page.
+- **A search of its own**, JavaScript over a JSON generated at build time. There
+  is no server. It is the least you expect from a search tool's documentation,
+  and it folds accents the way Lemon does: "configuracion" finds "configuración".
+- **Nothing external.** No CDN, no Google fonts, no analytics.
+- **Bilingual**, with the English one as the reference, and the language picker
+  keeps the page you are on.
+- A permanent link per section, with a stable anchor: it is what you send when
+  someone says "look at this".
+
+### Decisions of our own
+
+- *The Markdown converter is written here.* The usual rule still stands:
+  dependencies are not added without justifying them, and for headings, lists,
+  tables and code blocks none is needed. Qt ships `QTextDocument::setMarkdown`,
+  which would also convert, but its output carries inline styles on every tag and
+  would fight the stylesheet in every paragraph.
+- *Doxygen stays out.* The reference comes from the headers with a twenty-line
+  reader of our own. Bringing in a tool that may not be installed so that
+  `build.ps1 -Wiki` sometimes works and sometimes does not is not worth it.
+- *The typefaces are the system's.* Lemon's go inside the program as resources;
+  bringing them here would mean embedding them in every page or asking a server
+  for them, which is exactly what is not done.
+- *The four documents stay where they are.* There is no redirect file in the root
+  because nothing has been moved: the wiki **presents** them, it does not replace
+  them. `Lemon.en.md` still governs.
+
+### Measured
+
+| | |
+|---|---|
+| pages | **14** (seven per language) |
+| building twice in a row | **identical**, byte for byte |
+| broken links | **0** |
+| requests to an outside domain | **0** |
+| console commands missing from the wiki | **0**, and someone is watching |
+
+**411 tests green.** Twenty-seven new across the three phases.
+
+---
+
+## Three corrections before phase 2
+
+### 1. The eighth rule: Lemon does not talk to the internet
+
+It was the product's strongest selling point and **it was not written down
+anywhere**. A rule that is not written breaks without anyone noticing, and phase
+2 opens a new process: this is the moment to write it, not later.
+
+> **Lemon does not talk to the internet.** Never on its own. The only thing that
+> leaves the machine is the requests you write and fire yourself. No telemetry,
+> no checking for a new version, no remote catalogues, no crash reports.
+
+It is in `Lemon.en.md` §0 and in `ESTADO.en.md` §5, in both languages. And with
+it the three things it decides, written down so that nobody has to work them out:
+
+- **Web search with Enter is not an exception.** Lemon asks for nothing: it opens
+  the browser, which is another program, with the address you fired.
+- **The remote `install` catalogue cannot ship with a factory address.** Whoever
+  deploys it sets it; unconfigured there is none, and with none Lemon asks
+  nobody. A factory catalogue would be phoning home under another name.
+- **Macros are the only foreseen exception**, and they do not break it: the
+  request is written by the user, the `net` permission is declared by the macro
+  and the domains are declared by the macro. `MACROS.en.md` §10 develops it.
+
+#### What was found on going to check it
+
+**The code did not have one line of network.** Not a request, not a socket, not a
+name lookup. The rule was already true; what was missing was for it to stay true.
+
+But **`lemon-core` was linking `Qt6::Network` without using anything from it**.
+That is precisely what makes it possible for someone one day to slip a request in
+without anyone noticing: it is there and it compiles. It does not link it any
+more. What does need that module is the named pipe between `lemon` and the window
+—in Qt pipes live there because of how Qt is divided up, not because they talk
+over the network— so now only the window and the console link it, which are the
+two that open it.
+
+#### And two checks, because a promise with no test breaks on its own
+
+`tests/tst_sin_internet.cpp` walks **all** the source code —not a hand-kept list,
+which goes stale the moment someone adds a file— and fails if anything that could
+get a byte out appears: Qt's network classes, the Windows APIs, `libcurl`, and
+also `Invoke-WebRequest` and friends, which are Lemon's code when Lemon writes
+them. The only thing allowed is `QLocalSocket`/`QLocalServer` **and only in the
+three files that open the pipe**, pointed at by path and not by name: there are
+four `main.cpp` in the project.
+
+And `sin-internet.ps1`, which is the other half: it runs the whole suite with a
+firewall rule that **really blocks** the three executables' outbound traffic.
+
+### Measured
+
+| | |
+|---|---|
+| lines of network in the code | **0** |
+| the whole suite, normally | 75 s, **417 green** |
+| the whole suite, with the way out cut off | 90 s, **417 green, 0 red** |
+
+---
+
+### 2. The index over `nombre_plegado`, out
+
+Searching by name **does not ask the database**: the folded names are dumped into
+memory and searched there. So that index was costing space and one more write on
+every insert, and the change journal inserts by the handful.
+
+It was measured before touching anything, with 100 000 rows and the real
+`entradas` schema:
+
+| | with the index | without it |
+|---|---|---|
+| inserting 100 000 rows | 1 684 ms | **844 ms** |
+| what it takes up | 22.71 MB | **20.05 MB** |
+
+**Twice as slow to insert, and 26.6 MB per million items.** On this machine, with
+791 467 items, that is about 21 MB for something that was not being queried.
+
+And what settled whether to remove it: **the only thing that queried the column
+from SQL was `porPatronDeNombre`, and the only caller of that is the contrast
+test against GLOB.** No product path went through there. Besides, GLOB can only
+make use of an index when the pattern does **not** start with a wildcard, which
+is precisely the less common case when searching: `*note*` walks the table
+anyway.
+
+Out, then. `porPatronDeNombre` stays —it is the reference path, the one that says
+what the search engine ought to return— and now it walks the table, which with
+what the test uses does not show.
+
+**The index over `aplicaciones(nombre_plegado)` stays**, and that is the
+difference: that one is used by something, the `ORDER BY nombre_plegado` the
+applications are read with. And that table is a few thousand rows, not hundreds
+of thousands.
+
+*Without changing the schema version.* Dropping an index loses nothing —it can be
+created again at any time— so whoever updates does not rebuild the whole index:
+it is dropped and that is that.
+
+---
+
+### 3. A macro that takes five minutes
+
+`MACROS.md` §11.3 had been open since the document was written, and it decides
+architecture: it goes written before the first line of code. It is developed in
+full in `MACROS.en.md` §11.3 and the exception it opens is in `Lemon.en.md` §2.1.
+
+In short: **the macro survives the window being closed**, what it reports piles
+up in Lemon and not in the window, **nothing interrupts** —rule 4 still governs:
+no system notifications and no window opening by itself— and it can be stopped
+without the window from the tray or with `lemon macro stop`.
+
+**Two decisions that were still open and are closed here:**
+
+- **The second macro is refused, not queued.** That was the part left to choose.
+  A queue with the window closed starts by itself later, at a moment nobody
+  chose, and that is exactly what rule 2 does not want. When the second is
+  launched, the footer says which one is running and offers to stop it.
+- **The cap is thirty minutes**, adjustable, and a macro can ask for more in its
+  header —what it asks for is shown on the permission screen, next to the rest—.
+
+**And one I added myself, because the brief did not cover it and without it there
+is a hole:** *quitting Lemon takes the macro with it*. `lemon quit`, Quit in the
+tray menu or logging out of Windows cut it, reporting that it was left half done.
+An orphan process working on your files, with nothing in the tray to say so and
+no way to stop it, is worse than losing what it had done.
+
+**417 tests green.** Three new.
+
+---
+
+## The wiki, always in both languages
+
+**A new, permanent rule from the user:** everything documented goes to the wiki,
+and always in English and in Spanish. It governs over any earlier agreement.
+
+### What was found on applying it
+
+The wiki said fourteen pages. **Four of the English ones were not.**
+
+`macros`, `history` and `by-hand` read the same file for both languages
+—`MACROS.md`, `PROGRESS.md` and `VERIFY-WINDOWS.md` had no English version— and
+the code reference took the comments from the headers, which are in Spanish. It
+looked perfect, with its language picker and its seven pages per side, and nobody
+noticed until it was looked at.
+
+The test that existed —"both languages have the same pages"— did not catch it
+because it checked the file **names**, not what they say.
+
+### Done
+
+- **`MACROS.en.md`, `PROGRESS.en.md` and `VERIFY-WINDOWS.en.md`**, translated in
+  full. With that all five documents have a counterpart.
+- **The 18 public `lemon-core` headers carry their block in English**, behind a
+  `// ── EN ──` line. The code is still commented in Spanish, which is the
+  language worked in here; what gets published goes in both. If one is missing,
+  **the wiki does not build** and says which.
+- **A test that compares each page's text in both languages** and fails if two
+  say the same thing. It compares the text, not the HTML: the template, the menu
+  and the footer were already translated and would carry through a page that is
+  entirely the same inside.
+
+### Along the way, three stale things in `VERIFY-WINDOWS.md`
+
+They came out while translating it, which is what happens when you read a
+document whole:
+
+- The console's folder was called `linea\` and since phase 0 it is called
+  `cli\`. The document told you to check a path that no longer exists.
+- The command prefix was `PWSLL:` and out of the box it is `>`.
+- A line split in half: `D:\loquesea` and `ecien-creado.txt` on two lines. The
+  "r" of "recien-creado" had been eaten as a carriage return.
+
+### Measured
+
+| | |
+|---|---|
+| wiki pages showing the other language | **4 out of 14** |
+| … now | **0** |
+| lines translated | 1 407 of `PROGRESS`, 501 of `MACROS`, 363 of `VERIFY` |
+| public headers with their English block | **18 out of 18**, and someone is watching |
+
+**418 tests green.** One new.
+

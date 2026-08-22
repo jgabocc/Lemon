@@ -5,6 +5,13 @@
 // instaladas. El nombre se busca con GLOB sobre una columna plegada —sin
 // mayúsculas ni acentos—, nunca con búsqueda de texto completo, que se reserva
 // para el contenido de los archivos.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// The index: the database with everything that is on the disk.
+//
+// It lives in %ProgramData%\Lemon\index.db. It keeps one row per file and per
+// folder, with its full path, and a separate table with the installed applications.
+// Names are searched with GLOB over a folded column -no case, no accents- never
+// with full-text search, which is reserved for what files say inside.
 #pragma once
 
 #include <QList>

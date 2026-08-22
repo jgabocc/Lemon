@@ -1405,3 +1405,57 @@ que lo diga y sin forma de pararlo, es peor que perder lo que llevaba.
 
 **417 pruebas verdes.** Tres nuevas.
 
+---
+
+## La wiki, siempre en los dos idiomas
+
+**Regla nueva del usuario, permanente:** todo lo que se documente va a la wiki, y
+siempre en inglés y en español. Manda sobre cualquier acuerdo anterior.
+
+### Lo que se encontró al aplicarla
+
+La wiki decía catorce páginas. **Cuatro de las inglesas no lo eran.**
+
+`macros`, `history` y `by-hand` leían el mismo archivo para los dos idiomas
+—`MACROS.md`, `PROGRESS.md` y `VERIFY-WINDOWS.md` no tenían versión inglesa— y la
+referencia del código sacaba los comentarios de las cabeceras, que están en
+español. Se veía perfecta, con su selector de idioma y sus siete páginas por
+lado, y nadie lo notó hasta que se miró.
+
+La prueba que había —«las dos lenguas tienen las mismas páginas»— no lo cazaba
+porque comprobaba los **nombres** de los archivos, no lo que dicen.
+
+### Hecho
+
+- **`MACROS.en.md`, `PROGRESS.en.md` y `VERIFY-WINDOWS.en.md`**, traducidos
+  enteros. Con eso los cinco documentos tienen pareja.
+- **Las 18 cabeceras públicas de `lemon-core` llevan su bloque en inglés**,
+  detrás de una línea `// ── EN ──`. El código se sigue comentando en español,
+  que es la lengua en la que se trabaja aquí; lo que se publica va en los dos.
+  Si a una le falta, **la wiki no construye** y dice cuál.
+- **Una prueba que compara el texto de cada página en los dos idiomas** y falla
+  si dos dicen lo mismo. Compara el texto, no el HTML: la plantilla, el menú y el
+  pie ya venían traducidos y sacarían adelante una página que por dentro es toda
+  igual.
+
+### De paso, tres cosas desfasadas en `VERIFY-WINDOWS.md`
+
+Salieron al traducirlo, que es lo que tiene leer un documento entero:
+
+- La carpeta de la consola se llamaba `linea\` y desde la fase 0 se llama `cli\`.
+  El documento mandaba comprobar una ruta que ya no existe.
+- El prefijo de comandos era `PWSLL:` y de fábrica es `>`.
+- Una línea partida por la mitad: `D:\loquesea` y `ecien-creado.txt` en dos
+  renglones. Se había comido la «r» de «reciencreado» como retorno de carro.
+
+### Medido
+
+| | |
+|---|---|
+| páginas de la wiki que enseñaban el otro idioma | **4 de 14** |
+| … ahora | **0** |
+| líneas traducidas | 1 407 de `PROGRESS`, 501 de `MACROS`, 363 de `VERIFY` |
+| cabeceras públicas con su bloque en inglés | **18 de 18**, y hay quien lo vigila |
+
+**418 pruebas verdes.** Una nueva.
+

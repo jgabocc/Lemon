@@ -8,6 +8,17 @@
 // divisiones, resto, potencias, paréntesis, porcentajes y decimales con coma o
 // con punto. Nada más. No es un lenguaje: si no se entiende, no se enseña
 // ningún resultado y lo escrito sigue siendo una búsqueda.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// Quick sums in the same place you search.
+//
+// Typing `5*5` or `1200/800` and seeing the answer without opening anything. It is
+// what you expect from a search box that is already open: almost always you want
+// the number, not a program that computes it.
+//
+// It understands what people actually type: addition, subtraction, multiplication,
+// division, remainder, powers, parentheses, percentages and decimals with either a
+// comma or a dot. Nothing else. This is not a language: if it is not understood, no
+// result is shown and what you typed stays a search.
 #pragma once
 
 #include <QString>

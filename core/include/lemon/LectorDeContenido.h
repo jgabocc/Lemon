@@ -9,6 +9,17 @@
 // subtítulos—. Un PDF o un documento de Word guardan su texto comprimido y
 // haría falta una biblioteca aparte para abrirlos, así que de esos se sigue
 // buscando por el nombre.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// Reads what files say inside and puts it into the index, so a document can be
+// found by a phrase of its own and not only by its name.
+//
+// It works slowly and last: it starts once the scan has finished, so searching by
+// name never waits for this. It can be stopped at any moment and carries on where
+// it was on the next start.
+//
+// Only real text goes in -notes, code, lists, configuration files, subtitles-. A
+// PDF or a Word document keeps its text compressed and would need a separate
+// library to open, so those are still found by name.
 #pragma once
 
 #include <QObject>

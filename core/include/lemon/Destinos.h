@@ -17,6 +17,26 @@
 // El orden con que se ofrecen no es alfabético: manda lo que de verdad usas
 // para ese tipo de archivo. Abrir tres veces los `.psd` con el mismo programa
 // lo deja arriba sin que nadie configure nada.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// Where what you find opens.
+//
+// Until now Enter opened with whatever Windows said, full stop. You could save an
+// association of your own -"I open .psd files with this"- but **nobody used it**:
+// it was saved, it was shown in the details panel, and pressing Enter still opened
+// with whatever program Windows named.
+//
+// A destination is a place a thing can be opened in. Almost all of them come from
+// the application index, which already exists; two ship by default -File Explorer
+// and the browser- because they are not indexed applications but get used just the
+// same; and the user can add a program that is not indexed by picking it off disk.
+//
+// **There are no folder destinations.** Opening a file "in" a folder would only
+// mean copying or moving it there, and that is touching someone's disk over a
+// mistyped key. To take something to a folder there is File Explorer.
+//
+// The order they are offered in is not alphabetical: what you actually use for that
+// kind of file governs. Opening `.psd` files three times with the same program
+// leaves it on top without anyone configuring anything.
 #pragma once
 
 #include <QHash>

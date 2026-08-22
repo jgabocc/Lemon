@@ -1,4 +1,6 @@
 // Lo que Lemon sabe de cada cosa que hay en el disco.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// What Lemon knows about each thing on the disk.
 #pragma once
 
 #include <QDateTime>

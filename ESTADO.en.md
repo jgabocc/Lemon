@@ -21,7 +21,7 @@ Over time it picked up things that were not in the plan and that are now part of
 what it is: running commands, a clipboard with memory, cropping the screen,
 installing tools, and choosing where each thing opens.
 
-**In numbers:** 35 test files with **417 tests** passing, 26 settings, 27
+**In numbers:** 35 test files with **418 tests** passing, 26 settings, 27
 console commands, 507 pieces of text in two languages, and 10 interface cases
 that drive the real window —one per mode, plus 3 that have to fail—.
 
@@ -325,7 +325,7 @@ About the eighth, which is the easiest to break by accident:
 
 ```powershell
 .\build.ps1 -Config Release          # builds and publishes the bridge
-.\run-tests.sh Release               # the 417 tests
+.\run-tests.sh Release               # the 418 tests
 .\build.ps1 -Config Release -Msi -Desktop   # the MSI, on the desktop
 .\build.ps1 -Config Release -Wiki           # the wiki, in build\wiki
 .\sin-internet.ps1                          # the suite, with no way out
@@ -449,20 +449,33 @@ whole history is in `PROGRESS.md`, which **is never edited backwards**.
 | `Lemon.md` | The same, in Spanish. Kept in step. | Up to date |
 | `ESTADO.en.md` | This. The photograph of what Lemon is today, and the reference version. | Up to date |
 | `ESTADO.md` | The same, in Spanish. Kept in step. | Up to date |
-| `PROGRESS.md` | The diary: what was done in each phase, what was measured, what was decided and why. Never rewritten. | Up to date · Spanish |
-| `MACROS.md` | The specification for phase 2, which is next. **No code yet.** | Up to date · Spanish |
-| `VERIFY-WINDOWS.md` | What has to be checked by hand, with administrator rights. | Up to date · Spanish |
-| The wiki | Not a document: it is **generated** from the four above with `build.ps1 -Wiki`. Never edited. | Rebuilt on every build |
+| `PROGRESS.en.md` | The diary: what was done in each phase, what was measured, what was decided and why. Never rewritten. | Up to date |
+| `PROGRESS.md` | The same, in Spanish. Kept in step. | Up to date |
+| `MACROS.en.md` | The specification for phase 2, which is next. **No code yet.** | Up to date |
+| `MACROS.md` | The same, in Spanish. Kept in step. | Up to date |
+| `VERIFY-WINDOWS.en.md` | What has to be checked by hand, with administrator rights. | Up to date |
+| `VERIFY-WINDOWS.md` | The same, in Spanish. Kept in step. | Up to date |
+| The wiki | Not a document: it is **generated** from the five above with `build.ps1 -Wiki`. Never edited. | Rebuilt on every build |
 
 ### Which language each one is in
 
-The product ships bilingual, and the documentation follows.
+**All five have an English version, and the English one is the reference.** The
+Spanish one is kept in step with it; if they ever differ, the English wins.
 
-- **`Lemon.en.md` and `ESTADO.en.md` are the reference.** They are what gets
-  published. The Spanish ones are kept in step with them; if they ever differ,
-  the English wins.
-- **`PROGRESS.md` and `VERIFY-WINDOWS.md` stay in Spanish**, and that is on
-  purpose, not an oversight: the first is history and is not read from outside;
-  the second is steps for whoever has the repository in front of them.
-- **`MACROS.md` will be translated when phase 2 starts**, not before: until then
-  it is a working document and it is going to change.
+| in English | in Spanish |
+|---|---|
+| `Lemon.en.md` | `Lemon.md` |
+| `ESTADO.en.md` | `ESTADO.md` |
+| `PROGRESS.en.md` | `PROGRESS.md` |
+| `MACROS.en.md` | `MACROS.md` |
+| `VERIFY-WINDOWS.en.md` | `VERIFY-WINDOWS.md` |
+
+**This is not optional and admits no exceptions**: the wiki is generated from
+these five and comes out in both languages. A document with no counterpart leaves
+half the wiki empty in English, and that is not seen until somebody from outside
+opens it. There is a test that compares page by page and fails if two say the
+same thing.
+
+And for the same reason, **every public `lemon-core` header carries its comment
+in both languages**, behind a `// ── EN ──` line: the code reference page is
+generated from there. If one is missing, it does not build.

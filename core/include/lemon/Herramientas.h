@@ -10,6 +10,19 @@
 // venir de una dirección en la web; la forma de esta lista no cambiaría.
 //
 // Cada identificador de aquí está comprobado contra el catálogo de verdad.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// The catalogue of tools Lemon knows how to install.
+//
+// It is written here by hand, and on purpose. The Windows installer cannot answer
+// in a format you can read reliably: it returns a table aligned with spaces, with
+// the headings translated into the machine's language and the names cut off with
+// ellipses. Parsing that is fragile.
+//
+// Knowing in advance what each thing is called makes the problem disappear: there
+// is nothing to read, just a list Lemon already carries. Later it may come from a
+// web address; the shape of this list would not change.
+//
+// Every identifier here is checked against the real catalogue.
 #pragma once
 
 #include <QList>

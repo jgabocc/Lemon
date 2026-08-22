@@ -21,7 +21,7 @@ Con el tiempo se le fueron sumando cosas que no estaban en el plan y que hoy son
 parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
 pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
-**En números:** 35 archivos de pruebas con **417 pruebas** que pasan, 26 opciones
+**En números:** 35 archivos de pruebas con **418 pruebas** que pasan, 26 opciones
 de configuración, 27 órdenes de consola, 507 textos en dos idiomas, y 10 casos de
 interfaz que manejan la ventana de verdad —uno por cada modo, más 3 que tienen
 que fallar—.
@@ -331,7 +331,7 @@ Sobre la octava, que es la más fácil de romper sin querer:
 
 ```powershell
 .\build.ps1 -Config Release          # compila y publica el puente
-.\run-tests.sh Release               # las 417 pruebas
+.\run-tests.sh Release               # las 418 pruebas
 .\build.ps1 -Config Release -Msi -Desktop   # el MSI, en el escritorio
 .\build.ps1 -Config Release -Wiki           # la wiki, en build\wiki
 .\sin-internet.ps1                          # la suite, sin salida a internet
@@ -459,18 +459,26 @@ historia entera está en `PROGRESS.md`, que **no se edita hacia atrás**.
 | `PROGRESS.md` | El diario: qué se hizo en cada fase, qué se midió, qué se decidió y por qué. No se reescribe. | Al día |
 | `MACROS.md` | La especificación de la fase 2, que es la siguiente. **Todavía no hay código.** | Al día |
 | `VERIFY-WINDOWS.md` | Lo que hay que comprobar a mano, con permisos de administrador. | Al día |
-| La wiki | No es un documento: se **genera** de los cuatro de arriba con `build.ps1 -Wiki`. No se edita. | Se rehace en cada construcción |
+| La wiki | No es un documento: se **genera** de los cinco de arriba con `build.ps1 -Wiki`. No se edita. | Se rehace en cada construcción |
 
 ### En qué idioma está cada uno
 
-El producto sale bilingüe, y la documentación va detrás.
+**Los cinco tienen versión en inglés, y la inglesa es la de referencia.** La
+española se mantiene al día con ella; si alguna vez difieren, manda la inglesa.
 
-- **`Lemon.md` y `ESTADO.md` tienen versión en inglés, y esa es la de
-  referencia**: `Lemon.en.md` y `ESTADO.en.md`. Es la que se publica. La
-  española se mantiene al día con ella; si alguna vez difieren, manda la
-  inglesa.
-- **`PROGRESS.md` y `VERIFY-WINDOWS.md` se quedan en español**, y es a
-  propósito, no un olvido: el primero es historia y no se lee de fuera; el
-  segundo son pasos para quien tiene el repositorio delante.
-- **`MACROS.md` se traducirá cuando la fase 2 empiece**, no antes: hasta
-  entonces es un documento de trabajo y va a cambiar.
+| en inglés | en español |
+|---|---|
+| `Lemon.en.md` | `Lemon.md` |
+| `ESTADO.en.md` | `ESTADO.md` |
+| `PROGRESS.en.md` | `PROGRESS.md` |
+| `MACROS.en.md` | `MACROS.md` |
+| `VERIFY-WINDOWS.en.md` | `VERIFY-WINDOWS.md` |
+
+**Esto no es opcional y no admite excepciones**: la wiki se genera de estos cinco
+y sale en los dos idiomas. Un documento sin su pareja deja media wiki vacía en
+inglés, y eso no se ve hasta que lo abre alguien de fuera. Hay una prueba que
+compara página por página y falla si dos dicen lo mismo.
+
+Y por lo mismo, **cada cabecera pública de `lemon-core` lleva su comentario en
+los dos idiomas**, detrás de una línea `// ── EN ──`: la página de la referencia
+del código se genera de ahí. Si falta, no construye.

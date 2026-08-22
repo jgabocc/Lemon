@@ -6,6 +6,14 @@
 //
 //   por ruta     D:\Proyectos\atsol\node_modules   (esa carpeta y lo que cuelga)
 //   por patrón   node_modules · *.tmp              (por nombre, con comodines)
+// ── EN ─────────────────────────────────────────────────────────────────────
+// What is kept out of the index.
+//
+// Lemon indexes every kind of file, Windows system files included: exclusions are
+// the user's choice, not the program's. There are two ways to leave something out:
+//
+//   by path      D:\Projects\atsol\node_modules   (that folder and all under it)
+//   by pattern   node_modules · *.tmp                (by name, with wildcards)
 #pragma once
 
 #include <QList>

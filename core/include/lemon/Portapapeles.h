@@ -15,6 +15,25 @@
 // Que lo normal no se guarde en disco es a propósito. Por un portapapeles pasan
 // contraseñas, y guardar eso en un archivo es una responsabilidad que nadie ha
 // pedido. Lo que se queda es lo que tú marcas a mano.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// Lemon's clipboard: what you have copied, by hand.
+//
+// Windows only remembers the last thing. Here the last fifteen things you copied
+// are kept, you walk them with the arrows and paste the one you want without
+// looking for it again.
+//
+// Two kinds of item, and the difference matters:
+//
+//   - **Ordinary ones** fall off the end. Copying something new pushes the rest
+//     down and the sixteenth is lost. It lives while Lemon is open and is not
+//     written anywhere.
+//   - **Pinned ones** neither fall off nor get lost: they are kept with the rest of
+//     your things and are still there tomorrow. They are for what you paste a
+//     hundred times a day.
+//
+// Ordinary items not being written to disk is deliberate. Passwords go through a
+// clipboard, and keeping that in a file is a responsibility nobody asked for. What
+// stays is what you mark by hand.
 #pragma once
 
 #include <QDateTime>

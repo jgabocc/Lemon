@@ -10,6 +10,18 @@
 // La coincidencia por nombre usa las mismas reglas que GLOB, que es como
 // manda la especificación; `Indice::porPatronDeNombre` hace la misma consulta
 // contra SQLite y las pruebas comprueban que las dos respuestas coinciden.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// The search engine.
+//
+// Typing has to return the right thing in under 30 ms with a million entries, and
+// that is not achieved by asking the database on every keystroke. The engine dumps
+// the index into memory once -the folded paths, one after another in a single
+// block- and searches there. The database is still the source of truth: the full
+// data for the few results actually shown comes from it.
+//
+// Matching by name follows the same rules as GLOB, which is what the specification
+// says; `Indice::porPatronDeNombre` runs the same query against SQLite and the
+// tests check that both answers agree.
 #pragma once
 
 #include <QByteArray>

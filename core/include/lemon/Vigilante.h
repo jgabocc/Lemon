@@ -12,6 +12,22 @@
 //
 // Lemon **no crea** el diario cuando falta: eso sería cambiar la configuración
 // del disco del usuario. Un volumen sin diario se queda sin avisos, y se dice.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// The watcher: keeps the index up to date without looking at the disk again.
+//
+// Every NTFS volume carries a journal where the system notes down everything that
+// happens: what is created, what is deleted, what is renamed and what is moved. The
+// watcher reads it every so often and applies only that difference. A downloaded
+// file shows up in search in under a second, and renaming a folder with ten
+// thousand files inside is one single operation, not ten thousand.
+//
+// Where it got to is written down, so on start-up whatever happened while Lemon was
+// closed gets processed. If the journal wrapped around and the middle was lost,
+// there is no way to know what changed: that volume is looked at whole again.
+//
+// Lemon **does not create** the journal when it is missing: that would be changing
+// the settings of the user's disk. A volume with no journal gets no notifications,
+// and it says so.
 #pragma once
 
 #include <QObject>

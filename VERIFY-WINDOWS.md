@@ -113,8 +113,7 @@ Para verlo a mano, con Lemon corriendo:
 
 ```powershell
 # Crea un archivo en cualquier carpeta indexada
-Set-Content D:\loquesea
-ecien-creado.txt 'hola'
+Set-Content D:\loquesea\recien-creado.txt 'hola'
 # Abre Lemon con Alt+Espacio y escribe "recien-creado": tiene que salir ya,
 # y arriba a la derecha se lee "detectando cambios…" un instante.
 ```
@@ -179,14 +178,14 @@ verdad, y dejan cada clave como estaba al terminar.
 > Comprobado el 19/08/2026: una descarga de 60 MB servida desde el propio
 > equipo, en 11,7 s, dibujó 12 barras y ni una línea de texto de consola.
 
-Con Lemon abierto, escribe `PWSLL:` y un comando. La barra se pone azul y la
+Con Lemon abierto, escribe `>` y un comando —`PWSLL:` sigue valiendo—. La barra se pone azul y la
 lupa deja sitio a un `❯`: eso quiere decir que lo que escribas ya no busca, se
 ejecuta. Antes de pulsar nada se ve el comando numerado y coloreado.
 
 Para comprobar que la sesión **recuerda**, que es lo que la hace una sesión:
 
 ```
-PWSLL: $x = 5
+> $x = 5
 $x + 37          → 42
 ```
 
@@ -207,7 +206,7 @@ $c.Response.OutputStream.Close(); $l.Stop()
 Y en Lemon:
 
 ```
-PWSLL: Invoke-WebRequest http://127.0.0.1:8759/ -OutFile $env:TEMP\prueba.bin
+> Invoke-WebRequest http://127.0.0.1:8759/ -OutFile $env:TEMP\prueba.bin
 ```
 
 Tiene que verse una barra avanzando, con los megas y el porcentaje, sin ninguna
@@ -240,13 +239,13 @@ Start-Process msiexec -Verb RunAs -Wait -ArgumentList `
 
 # 1. Los programas donde toca, y sin las pruebas dentro.
 Test-Path "$env:ProgramFiles\Lemon\lemon.exe"                       # True
-Test-Path "$env:ProgramFiles\Lemon\linea\lemon.exe"                 # True
+Test-Path "$env:ProgramFiles\Lemon\cli\lemon.exe"                   # True
 Test-Path "$env:ProgramFiles\Lemon\psbridge\lemon-psbridge.exe"     # True
 Test-Path "$env:ProgramFiles\Lemon\lemon-tests.exe"                 # False
 
 # 2. En el PATH del equipo, apuntando a la carpeta de la linea de ordenes.
 [Environment]::GetEnvironmentVariable('PATH','Machine') -split ';' |
-  Where-Object { $_ -match 'Lemon' }                # ...\Lemon\linea\
+  Where-Object { $_ -match 'Lemon' }                # ...\Lemon\cli\
 
 # 3. Arranque automatico.
 (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name Lemon).Lemon

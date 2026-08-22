@@ -1,6 +1,10 @@
 // Tokens de diseño de Lemon — sección 1 de la especificación.
 // Este es el único sitio donde viven colores, medidas y curvas de movimiento.
 // Nada de valores sueltos repartidos por la interfaz.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// Lemon's design tokens - section 1 of the specification.
+// This is the only place where colours, measurements and motion curves live.
+// No loose values scattered around the interface.
 #pragma once
 
 #include <QColor>

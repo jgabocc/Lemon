@@ -7,6 +7,16 @@
 // El puente es un programa aparte a propósito. Si se atasca o se cae, Lemon
 // sigue buscando como si nada: se avisa, se levanta otro y la sesión empieza
 // de nuevo.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// Lemon's side of the command bridge.
+//
+// It launches the bridge program, sends it what has to run and reports what comes
+// back: every line of output, every warning, every error and every progress bar, as
+// they happen and not at the end.
+//
+// The bridge is a separate program on purpose. If it gets stuck or falls over,
+// Lemon carries on searching as if nothing happened: it says so, another one is
+// started and the session begins again.
 #pragma once
 
 #include <QObject>

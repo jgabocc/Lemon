@@ -7,6 +7,15 @@
 //
 // Lo que viaja entre uno y otro es una línea de JSON, igual que con el puente
 // de comandos.
+// ── EN ─────────────────────────────────────────────────────────────────────
+// The command catalogue: what can be asked of Lemon from the console.
+//
+// It lives in the core on purpose, because both sides use it. The console program
+// uses it to understand what was typed and to write the help; the resident process,
+// to know what it is being asked for. One single catalogue: add a command and both
+// doors find out at once.
+//
+// What travels between them is one line of JSON, same as with the command bridge.
 #pragma once
 
 #include <QHash>
