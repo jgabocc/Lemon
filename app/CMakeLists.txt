@@ -19,6 +19,7 @@ add_library(lemon-app STATIC
   src/DelegadoResultado.h src/DelegadoResultado.cpp
   src/Escenario.h       src/Escenario.cpp
   src/GuionDePruebas.h  src/GuionDePruebas.cpp
+  src/ReporteDePruebas.h src/ReporteDePruebas.cpp
   src/ListaResultados.h src/ListaResultados.cpp
   src/BarraPestanas.h   src/BarraPestanas.cpp
   src/PieVentana.h      src/PieVentana.cpp

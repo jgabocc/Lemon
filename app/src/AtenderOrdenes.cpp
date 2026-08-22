@@ -5,12 +5,14 @@
 // `lemon search` y escribir en la ventana dan exactamente lo mismo.
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSysInfo>
 #include <QTimer>
 
 #include "Acciones.h"
@@ -18,6 +20,7 @@
 #include "Escenario.h"
 #include "ListaResultados.h"
 #include "GuionDePruebas.h"
+#include "ReporteDePruebas.h"
 #include "ModeloResultados.h"
 #include "VentanaLemon.h"
 #include "lemon/Exclusiones.h"
@@ -765,7 +768,15 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
     }
 
     // ── correrlos ───────────────────────────────────────────────────────
-    const QString carpeta = orden.valor(QStringLiteral("report"));
+    //
+    // Con `--report`, cada ejecución va a su propia carpeta con la fecha por
+    // nombre: así se guarda el histórico sin que una pise a la anterior.
+    const QString raizDelReporte = orden.valor(QStringLiteral("report"));
+    const QString cuando =
+        QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd-HHmmss"));
+    const QString carpeta = raizDelReporte.isEmpty()
+                                ? QString()
+                                : QDir(raizDelReporte).filePath(cuando);
 
     // La ventana, delante. Un clic sobre un widget escondido no llega a
     // ninguna parte, y el Lemon de prueba arranca en la bandeja.
@@ -775,6 +786,8 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
 
     Escenario escenario(m_ventana.get());
     QJsonArray hechos;
+    QList<CasoHecho> hechosEnteros;
+    QString datosDelReporte;
     QString texto;
     int malos = 0;
 
@@ -844,6 +857,7 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
             GuionDePruebas::correr(escenario, caso, carpeta, deFuera);
         if (!hecho.bien) ++malos;
         hechos.append(hecho.aJson());
+        hechosEnteros.append(hecho);
 
         texto += QStringLiteral("%1  %2  (%3 ms)\n")
                      .arg(hecho.bien ? QStringLiteral("\u2713") : QStringLiteral("\u2717"),
@@ -862,6 +876,26 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
         dejarLaVentanaComoEstaba();
     }
 
+    // ── el reporte ──────────────────────────────────────────────────────
+    if (!raizDelReporte.isEmpty()) {
+        Ejecucion ejecucion;
+        ejecucion.cuando = QDateTime::currentDateTime()
+                               .toString(Qt::ISODate)
+                               .replace(QLatin1Char('T'), QLatin1Char(' '));
+        ejecucion.equipo = QSysInfo::machineHostName();
+        ejecucion.version = QStringLiteral(LEMON_VERSION);
+        ejecucion.casos = hechosEnteros;
+
+        QString noSePudo;
+        if (ReporteDePruebas::escribir(carpeta, ejecucion, &noSePudo)) {
+            // Y la página que enseña las últimas, con su tope: una carpeta que
+            // crece sin límite acaba llena de capturas de hace ocho meses.
+            ReporteDePruebas::escribirHistorico(
+                raizDelReporte, ReporteDePruebas::kCuantasPorDefecto, &noSePudo);
+            datosDelReporte = QDir(carpeta).filePath(QStringLiteral("index.html"));
+        }
+    }
+
     texto += QLatin1Char('\n')
              + QString(F(Txt::cli_casosHechos, int(archivos.size()))
                            .con(QStringLiteral("n"), int(archivos.size()))
@@ -871,6 +905,8 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
     datos.insert(QStringLiteral("cases"), hechos);
     datos.insert(QStringLiteral("total"), int(archivos.size()));
     datos.insert(QStringLiteral("failed"), malos);
+    if (!datosDelReporte.isEmpty())
+        datos.insert(QStringLiteral("report"), datosDelReporte);
 
     // Y se deja como estaba.
     if (estabaEscondida) m_ventana->ocultar();
