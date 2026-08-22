@@ -34,6 +34,12 @@ const char* const kLlamadasDeInterfaz[] = {
     // Lo que contesta la consola también lo lee una persona. Los nombres de
     // las órdenes y las claves de `--json` no, y por eso no están aquí.
     "Respuesta::ok",  "Respuesta::error", "getText",
+    // Y `tr(...)`, que es por donde se coló la primera vez.
+    //
+    // La fase 0 sacó del código todo lo que se veía —menos esto—: el guardián
+    // solo miraba `QStringLiteral` y compañía, así que setenta y dos frases se
+    // quedaron dentro, en un solo idioma, dentro de un producto bilingüe.
+    "tr",
 };
 
 // Dónde se mira.
@@ -141,7 +147,8 @@ const char* const kArchivosQueHablan[] = {
     "core/src/Buscador.cpp",       "core/src/Herramientas.cpp",
     "core/src/Ordenes.cpp",        "core/src/Portapapeles.cpp",
     "core/src/ProgresoDeTexto.cpp",
-    "cli/main.cpp",
+    "cli/main.cpp",                "app/src/CampoBusqueda.cpp",
+    "app/src/PieVentana.cpp",      "core/src/plataforma/AtajoGlobal.cpp",
 };
 
 // El indexador no está en la lista a propósito: lo lanza Lemon con la consola
@@ -162,7 +169,8 @@ QList<Hallazgo> prosaEnLosArchivosQueHablan() {
     QList<Hallazgo> hallados;
 
     const QRegularExpression cadena(QStringLiteral(
-        "(?:QStringLiteral|QString::fromUtf8|QLatin1String)\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\""));
+        "(?:QStringLiteral|QString::fromUtf8|QLatin1String|\\btr)"
+        "\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\""));
     const QRegularExpression pegado(QStringLiteral("\"\\s*\\n\\s*\""));
     const QRegularExpression comentario(QStringLiteral("(?m)^\\s*//.*$"));
 

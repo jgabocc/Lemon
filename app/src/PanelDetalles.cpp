@@ -21,6 +21,7 @@
 #include "ProveedorIconos.h"
 #include "ReproductorAudio.h"
 #include "lemon/Indice.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -238,7 +239,7 @@ void PanelDetalles::construir() {
     cajaAbrirCon->setContentsMargins(0, 4, 0, 0);
     cajaAbrirCon->setSpacing(5);
 
-    auto* titulo = new QLabel(tr("ABRIR CON"), m_abrirCon);
+    auto* titulo = new QLabel(T(Txt::detalle_abrirCon), m_abrirCon);
     titulo->setFont(Fuentes::datos(8.5));
     // Que no se le recorte el alto cuando el panel va justo.
     titulo->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
@@ -252,7 +253,7 @@ void PanelDetalles::construir() {
     connect(m_botonAbrirCon, &QPushButton::clicked, this, &PanelDetalles::pedirAbrirCon);
     cajaAbrirCon->addWidget(m_botonAbrirCon);
 
-    m_siempreEsta = new QPushButton(tr("Usar siempre esta app"), m_abrirCon);
+    m_siempreEsta = new QPushButton(T(Txt::detalle_siempreEsta), m_abrirCon);
     m_siempreEsta->setCheckable(true);
     m_siempreEsta->setCursor(Qt::PointingHandCursor);
     m_siempreEsta->setFont(Fuentes::interfaz(10.5));
@@ -276,13 +277,13 @@ void PanelDetalles::construir() {
         fila->addWidget(b);
         return b;
     };
-    m_abrir = boton(BotonAccion::Dibujo::Abrir, tr("Abrir"));
+    m_abrir = boton(BotonAccion::Dibujo::Abrir, T(Txt::detalle_abrir));
     m_verCarpeta = boton(BotonAccion::Dibujo::Carpeta,
-                         tr("Ver la carpeta que lo contiene"));
-    m_copiarRuta = boton(BotonAccion::Dibujo::Copiar, tr("Copiar la ruta"));
-    m_favorito = boton(BotonAccion::Dibujo::Estrella, tr("Añadir a favoritos"));
-    m_papelera = boton(BotonAccion::Dibujo::Papelera, tr("Enviar a la papelera"));
-    m_borrar = boton(BotonAccion::Dibujo::Borrar, tr("Eliminar del disco"));
+                         T(Txt::detalle_verCarpeta));
+    m_copiarRuta = boton(BotonAccion::Dibujo::Copiar, T(Txt::detalle_copiarRuta));
+    m_favorito = boton(BotonAccion::Dibujo::Estrella, T(Txt::detalle_anadirFavorito));
+    m_papelera = boton(BotonAccion::Dibujo::Papelera, T(Txt::detalle_aLaPapelera));
+    m_borrar = boton(BotonAccion::Dibujo::Borrar, T(Txt::detalle_borrar));
     fila->addStretch(1);
     cajaAcciones->addLayout(fila);
 
@@ -294,12 +295,12 @@ void PanelDetalles::construir() {
     });
     connect(m_verCarpeta, &BotonAccion::pulsado, this, [this] {
         if (m_hayAlgo && !Acciones::verLaCarpetaQueLoContiene(m_actual.entrada.ruta))
-            emit aviso(tr("No se pudo abrir la carpeta."));
+            emit aviso(T(Txt::detalle_noSeAbreCarpeta));
     });
     connect(m_copiarRuta, &BotonAccion::pulsado, this, [this] {
         if (!m_hayAlgo) return;
         Acciones::copiarLaRuta(m_actual.ruta());
-        emit aviso(tr("Ruta copiada."));
+        emit aviso(T(Txt::detalle_rutaCopiada));
     });
     connect(m_favorito, &BotonAccion::pulsado, this, [this] {
         if (m_hayAlgo) emit favoritoAlternado(m_actual);
@@ -377,7 +378,7 @@ void PanelDetalles::rehacer() {
 
     m_nombre->setText(r.nombre());
     m_ruta->setText(r.esAplicacion ? (r.app.ejecutable.isEmpty()
-                                          ? tr("Aplicación instalada")
+                                          ? T(Txt::detalle_appInstalada)
                                           : r.app.ejecutable)
                                    : ruta);
 
@@ -389,30 +390,30 @@ void PanelDetalles::rehacer() {
 
     const QString tipo =
         r.esAplicacion
-            ? tr("Aplicación")
-            : (esCarpeta ? tr("Carpeta")
+            ? T(Txt::detalle_aplicacion)
+            : (esCarpeta ? T(Txt::detalle_carpeta)
                          : (r.entrada.extension.isEmpty()
-                                ? tr("Archivo")
+                                ? T(Txt::detalle_archivo)
                                 : r.entrada.extension.toUpper()));
-    m_datosFilas->addWidget(filaDeDato(tr("Tipo"), tipo, m_tema, m_datos));
+    m_datosFilas->addWidget(filaDeDato(T(Txt::detalle_tipo), tipo, m_tema, m_datos));
 
     if (!r.esAplicacion) {
         const QString peso = r.entrada.tamano >= 0 ? comoTamano(r.entrada.tamano)
                                                    : QStringLiteral("—");
         m_datosFilas->addWidget(
-            filaDeDato(esCarpeta ? tr("Contenido") : tr("Tamaño"), peso, m_tema, m_datos));
+            filaDeDato(esCarpeta ? T(Txt::detalle_contenido) : T(Txt::detalle_tamano), peso, m_tema, m_datos));
         if (esCarpeta && r.entrada.elementos >= 0)
             m_datosFilas->addWidget(filaDeDato(
-                tr("Archivos"), comoNumero(r.entrada.elementos), m_tema, m_datos));
+                T(Txt::detalle_archivos), comoNumero(r.entrada.elementos), m_tema, m_datos));
         m_datosFilas->addWidget(filaDeDato(
-            tr("Modificado"),
+            T(Txt::detalle_modificado),
             r.entrada.modificado.isValid()
                 ? r.entrada.modificado.toLocalTime().toString(
                       QStringLiteral("dd/MM/yyyy HH:mm"))
                 : QStringLiteral("—"),
             m_tema, m_datos));
     } else if (!r.app.version.isEmpty()) {
-        m_datosFilas->addWidget(filaDeDato(tr("Versión"), r.app.version, m_tema, m_datos));
+        m_datosFilas->addWidget(filaDeDato(T(Txt::detalle_version), r.app.version, m_tema, m_datos));
     }
 
     // El reproductor solo aparece cuando hay algo que oír.
@@ -432,16 +433,16 @@ void PanelDetalles::rehacer() {
         const QString nombre =
             !propia.isEmpty() ? QFileInfo(propia).completeBaseName()
                               : (m_iconos ? m_iconos->aplicacionQueAbre(ruta) : QString());
-        m_botonAbrirCon->setText(nombre.isEmpty() ? tr("Elegir aplicación…") : nombre);
+        m_botonAbrirCon->setText(nombre.isEmpty() ? T(Txt::detalle_elegirApp) : nombre);
         m_siempreEsta->setChecked(!propia.isEmpty());
     }
 
-    m_abrir->establecerQueHace(esCarpeta ? tr("Abrir en el Explorador") : tr("Abrir"));
+    m_abrir->establecerQueHace(esCarpeta ? T(Txt::detalle_abrirEnElExplorador) : T(Txt::detalle_abrir));
     m_verCarpeta->setVisible(!esCarpeta && !r.esAplicacion);
     const bool esFav = m_indice.esFavorito(ruta);
     m_favorito->establecerMarcado(esFav);
-    m_favorito->establecerQueHace(esFav ? tr("Quitar de favoritos")
-                                        : tr("Añadir a favoritos"));
+    m_favorito->establecerQueHace(esFav ? T(Txt::detalle_quitarFavorito)
+                                        : T(Txt::detalle_anadirFavorito));
 
     // Una aplicación instalada no se borra desde aquí: eso es cosa de Windows.
     const bool sePuedeBorrar = !r.esAplicacion;
@@ -459,12 +460,12 @@ void PanelDetalles::confirmarPapelera() {
     const QString ruta = m_actual.entrada.ruta;
 
     QMessageBox caja(this);
-    caja.setWindowTitle(tr("Lemon"));
-    caja.setText(tr("¿Enviar %1 a la papelera?").arg(m_actual.nombre()));
-    caja.setInformativeText(tr("Podrás recuperarlo desde la papelera.\n%1").arg(ruta));
+    caja.setWindowTitle(QStringLiteral("Lemon"));
+    caja.setText(F(Txt::detalle_papeleraTitulo).con(QStringLiteral("que"), m_actual.nombre()));
+    caja.setInformativeText(F(Txt::detalle_papeleraDetalle).con(QStringLiteral("ruta"), ruta));
     // El botón que no borra es el que está elegido de entrada.
-    QPushButton* si = caja.addButton(tr("Enviar a la papelera"), QMessageBox::AcceptRole);
-    QPushButton* no = caja.addButton(tr("Cancelar"), QMessageBox::RejectRole);
+    QPushButton* si = caja.addButton(T(Txt::detalle_aLaPapelera), QMessageBox::AcceptRole);
+    QPushButton* no = caja.addButton(T(Txt::detalle_cancelar), QMessageBox::RejectRole);
     caja.setDefaultButton(no);
     caja.exec();
     if (caja.clickedButton() != si) return;
@@ -473,7 +474,7 @@ void PanelDetalles::confirmarPapelera() {
         emit desaparecio(ruta);
         vaciar();
     } else {
-        emit aviso(tr("No se pudo enviar a la papelera."));
+        emit aviso(T(Txt::detalle_noVaALaPapelera));
     }
 }
 
@@ -482,12 +483,12 @@ void PanelDetalles::confirmarBorrado() {
     const QString ruta = m_actual.entrada.ruta;
 
     QMessageBox caja(this);
-    caja.setWindowTitle(tr("Lemon"));
-    caja.setText(tr("¿Eliminar %1 para siempre?").arg(m_actual.nombre()));
+    caja.setWindowTitle(QStringLiteral("Lemon"));
+    caja.setText(F(Txt::detalle_borrarTitulo).con(QStringLiteral("que"), m_actual.nombre()));
     caja.setInformativeText(
-        tr("Se borra del disco directamente. Esto no se puede deshacer.\n%1").arg(ruta));
-    QPushButton* si = caja.addButton(tr("Eliminar"), QMessageBox::DestructiveRole);
-    QPushButton* no = caja.addButton(tr("Cancelar"), QMessageBox::RejectRole);
+        F(Txt::detalle_borrarDetalle).con(QStringLiteral("ruta"), ruta));
+    QPushButton* si = caja.addButton(T(Txt::detalle_eliminar), QMessageBox::DestructiveRole);
+    QPushButton* no = caja.addButton(T(Txt::detalle_cancelar), QMessageBox::RejectRole);
     caja.setDefaultButton(no);
     caja.exec();
     if (caja.clickedButton() != si) return;
@@ -496,7 +497,7 @@ void PanelDetalles::confirmarBorrado() {
         emit desaparecio(ruta);
         vaciar();
     } else {
-        emit aviso(tr("No se pudo eliminar."));
+        emit aviso(T(Txt::detalle_noSeElimino));
     }
 }
 
@@ -505,7 +506,7 @@ void PanelDetalles::pedirAbrirCon() {
     const QString ruta = m_actual.entrada.ruta;
     const QList<AppQueAbre> apps = Acciones::aplicacionesQueAbren(ruta);
     if (apps.isEmpty()) {
-        emit aviso(tr("Windows no conoce ninguna aplicación para este archivo."));
+        emit aviso(T(Txt::detalle_sinAppConocida));
         return;
     }
 
@@ -527,7 +528,7 @@ void PanelDetalles::pedirAbrirCon() {
     else
         m_indice.olvidarAsociacion(QFileInfo(ruta).suffix());
 
-    if (!Acciones::abrirCon(ruta, comando)) emit aviso(tr("No se pudo abrir."));
+    if (!Acciones::abrirCon(ruta, comando)) emit aviso(T(Txt::detalle_noSeAbrio));
 }
 
 // ── vista previa ────────────────────────────────────────────────────────────

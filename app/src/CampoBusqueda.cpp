@@ -6,13 +6,14 @@
 #include <QTextBlock>
 
 #include "Fuentes.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
 CampoBusqueda::CampoBusqueda(QWidget* padre) : QPlainTextEdit(padre) {
     setFrameShape(QFrame::NoFrame);
     setAttribute(Qt::WA_MacShowFocusRect, false);
-    setPlaceholderText(tr("Buscar en el equipo"));
+    setPlaceholderText(T(Txt::ventana_buscarEnElEquipo));
     setFont(Fuentes::display(tipo::campoBusqueda));
     setAttribute(Qt::WA_TranslucentBackground);
 

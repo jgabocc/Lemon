@@ -104,8 +104,8 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     // Escape. Solo está mientras la sesión está abierta.
     m_salirSesion = new BotonBarra(BotonBarra::Dibujo::Cruz, m_cajaBarra);
     m_salirSesion->hide();
-    m_salirSesion->setToolTip(tr("Salir de la sesión"));
-    m_salirSesion->setAccessibleName(tr("Salir de la sesión"));
+    m_salirSesion->setToolTip(T(Txt::atajo_salirSesionTitulo));
+    m_salirSesion->setAccessibleName(T(Txt::atajo_salirSesionTitulo));
     connect(m_salirSesion, &BotonBarra::pulsado, this,
             &VentanaLemon::salirDeLaSesionPedido);
     m_pestanas = new BarraPestanas(m_cajaPanel);
@@ -157,7 +157,7 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
         if (todo.isEmpty()) return;
         if (QClipboard* portapapeles = QGuiApplication::clipboard())
             portapapeles->setText(todo);
-        emit avisoPedido(tr("Copiado lo que dijeron los comandos."));
+        emit avisoPedido(T(Txt::sesion_salidaCopiada));
     });
     connect(m_campo, &CampoBusqueda::cerrarPedido, this, [this] {
         // Eligiendo dónde abrir algo, Escape se vuelve a la lista: quien lo

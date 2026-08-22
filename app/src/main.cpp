@@ -7,6 +7,7 @@
 #include "Fuentes.h"
 #include "ServidorOrdenes.h"
 #include "VentanaLemon.h"
+#include "lemon/Textos.h"
 
 int main(int argc, char** argv) {
     QApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
@@ -45,7 +46,8 @@ int main(int argc, char** argv) {
         if (lemon::Acciones::crearCarpetaNueva(donde).isEmpty()) {
             QMessageBox::warning(
                 nullptr, QStringLiteral("Lemon"),
-                QObject::tr("No se pudo crear la carpeta en %1.").arg(donde));
+                QString(lemon::F(lemon::Txt::bandeja_noSeCreaCarpeta)
+                            .con(QStringLiteral("donde"), donde)));
             return 1;
         }
         return 0;
@@ -75,8 +77,7 @@ int main(int argc, char** argv) {
     if (!lemonApp.arrancar()) {
         QMessageBox::critical(
             nullptr, QStringLiteral("Lemon"),
-            QObject::tr("Este equipo no muestra iconos junto al reloj, y Lemon "
-                        "necesita uno para quedarse esperando."));
+            lemon::T(lemon::Txt::bandeja_sinBandeja));
         return 1;
     }
 

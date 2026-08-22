@@ -1,20 +1,20 @@
 #include "lemon/plataforma/AtajoGlobal.h"
 
 #include <QObject>
+#include "lemon/Textos.h"
 
 namespace lemon {
 
 QString AtajoGlobal::explicar(Resultado r, const QString& atajo) {
     switch (r) {
         case Resultado::Registrado:
-            return QObject::tr("Lemon se abre con %1.").arg(atajo);
+            return F(Txt::atajo_puesto).con(QStringLiteral("atajo"), atajo);
         case Resultado::YaTomado:
-            return QObject::tr("Otra aplicación ya usa %1. Elige otra combinación.").arg(atajo);
+            return F(Txt::atajo_ocupado).con(QStringLiteral("atajo"), atajo);
         case Resultado::Invalido:
-            return QObject::tr("%1 no sirve como combinación. Necesita una tecla "
-                               "junto a Ctrl, Alt, Shift o la tecla de Windows.").arg(atajo);
+            return F(Txt::atajo_invalido).con(QStringLiteral("atajo"), atajo);
         case Resultado::NoDisponible:
-            return QObject::tr("Este equipo no permite atajos que funcionen fuera de Lemon.");
+            return T(Txt::atajo_noSePuede);
     }
     return QString();
 }

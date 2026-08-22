@@ -5,6 +5,7 @@
 #include <QTimerEvent>
 
 #include "Fuentes.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -36,8 +37,7 @@ void PieVentana::establecerResumen(const QString& texto) {
 
 void PieVentana::establecerMirandoElDisco(bool mirando, const QString& queCuenta) {
     setToolTip(mirando ? (queCuenta.isEmpty()
-                              ? tr("Lemon esta mirando lo que hay en el equipo. Puedes "
-                                   "buscar mientras tanto: aparece lo que ya encontro.")
+                              ? T(Txt::pie_mirandoSinCuenta)
                               : queCuenta)
                        : QString());
     if (m_mirando == mirando) return;

@@ -170,7 +170,7 @@ bool AplicacionLemon::arrancar() {
     connect(&m_portapapeles, &Portapapeles::llegoAlgo, this, [this](bool esImagen) {
         if (!m_ventana || m_ventana->isVisible()) return;
         if (esImagen) return;   // la captura ya avisa por su cuenta
-        m_ventana->avisarYDesaparecer(tr("Copiado a Lemon Clipboard."));
+        m_ventana->avisarYDesaparecer(T(Txt::aviso_copiadoAlClip));
     });
 
     m_atajoDelPortapapeles = crearAtajoGlobal(this);
@@ -203,7 +203,7 @@ bool AplicacionLemon::arrancar() {
 
 void AplicacionLemon::abrirElIndice() {
     if (!m_indice.abrir(Indice::rutaPredeterminada())) {
-        decirEnLaVentana(tr("No se pudo preparar la lista de lo que hay en el equipo."));
+        decirEnLaVentana(T(Txt::aviso_sinIndice));
         return;
     }
 
@@ -322,7 +322,7 @@ void AplicacionLemon::lanzarElEscaneo(bool desdeCero) {
 void AplicacionLemon::revisarElIndice() {
     if (m_escaneando) return;
     lanzarElEscaneo(/*desdeCero=*/true);
-    decirEnLaVentana(tr("Revisando lo que hay en el equipo…"));
+    decirEnLaVentana(T(Txt::aviso_revisando));
 }
 
 void AplicacionLemon::alAvanzarElEscaneo(ProgresoEscaneo estado) {
@@ -330,9 +330,8 @@ void AplicacionLemon::alAvanzarElEscaneo(ProgresoEscaneo estado) {
     if (!m_ventana) return;
 
     m_ventana->establecerMirandoElDisco(
-        true, tr("Lemon esta mirando lo que hay en el equipo: %1 hasta ahora. "
-                 "Puedes buscar mientras tanto; aparece lo que ya encontro.")
-                  .arg(comoNumero(estado.guardados)));
+        true, F(Txt::pie_mirandoConCuenta)
+                  .con(QStringLiteral("n"), qint64(estado.guardados)));
 
     // Y de vez en cuando se recoge lo que ya hay, para que se pueda buscar sin
     // esperar a que termine.
@@ -514,8 +513,9 @@ void AplicacionLemon::arrancarElVigilante() {
     // uno va a lo suyo.
     m_indiceVigilante = std::make_unique<Indice>();
     if (!m_indiceVigilante->abrir(Indice::rutaPredeterminada())) {
-        decirEnLaVentana(tr("Los cambios no se van a detectar solos. %1")
-                             .arg(m_indiceVigilante->ultimoError()));
+        decirEnLaVentana(F(Txt::aviso_sinVigilante)
+                             .con(QStringLiteral("porque"),
+                                  m_indiceVigilante->ultimoError()));
         m_indiceVigilante.reset();
         return;
     }
@@ -544,9 +544,9 @@ void AplicacionLemon::arrancarElVigilante() {
     // jerga, en vez de dejar al usuario con un índice que se queda viejo.
     const QStringList sinDiario = m_vigilante->volumenesSinDiario();
     if (!sinDiario.isEmpty())
-        decirEnLaVentana(tr("En %1 los cambios no se detectan solos. Usa "
-                            "«Revisar el índice» cuando muevas cosas ahí.")
-                             .arg(sinDiario.join(QStringLiteral(", "))));
+        decirEnLaVentana(F(Txt::aviso_sinDiario)
+                             .con(QStringLiteral("que"),
+                                  sinDiario.join(QStringLiteral(", "))));
 
     // Un reloj, para rehacer la copia en memoria cuando no moleste.
     if (!m_relojDeRecarga) {
@@ -760,7 +760,7 @@ void AplicacionLemon::lanzarElComando(const QString& comando) {
 
     const qint64 id = m_puente->ejecutar(comando);
     if (id == 0) {
-        decirEnLaVentana(tr("La sesión de comandos todavía no está lista."));
+        decirEnLaVentana(T(Txt::aviso_sesionNoLista));
         return;
     }
     m_ventana->comandos()->empezarComando(id, comando);
@@ -797,7 +797,7 @@ void AplicacionLemon::alPedirComando(const QString& texto) {
 
     if (m_ajustes.activo(QStringLiteral("ps.confirm"))) {
         const auto respuesta = QMessageBox::question(
-            m_ventana.get(), tr("Ejecutar este comando"), comando,
+            m_ventana.get(), T(Txt::aviso_ejecutarEsto), comando,
             QMessageBox::Cancel | QMessageBox::Ok, QMessageBox::Ok);
         if (respuesta != QMessageBox::Ok) return;
     }
@@ -928,7 +928,7 @@ void AplicacionLemon::recortarLaPantalla() {
 
                     if (m_ventana)
                         m_ventana->avisarYDesaparecer(
-                            tr("Captura guardada en Lemon Clipboard."));
+                            T(Txt::aviso_capturaGuardada));
                 });
         connect(m_recorte, &Recorte::cancelado, this, [] {});
     }
@@ -1091,10 +1091,9 @@ void AplicacionLemon::mostrarElPortapapeles() {
     // la lista porque ensenarla escribe ahi su propia cuenta.
     const int cuantos = static_cast<int>(g.filas.size());
     if (cuantos == 0) {
-        decirEnLaVentana(tr("Todavia no has copiado nada"));
+        decirEnLaVentana(T(Txt::aviso_nadaCopiado));
     } else {
-        decirEnLaVentana(cuantos == 1 ? tr("1 copiado")
-                                      : tr("%1 copiados").arg(cuantos));
+        decirEnLaVentana(F(Txt::aviso_copiados, cuantos).con(QStringLiteral("n"), cuantos));
     }
 }
 
@@ -1113,8 +1112,7 @@ void AplicacionLemon::pegarLoElegido(const Resultado& r) {
             QTimer::singleShot(90, this, [this] {
                 if (!pegar::soloPegarAhi() && m_ventana) {
                     m_ventana->mostrar();
-                    decirEnLaVentana(tr("Copiada. No se pudo pegar ahi: hazlo con "
-                                        "Ctrl+V."));
+                    decirEnLaVentana(T(Txt::aviso_noSePegoImagen));
                 }
             });
             return;
@@ -1130,7 +1128,7 @@ void AplicacionLemon::pegarLoElegido(const Resultado& r) {
         // nadie: se vuelve a ensenar con el motivo, y el texto ya esta copiado.
         if (m_ventana) {
             m_ventana->mostrar();
-            decirEnLaVentana(tr("Copiado. No se pudo pegar ahi: hazlo con Ctrl+V."));
+            decirEnLaVentana(T(Txt::aviso_noSePegoTexto));
         }
     });
 }
@@ -1160,7 +1158,7 @@ void AplicacionLemon::editarLoElegido() {
 
     m_editando = r->copiado.id;
     m_ventana->establecerConsulta(r->copiado.texto);
-    decirEnLaVentana(tr("Escribe y pulsa Enter para guardarlo."));
+    decirEnLaVentana(T(Txt::aviso_editaYEnter));
 }
 
 void AplicacionLemon::decirEnLaVentana(const QString& texto) {
@@ -1248,7 +1246,7 @@ void AplicacionLemon::alAbrir(const Resultado& r) {
     if (r.esCuenta()) {
         if (QClipboard* portapapeles = QGuiApplication::clipboard()) {
             portapapeles->setText(r.nombre());
-            decirEnLaVentana(tr("Copiado: %1").arg(r.nombre()));
+            decirEnLaVentana(F(Txt::aviso_copiadoQue).con(QStringLiteral("que"), r.nombre()));
         }
         m_ventana->ocultar();
         return;
@@ -1302,7 +1300,7 @@ void AplicacionLemon::alAbrir(const Resultado& r) {
     if (ok) {
         m_ventana->ocultar();
     } else {
-        decirEnLaVentana(tr("%1 ya no está donde estaba.").arg(r.nombre()));
+        decirEnLaVentana(F(Txt::aviso_yaNoEsta).con(QStringLiteral("que"), r.nombre()));
     }
 }
 
@@ -1366,8 +1364,9 @@ void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant& valo
         // Sin icono en la bandeja solo queda el atajo, así que se recuerda.
         m_bandeja->establecerVisible(valor.toBool());
         if (!valor.toBool())
-            decirEnLaVentana(tr("El icono se esconde. Sigue abriéndose con %1.")
-                                 .arg(QKeySequence(m_ajustes.atajoAbrir(),
+            decirEnLaVentana(F(Txt::aviso_iconoSeEsconde)
+                                 .con(QStringLiteral("atajo"),
+                                      QKeySequence(m_ajustes.atajoAbrir(),
                                                    QKeySequence::PortableText)
                                           .toString(QKeySequence::NativeText)));
     } else if (clave == QLatin1String("ui.language")) {
