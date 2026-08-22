@@ -1,0 +1,11 @@
+# Anadir funcion no puede significar anadir pantalla. La configuracion se abre
+# dentro de la misma ventana y se cierra dejandola como estaba.
+
+name: La configuracion se abre y se cierra dentro de la misma ventana
+steps:
+  - click: settings-button
+  - wait: settings
+  - assert: settings visible
+  - key: Escape
+  - assert: list visible
+  - assert: mode is "searching"

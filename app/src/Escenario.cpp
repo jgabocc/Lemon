@@ -121,6 +121,23 @@ QWidget* Escenario::dondeVaLaTecla() const {
 
 // ── resolver ────────────────────────────────────────────────────────────────
 
+// El nombre del modo, en inglés y estable. Sale por `state`, y también por el
+// selector `mode`: sin eso un caso puede comprobar qué piezas se ven, pero no en
+// qué modo está la ventana, que es lo único que distingue algunos de ellos.
+namespace {
+QString nombreDelModo(VentanaLemon::Modo m) {
+    static const QHash<int, QString> kModos = {
+        {int(VentanaLemon::Modo::Buscando), QStringLiteral("searching")},
+        {int(VentanaLemon::Modo::VistaPrevia), QStringLiteral("command-preview")},
+        {int(VentanaLemon::Modo::EnSesion), QStringLiteral("command-session")},
+        {int(VentanaLemon::Modo::Portapapeles), QStringLiteral("clipboard")},
+        {int(VentanaLemon::Modo::Destinos), QStringLiteral("destinations")},
+        {int(VentanaLemon::Modo::Aviso), QStringLiteral("notice")},
+    };
+    return kModos.value(int(m));
+}
+}  // namespace
+
 bool Escenario::resolver(const QString& selector, Objetivo* fuera,
                          QString* porque) const {
     const auto fallar = [&](const QString& texto) {
@@ -131,6 +148,17 @@ bool Escenario::resolver(const QString& selector, Objetivo* fuera,
 
     const QString limpio = selector.trimmed();
     if (limpio.isEmpty()) return fallar(QStringLiteral("selector vacío"));
+
+    // `mode` no es un widget: es en qué modo está la ventana. Se resuelve como
+    // un objetivo más para que `assert` y `read` no tengan que saber nada.
+    if (limpio == QLatin1String("mode") || limpio == QLatin1String("modo")) {
+        Objetivo o;
+        o.widget = m_ventana;
+        o.texto = nombreDelModo(m_ventana->modo());
+        o.visible = m_ventana->isVisible();
+        if (fuera) *fuera = o;
+        return true;
+    }
 
     // Se parte por «/», pero no dentro de los corchetes: un nombre de archivo
     // puede llevar barras -«1200/800 = 1,5» es un resultado de verdad- y
@@ -376,6 +404,7 @@ bool Escenario::comprobar(const QString& condicion, QString* porque) {
         {QStringLiteral("existe"), QStringLiteral("exists")},
         {QStringLiteral("elegido"), QStringLiteral("selected")},
         {QStringLiteral("visible"), QStringLiteral("visible")},
+        {QStringLiteral("oculto"), QStringLiteral("not-visible")},
     };
     verbo = kAlias.value(verbo, verbo);
 
@@ -392,6 +421,14 @@ bool Escenario::comprobar(const QString& condicion, QString* porque) {
     if (verbo == QLatin1String("visible")) {
         if (o.visible) return true;
         return fallar(QStringLiteral("«%1» está, pero no se ve").arg(selector));
+    }
+    // Que algo **no** se vea también es una condición, y a veces es la única que
+    // caza el fallo: el selector de destinos estaba en su modo correcto y lo que
+    // se veía era el panel de comandos, vacío, encima.
+    if (verbo == QLatin1String("not-visible")) {
+        if (!o.visible) return true;
+        return fallar(QStringLiteral("«%1» se ve, y no tenía que verse")
+                          .arg(selector));
     }
     if (verbo == QLatin1String("selected")) {
         if (o.elegido) return true;
@@ -440,15 +477,7 @@ QJsonObject Escenario::estado() const {
     QJsonObject o;
     if (!m_ventana) return o;
 
-    static const QHash<int, QString> kModos = {
-        {int(VentanaLemon::Modo::Buscando), QStringLiteral("searching")},
-        {int(VentanaLemon::Modo::VistaPrevia), QStringLiteral("command-preview")},
-        {int(VentanaLemon::Modo::EnSesion), QStringLiteral("command-session")},
-        {int(VentanaLemon::Modo::Portapapeles), QStringLiteral("clipboard")},
-        {int(VentanaLemon::Modo::Destinos), QStringLiteral("destinations")},
-        {int(VentanaLemon::Modo::Aviso), QStringLiteral("notice")},
-    };
-    o.insert(QStringLiteral("mode"), kModos.value(int(m_ventana->modo())));
+    o.insert(QStringLiteral("mode"), nombreDelModo(m_ventana->modo()));
     o.insert(QStringLiteral("visible"), m_ventana->isVisible());
     o.insert(QStringLiteral("query"), m_ventana->consulta());
 

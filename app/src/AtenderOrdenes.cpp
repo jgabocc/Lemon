@@ -825,6 +825,13 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                                           : QDir(junto).filePath(valor);
                 return sembrarParaPruebas(donde, porque);
             }
+            if (verbo == QLatin1String("clipboard")) {
+                // El portapapeles se abre con un atajo global, y un atajo global
+                // no se puede inyectar en un widget: lo atiende Windows. Sin
+                // este verbo el quinto modo de la ventana no se podria probar.
+                abrirElPortapapeles();
+                return true;
+            }
 
             const Resultado* r =
                 m_ventana->lista() ? m_ventana->lista()->elegido() : nullptr;

@@ -1,0 +1,18 @@
+# El cuarto modo: el portapapeles.
+#
+# Se abre con un atajo global, y un atajo global lo atiende Windows, no un
+# widget: por eso hay un verbo `clipboard` que lo abre por dentro. Sin el, este
+# modo no se podria probar nunca.
+#
+# Lo que importa aqui no es lo que hay copiado -que depende de la maquina- sino
+# que la ventana cambia de modo y que Escape devuelve a buscar sin cerrar Lemon.
+
+name: El portapapeles es un modo mas de la misma ventana
+steps:
+  - assert: mode is "searching"
+  - clipboard
+  - assert: mode is "clipboard"
+  - assert: list visible
+  - assert: search is ""
+  - key: Escape
+  - assert: mode is "searching"

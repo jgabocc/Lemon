@@ -22,8 +22,8 @@ what it is: running commands, a clipboard with memory, cropping the screen,
 installing tools, and choosing where each thing opens.
 
 **In numbers:** 34 test files with **411 tests** passing, 26 settings, 27
-console commands, 507 pieces of text in two languages, and 6 interface cases
-that drive the real window —plus 3 that have to fail—.
+console commands, 507 pieces of text in two languages, and 10 interface cases
+that drive the real window —one per mode, plus 3 that have to fail—.
 
 ---
 
@@ -328,6 +328,10 @@ never yours— and sends it steps written in text files
 system mouse is not moved, so you can keep using the machine while they run.
 Elements are pointed at by name, never by position, and if a selector finds
 nothing the case fails.
+
+There is a case for each of the window's five modes, plus the settings panel,
+and three more in `pruebas/ui-rotos` that **have to fail**: those are the ones
+that check the tool does not stay quiet.
 
 Each run leaves a one-page HTML report, with the failures at the top and open,
 and screenshots of the step that failed and the one before it. The last twenty

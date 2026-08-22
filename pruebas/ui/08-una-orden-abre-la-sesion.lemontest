@@ -1,0 +1,17 @@
+# El tercer modo: una orden en marcha.
+#
+# Escribir el prefijo deja la vista previa; pulsar Enter la ejecuta y la ventana
+# entra en sesion, con su boton de salir. Es el unico modo del que no se sale
+# con Escape, a proposito: hay algo corriendo detras.
+
+name: Pulsar Enter sobre una orden abre la sesion, y se sale por su boton
+steps:
+  - type: "> Get-Date"
+  - wait: commands
+  - assert: mode is "command-preview"
+  - key: Enter
+  - wait: leave-session
+  - assert: mode is "command-session"
+  - assert: leave-session visible
+  - click: leave-session
+  - assert: mode is "searching"

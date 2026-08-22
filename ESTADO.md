@@ -22,8 +22,9 @@ parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
 pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
 **En números:** 34 archivos de pruebas con **411 pruebas** que pasan, 26 opciones
-de configuración, 27 órdenes de consola, 507 textos en dos idiomas, y 6 casos de
-interfaz que manejan la ventana de verdad —más 3 que tienen que fallar—.
+de configuración, 27 órdenes de consola, 507 textos en dos idiomas, y 10 casos de
+interfaz que manejan la ventana de verdad —uno por cada modo, más 3 que tienen
+que fallar—.
 
 ---
 
@@ -333,6 +334,10 @@ tubería, nunca el tuyo— y le manda pasos escritos en archivos de texto
 no se mueve el ratón del sistema, así que puedes seguir usando el equipo
 mientras corren. Los elementos se señalan por nombre, nunca por posición, y si
 un selector no encuentra nada el caso falla.
+
+Hay un caso por cada uno de los cinco modos de la ventana, más la
+configuración, y tres más en `pruebas/ui-rotos` que **tienen que fallar**: son
+los que comprueban que la herramienta no se calla.
 
 Cada ejecución deja un reporte HTML de una página, con los fallos arriba y
 abiertos, y capturas del paso que falló y del anterior. Se guardan las veinte

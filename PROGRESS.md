@@ -1121,6 +1121,28 @@ mismo que la consola.
 tubería; `lemon test` levanta **ese** Lemon, nunca el tuyo, y lo mata al acabar.
 Una prueba puede borrar cosas.
 
+### Los cinco modos, cada uno con su caso
+
+Lo primero escrito con ella son los cinco modos de la ventana, porque son la
+ventana entera: buscar, la vista previa de una orden, la orden en marcha, el
+portapapeles y elegir dónde abrir. Más la configuración, que no es un modo sino
+un panel, y por eso mismo conviene comprobar que se abre y se cierra **dentro de
+la misma ventana**.
+
+Dos cosas hicieron falta para que eso se pudiera escribir:
+
+- **Un selector `mode`.** Comprobar qué piezas se ven no dice en qué modo está
+  la ventana, y hay modos que se distinguen solo en eso. `assert: mode is
+  "clipboard"` lo resuelve como un objetivo más, así que `read` lo lee también
+  sin tocar nada.
+- **Un verbo `clipboard`.** El portapapeles se abre con un atajo global, y un
+  atajo global lo atiende Windows, no un widget: no hay evento que inyectar. Sin
+  ese verbo el cuarto modo no se podía probar nunca.
+
+Y una condición nueva, `not-visible`, que es la que caza el fallo de la fase A
+por el otro lado: el modo era el correcto y lo que se veía encima era el panel de
+comandos, vacío.
+
 ### Lo que cazó el primer día
 
 **El selector de destinos de la fase A no se veía.** La regla de visibilidad
@@ -1148,8 +1170,9 @@ no lo está.
 | | |
 |---|---|
 | pruebas que tocaban la ventana, antes | **ninguna** |
-| casos de interfaz, ahora | 6 verdes y 2 que tienen que fallar |
-| la suite entera de interfaz | **~2 s** |
+| casos de interfaz, ahora | 10 verdes y 3 que tienen que fallar |
+| la suite entera de interfaz | **~2 s** (10 casos, 154 ms de pasos) |
+| modos de la ventana con caso propio | **5 de 5**, más la configuración |
 | fallos de verdad encontrados el primer día | **4** |
 
 ---

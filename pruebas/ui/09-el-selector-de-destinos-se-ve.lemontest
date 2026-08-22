@@ -1,0 +1,19 @@
+# El quinto modo: elegir donde abrir.
+#
+# Este es el fallo de la fase A por el otro lado. La regla de visibilidad estaba
+# escrita al reves, asi que Ctrl+Enter escondia la lista y en su sitio aparecia
+# el panel de comandos, vacio. El modo era el correcto y no se veia nada: por eso
+# no basta con mirar `mode`, hay que mirar tambien que la lista siga ahi.
+
+name: Ctrl+Enter entra en destinos y la lista se sigue viendo
+steps:
+  - seed: casos
+  - type: "prueba"
+  - wait: list/row[name="prueba.lemontxt"]
+  - click: list/row[name="prueba.lemontxt"]
+  - key: Ctrl+Enter
+  - assert: mode is "destinations"
+  - assert: list visible
+  - assert: commands not-visible
+  - key: Escape
+  - assert: mode is "searching"
