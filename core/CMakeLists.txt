@@ -89,7 +89,12 @@ add_library(lemon-core STATIC
 target_include_directories(lemon-core
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${LEMON_TEXTOS_SALIDA}
   PRIVATE ${LEMON_TEXTOS_SALIDA})
-target_link_libraries(lemon-core PUBLIC Qt6::Core Qt6::Gui Qt6::Network PRIVATE sqlite3 lemon-avisos)
+# Sin `Qt6::Network`, y a proposito: la octava regla dice que Lemon no habla
+# con internet, y `lemon-core` no usa nada de ese modulo. Enlazarlo «por si
+# acaso» es lo que hace que un dia alguien lo use sin que nadie se entere.
+# La ventana si lo enlaza, pero solo por la tuberia con nombre, que en Qt
+# vive ahi y no sale del equipo.
+target_link_libraries(lemon-core PUBLIC Qt6::Core Qt6::Gui PRIVATE sqlite3 lemon-avisos)
 
 if(WIN32)
   target_link_libraries(lemon-core PRIVATE user32 shell32 advapi32 ole32 oleaut32 shlwapi version propsys taskschd)

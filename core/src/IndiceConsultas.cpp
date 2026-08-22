@@ -1038,6 +1038,9 @@ QList<QPair<QString, QString>> Indice::asociaciones() const {
 
 // ── búsqueda por nombre en la propia base ───────────────────────────────────
 
+// Recorre la tabla entera: no hay índice sobre `nombre_plegado` y no lo hay a
+// propósito -ver el esquema-. Esta vía no es por la que se busca; es la que
+// dice qué tendría que devolver el que busca, y la usa la prueba de contraste.
 QList<Entrada> Indice::porPatronDeNombre(const QString& patron, int limite) const {
     QList<Entrada> r;
     if (!m_db || limite <= 0) return r;

@@ -35,6 +35,7 @@ add_executable(lemon-tests
   tst_guion.cpp
   tst_reporte.cpp
   tst_wiki.cpp
+  tst_sin_internet.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app lemon-wiki-core Qt6::Test lemon-avisos)
 

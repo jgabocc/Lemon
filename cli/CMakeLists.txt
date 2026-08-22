@@ -11,7 +11,10 @@ set_target_properties(lemon-cli PROPERTIES
   OUTPUT_NAME lemon
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/cli"
 )
-target_link_libraries(lemon-cli PRIVATE lemon-core Qt6::Core)
+# `Qt6::Network` **solo** por `QLocalSocket`, que es la tuberia con nombre a la
+# ventana. En Qt las tuberias viven en ese modulo por como esta repartido Qt,
+# no porque hablen por red: no salen del equipo. Octava regla de §0.
+target_link_libraries(lemon-cli PRIVATE lemon-core Qt6::Core Qt6::Network)
 target_compile_definitions(lemon-cli PRIVATE LEMON_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)

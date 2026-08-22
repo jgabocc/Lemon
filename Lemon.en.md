@@ -38,7 +38,7 @@ are now part of what Lemon is.
 
 ### Product rules that are not up for negotiation
 
-These seven rule over anything else in this document. Four of them were born
+These eight rule over anything else in this document. Five of them were born
 after the first ten phases and explain decisions that would otherwise look odd.
 
 1. **The Windows folder stays out of the index.** And Lemon's own. It is the only
@@ -59,6 +59,30 @@ after the first ten phases and explain decisions that would otherwise look odd.
    Ever.
 7. **The clipboard is not written to disk.** Only what is pinned by hand.
    Passwords go through there.
+8. **Lemon does not talk to the internet.** Never on its own. The only thing
+   that leaves the machine is the requests you write and fire yourself. No
+   telemetry, no checking for a new version, no remote catalogues, no crash
+   reports. It is checked with a proxy and it has to stay true.
+
+**What rule 8 decides, so that nobody has to work it out:**
+
+- **Web search with Enter is not an exception.** Lemon asks for nothing: it
+  opens the browser, which is another program, with the address you fired. What
+  leaves the machine is sent by the browser, with its rules and its history. It
+  should not be counted as an exception, because it is not one.
+- **The `install` catalogue pointing at a web address cannot ship with a factory
+  address.** It is in "what comes next" (D2) and it stays there, but the address
+  is set by the company deploying it: **unconfigured there is none**, and with
+  none Lemon asks nobody. A factory catalogue would be phoning home under
+  another name.
+- **Macros are the only foreseen exception**, and it is one the user asks for:
+  requests they write themselves, with the `net` permission declared in the
+  macro and the list of domains declared. `MACROS.md` §10 develops it. Lemon
+  still does not talk to the internet; the macro you wrote does, when you run
+  it.
+- **What does leave the machine, then:** nothing, other than the above. The
+  PowerShell bridge runs commands you write, and if those commands download
+  something, they are the ones downloading it.
 
 And besides:
 
@@ -233,6 +257,14 @@ with `QSvgRenderer` to a `QPixmap` cached by size. The halo is a separate layer
   pointer is.
 - **A click outside the window → it closes and the session is discarded.** Next
   time it opens clean: no text, no selection, on the All tab, no command session.
+- **One exception, and it is the only one: a macro in flight is not discarded.**
+  It keeps running in its own process, and what it reports piles up in Lemon,
+  not in the window: when you open it again, what happened while you were not
+  looking is there. Closing the window is looking away, not cancelling. You stop
+  it from the tray menu, with `lemon macro stop`, or with `Esc` if the window is
+  in front of you. None of this interrupts: rule 4 still governs and Lemon does
+  not open the window by itself just to say it finished. `MACROS.md` §11.3
+  develops it.
 - `Esc` with the search box open → closes, whether there is text or not.
 - Right-clicking the tray icon opens a menu: Open Lemon · Settings · Check the
   index · Quit.

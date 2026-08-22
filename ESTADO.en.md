@@ -21,7 +21,7 @@ Over time it picked up things that were not in the plan and that are now part of
 what it is: running commands, a clipboard with memory, cropping the screen,
 installing tools, and choosing where each thing opens.
 
-**In numbers:** 34 test files with **411 tests** passing, 26 settings, 27
+**In numbers:** 35 test files with **417 tests** passing, 26 settings, 27
 console commands, 507 pieces of text in two languages, and 10 interface cases
 that drive the real window —one per mode, plus 3 that have to fail—.
 
@@ -300,6 +300,24 @@ otherwise look odd.
 6. **What a password manager marks as reserved never enters the clipboard.** Ever.
 7. **The clipboard is not written to disk.** Only what you pin by hand. Passwords
    go through there.
+8. **Lemon does not talk to the internet.** Never on its own. The only thing that
+   leaves the machine is the requests you write and fire yourself. No telemetry,
+   no checking for a new version, no remote catalogues, no crash reports. It is
+   checked with a proxy and it has to stay true.
+
+About the eighth, which is the easiest to break by accident:
+
+- **Web search with Enter is not an exception.** Lemon asks for nothing: it opens
+  the browser, which is another program, with the address you fired.
+- **The remote `install` catalogue —which is in "what comes next"— cannot ship
+  with a factory address.** Whoever deploys it sets it; unconfigured there is
+  none, and with none Lemon asks nobody.
+- **Macros are the only foreseen exception**, and the user asks for it: requests
+  they write, with the `net` permission and declared domains (`MACROS.md` §10).
+- Today, **the code has not one line of network**: not a request, not a socket.
+  The only thing that resembles one is the named pipe between `lemon` and the
+  window, which never leaves the machine. A test watches over it, and
+  `sin-internet.ps1` runs the whole suite with all outbound traffic blocked.
 
 ---
 
@@ -307,9 +325,10 @@ otherwise look odd.
 
 ```powershell
 .\build.ps1 -Config Release          # builds and publishes the bridge
-.\run-tests.sh Release               # the 411 tests
+.\run-tests.sh Release               # the 417 tests
 .\build.ps1 -Config Release -Msi -Desktop   # the MSI, on the desktop
 .\build.ps1 -Config Release -Wiki           # the wiki, in build\wiki
+.\sin-internet.ps1                          # the suite, with no way out
 lemon test                                  # the interface cases
 ```
 

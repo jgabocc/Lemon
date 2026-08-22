@@ -397,6 +397,19 @@ Escribirlo importa tanto como lo otro.
   hace, igual que con todo lo demás. **Llega en la fase de APIs; hasta entonces
   no existe**, y si hace falta bajar algo se hace con `lemon.run` y su permiso, a
   la vista.
+
+  **La regla general de la que esto es la excepción** es la octava de `Lemon.md`
+  §0: *Lemon no habla con internet. Nunca por su cuenta. Lo único que sale del
+  equipo son las peticiones que tú escribes y disparas.* Sin telemetría, sin
+  comprobar si hay versión nueva, sin catálogos remotos, sin informes de fallos.
+
+  Y esta es **su única excepción prevista**, que no la rompe sino que la cumple:
+  la petición la escribe el usuario en su macro, el permiso `net` lo declara la
+  macro, los dominios los declara la macro, y la pantalla de permisos los enseña
+  uno a uno antes de la primera vez. Lemon sigue sin hablar con internet por su
+  cuenta: habla la macro que tú escribiste, cuando tú la lanzas. Cualquier otra
+  puerta a la red —una que Lemon abra solo, una lista de dominios de fábrica, un
+  permiso `net` que venga concedido— rompe la regla y no entra.
 - **No hay interfaz propia.** Una macro no dibuja ventanas. Habla por el pie, por
   la barra de progreso y por `lemon.preguntar`, y nada más.
 
@@ -408,13 +421,65 @@ Escribirlo importa tanto como lo otro.
    en `Lemon.md` §7.
 2. **¿Los ejemplos vienen puestos o se instalan aparte?** Puestos pero apagados es
    lo que más enseña, y lo que más pesa en la primera impresión.
-3. **¿Qué pasa con una macro que tarda cinco minutos?** Hoy la sesión de comandos
-   está atada a la ventana abierta. O se deja correr con la ventana cerrada —y
-   entonces hace falta decirlo en algún sitio— o se corta al cerrar.
+3. ~~¿Qué pasa con una macro que tarda cinco minutos?~~ **Decidido: sigue
+   corriendo.** Ver §11.3 aquí abajo, que lo desarrolla entero. Es la única
+   excepción a «clic fuera descarta la sesión», y por eso está escrita también en
+   `Lemon.md` §2.1.
 4. **¿`lemon.ejecutar` entra ya, o en 2.8?** Es lo que hace que las macros
    «lleguen a Windows», que es la idea entera, y es también todo el riesgo junto.
    Dejarlo para el final permite tener las macros seguras funcionando antes de
    abrir esa puerta.
+
+---
+
+### 11.3 Una macro que tarda cinco minutos
+
+Esto decide arquitectura, así que va escrito antes de la primera línea de
+código. El choque es real: hoy cerrar la ventana descarta la sesión, y `Esc` es
+lo que corta una macro —con la ventana cerrada no hay `Esc` ni hay dónde contar
+lo que pasa—.
+
+**La macro sobrevive a que se cierre la ventana.** Ya corre en su proceso;
+matarla al cerrar sería tirar trabajo por un clic fuera. Y una macro que ordena
+descargas o libera espacio es justamente la que tarda: la que más razones tienes
+para dejar corriendo mientras haces otra cosa.
+
+**Lo que va contando no se pierde.** Se acumula en Lemon, no en la ventana. Al
+volver a abrir, ahí está lo que pasó mientras no mirabas, desde el principio y en
+orden. Esto es una **excepción explícita** a «clic fuera descarta la sesión», y
+está escrita en `Lemon.md` §2.1 para que no quede como una contradicción suelta.
+Cerrar la ventana es dejar de mirar, no cancelar.
+
+**Nada interrumpe.** La regla 4 sigue mandando: ni avisos del sistema, ni la
+ventana abriéndose sola al terminar. El icono de la bandeja puede decirlo
+discretamente —es la ventana de Lemon en su propio icono, no un aviso del
+sistema— y punto. Si acabas de irte a otra cosa, Lemon no te trae de vuelta.
+
+**Se tiene que poder parar sin la ventana.** Tres vías, y las tres hacen lo
+mismo: entrada en el menú del clic derecho de la bandeja, `lemon macro stop`, y
+`Esc` cuando la ventana está delante. Una macro que no se puede parar sin abrir
+una ventana es una macro que da miedo lanzar.
+
+**Una macro a la vez, y la segunda se rechaza.** Varias en paralelo multiplican
+los estados posibles por nada: no hay caso de uso que lo pida y sí hay dos macros
+tocando la misma carpeta. **Se rechaza, no se encola**, y esta es la parte que
+había que decidir: una cola con la ventana cerrada arranca sola más tarde, en un
+momento que nadie eligió, y eso es exactamente lo que la regla 2 no quiere. Al
+lanzar la segunda, el pie dice cuál está corriendo y ofrece pararla; desde la
+consola, `lemon macro run` devuelve el código de «ocupado» y dice cuál.
+
+**Y un tope.** Una macro que lleva demasiado tiempo corriendo se corta sola y lo
+cuenta: un bucle infinito con la ventana cerrada es un proceso que se queda ahí
+para siempre. **Treinta minutos de fábrica**, ajustable en la configuración, y la
+macro puede pedir más en su cabecera —lo pedido se enseña en la pantalla de
+permisos, junto a los demás—. Al cortarse, lo dice como cualquier otro final: en
+lo que se acumuló, para cuando vuelvas a abrir.
+
+**Y cuando se sale de Lemon, se para.** `lemon quit`, Salir en el menú de la
+bandeja o cerrar la sesión de Windows se llevan la macro por delante, contando
+que se quedó a medias. Un proceso huérfano trabajando sobre tus archivos, sin
+nada en la bandeja que lo diga y sin forma de pararlo, es peor que perder lo que
+llevaba.
 
 ---
 

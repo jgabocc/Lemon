@@ -1279,3 +1279,129 @@ un cambio de documentación viaja en el mismo commit que el cambio que documenta
 
 **411 pruebas verdes.** Veintisiete nuevas entre las tres fases.
 
+
+## Tres correcciones antes de la fase 2
+
+### 1. La octava regla: Lemon no habla con internet
+
+Era el argumento de venta más fuerte del producto y **no estaba escrito en
+ninguna parte**. Una regla que no está escrita se rompe sin que nadie lo note, y
+la fase 2 abre un proceso nuevo: es el momento de escribirla, no después.
+
+> **Lemon no habla con internet.** Nunca por su cuenta. Lo único que sale del
+> equipo son las peticiones que tú escribes y disparas. Sin telemetría, sin
+> comprobar si hay versión nueva, sin catálogos remotos, sin informes de fallos.
+
+Está en `Lemon.md` §0 y en `ESTADO.md` §5, en los dos idiomas. Y con ella las
+tres cosas que decide, escritas para que nadie tenga que deducirlas:
+
+- **La búsqueda web con Enter no es una excepción.** Lemon no pide nada: abre el
+  navegador, que es otro programa, con la dirección que tú disparaste.
+- **El catálogo remoto de `install` no puede venir con una dirección de
+  fábrica.** La pone quien lo despliega; sin configurar no hay ninguna, y sin
+  ninguna Lemon no pregunta a nadie. Un catálogo de fábrica sería una llamada a
+  casa con otro nombre.
+- **Las macros son la única excepción prevista**, y no la rompen: la petición la
+  escribe el usuario, el permiso `net` lo declara la macro y los dominios los
+  declara la macro. `MACROS.md` §10 lo desarrolla.
+
+#### Lo que se encontró al ir a comprobarlo
+
+**El código no tenía ni una línea de red.** Ni una petición, ni un socket, ni una
+resolución de nombre. La regla ya era cierta; lo que faltaba era que siguiera
+siéndolo.
+
+Pero **`lemon-core` enlazaba `Qt6::Network` sin usar nada de él**. Eso es
+justamente lo que hace que un día alguien meta una petición sin que nadie se
+entere: está ahí y compila. Ya no lo enlaza. Lo que sí necesita ese módulo es la
+tubería con nombre entre `lemon` y la ventana —en Qt las tuberías viven ahí por
+cómo está repartido Qt, no porque hablen por red— así que ahora lo enlazan solo
+la ventana y la consola, que son las dos que la abren.
+
+#### Y dos comprobaciones, porque una promesa sin prueba se rompe sola
+
+`tests/tst_sin_internet.cpp` recorre **todo** el código fuente —no una lista
+escrita a mano, que se queda vieja en cuanto alguien añade un archivo— y falla si
+aparece cualquier cosa que pueda sacar un byte: las clases de red de Qt, las APIs
+de Windows, `libcurl`, y también `Invoke-WebRequest` y compañía, que son código de
+Lemon cuando lo escribe Lemon. Lo único permitido es `QLocalSocket`/`QLocalServer`
+**y solo en los tres archivos que abren la tubería**, señalados por camino y no
+por nombre: hay cuatro `main.cpp` en el proyecto.
+
+Y `sin-internet.ps1`, que es la otra mitad: corre la suite entera con una regla
+de cortafuegos que **bloquea de verdad** la salida de los tres ejecutables.
+
+### Medido
+
+| | |
+|---|---|
+| líneas de red en el código | **0** |
+| la suite entera, normal | 75 s, **417 verdes** |
+| la suite entera, con la salida cortada | 90 s, **417 verdes, 0 rojas** |
+
+---
+
+### 2. El índice sobre `nombre_plegado`, fuera
+
+Buscar por nombre **no le pregunta a la base**: los nombres plegados se vuelcan a
+memoria y se buscan allí. Así que ese índice estaba costando espacio y una
+escritura más en cada alta, y el diario de cambios da altas a puñados.
+
+Se midió antes de tocar nada, con 100 000 filas y el esquema real de `entradas`:
+
+| | con el índice | sin él |
+|---|---|---|
+| meter 100 000 filas | 1 684 ms | **844 ms** |
+| lo que ocupa | 22,71 MB | **20,05 MB** |
+
+**El doble de lenta el alta, y 26,6 MB por millón de elementos.** En este equipo,
+con 791 467 elementos, eso son unos 21 MB por algo que no se consultaba.
+
+Y lo que decía si quitarlo o no: **el único que consultaba la columna desde SQL
+era `porPatronDeNombre`, y a ese solo lo llama la prueba de contraste contra
+GLOB.** Ninguna ruta de producto pasaba por ahí. Además GLOB solo puede
+aprovechar un índice cuando el patrón **no** empieza por comodín, que es justo el
+caso menos común al buscar: `*nota*` recorre la tabla igual.
+
+Fuera, entonces. `porPatronDeNombre` se queda —es la vía de referencia, la que
+dice qué tendría que devolver el buscador— y ahora recorre la tabla, que con lo
+que usa la prueba no se nota.
+
+**El índice sobre `aplicaciones(nombre_plegado)` se queda**, y esa es la
+diferencia: ese sí lo usa algo, el `ORDER BY nombre_plegado` con el que se leen
+las aplicaciones. Y esa tabla son unos miles de filas, no cientos de miles.
+
+*Sin cambiar la versión del esquema.* Tirar un índice no pierde nada —se puede
+volver a crear en cualquier momento— así que quien actualice no rehace el índice
+entero: se tira y ya.
+
+---
+
+### 3. Una macro que tarda cinco minutos
+
+`MACROS.md` §11.3 llevaba abierta desde que se escribió el documento, y decide
+arquitectura: va escrita antes de la primera línea de código. Está desarrollada
+entera en `MACROS.md` §11.3 y la excepción que abre está en `Lemon.md` §2.1.
+
+En corto: **la macro sobrevive a que se cierre la ventana**, lo que va contando
+se acumula en Lemon y no en la ventana, **nada interrumpe** —la regla 4 sigue
+mandando: ni avisos del sistema ni la ventana abriéndose sola—, y se puede parar
+sin la ventana desde la bandeja o con `lemon macro stop`.
+
+**Dos decisiones que faltaban por cerrar y aquí se cierran:**
+
+- **La segunda macro se rechaza, no se encola.** Era la parte que quedaba a
+  elegir. Una cola con la ventana cerrada arranca sola más tarde, en un momento
+  que nadie eligió, y eso es exactamente lo que la regla 2 no quiere. Al lanzar
+  la segunda, el pie dice cuál está corriendo y ofrece pararla.
+- **El tope son treinta minutos**, ajustable, y una macro puede pedir más en su
+  cabecera —lo pedido sale en la pantalla de permisos, junto a los demás—.
+
+**Y una que añadí yo, porque el encargo no la cubría y sin ella queda un
+agujero:** *salir de Lemon se lleva la macro*. `lemon quit`, Salir en el menú de
+la bandeja o cerrar la sesión de Windows la cortan, contando que se quedó a
+medias. Un proceso huérfano trabajando sobre tus archivos, sin nada en la bandeja
+que lo diga y sin forma de pararlo, es peor que perder lo que llevaba.
+
+**417 pruebas verdes.** Tres nuevas.
+

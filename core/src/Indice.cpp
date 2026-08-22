@@ -437,6 +437,12 @@ bool Indice::crearEsquema() {
             ponerLosNumerosDeRuta();
     }
 
+    // El indice sobre `nombre_plegado` se tira si esta. Tirar un indice no
+    // pierde nada -se puede volver a crear en cualquier momento- asi que no
+    // hace falta cambiar la version del esquema ni rehacer el indice entero.
+    if (hayTabla(QStringLiteral("entradas")))
+        ejecutar(QStringLiteral("DROP INDEX IF EXISTS idx_entradas_nombre"));
+
     // La tabla del contenido cambio de forma: antes guardaba el texto entero de
     // cada archivo y la ruta dentro de la propia tabla de texto completo. Si se
     // encuentra la forma vieja se tira y se vuelve a hacer: lo que hay ahi es
@@ -469,8 +475,17 @@ CREATE TABLE IF NOT EXISTS entradas (
   ruta_hash      INTEGER NOT NULL DEFAULT 0
 );
 
--- El nombre se busca con GLOB sobre la columna plegada.
-CREATE INDEX IF NOT EXISTS idx_entradas_nombre ON entradas(nombre_plegado);
+-- No hay indice sobre `nombre_plegado`, y es a proposito.
+--
+-- Buscar por nombre no le pregunta a la base: los nombres plegados se vuelcan
+-- a memoria al arrancar y se buscan alli. El unico que consultaba la columna
+-- desde SQL era `porPatronDeNombre`, que solo usa la prueba de contraste, y
+-- ademas GLOB solo puede aprovechar un indice cuando el patron no empieza por
+-- comodin -que es justo el caso menos comun al buscar-.
+--
+-- Medido con 100 000 filas: costaba 26,6 MB por millon de elementos y hacia el
+-- alta el doble de lenta (844 -> 1684 ms). Y el diario de cambios da altas a
+-- punados.
 CREATE INDEX IF NOT EXISTS idx_entradas_ext    ON entradas(extension);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_entradas_ref ON entradas(volumen, ref);
 CREATE INDEX IF NOT EXISTS idx_entradas_padre  ON entradas(volumen, ref_padre);

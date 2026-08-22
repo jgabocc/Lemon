@@ -21,7 +21,7 @@ Con el tiempo se le fueron sumando cosas que no estaban en el plan y que hoy son
 parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
 pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
-**En números:** 34 archivos de pruebas con **411 pruebas** que pasan, 26 opciones
+**En números:** 35 archivos de pruebas con **417 pruebas** que pasan, 26 opciones
 de configuración, 27 órdenes de consola, 507 textos en dos idiomas, y 10 casos de
 interfaz que manejan la ventana de verdad —uno por cada modo, más 3 que tienen
 que fallar—.
@@ -306,6 +306,24 @@ otro modo parecerían raras.
    portapapeles.** Nunca.
 7. **El portapapeles no se guarda en disco.** Solo lo que fijas a mano. Por ahí
    pasan contraseñas.
+8. **Lemon no habla con internet.** Nunca por su cuenta. Lo único que sale del
+   equipo son las peticiones que tú escribes y disparas. Sin telemetría, sin
+   comprobar si hay versión nueva, sin catálogos remotos, sin informes de
+   fallos. Se comprueba con un proxy y tiene que seguir siendo cierto.
+
+Sobre la octava, que es la más fácil de romper sin querer:
+
+- **La búsqueda web con Enter no es una excepción.** Lemon no pide nada: abre el
+  navegador, que es otro programa, con la dirección que tú disparaste.
+- **El catálogo remoto de `install` —que está en «qué sigue»— no puede venir con
+  una dirección de fábrica.** La pone quien lo despliega; sin configurar no hay
+  ninguna, y sin ninguna Lemon no pregunta a nadie.
+- **Las macros son la única excepción prevista**, y la pide el usuario: peticiones
+  que él escribe, con permiso `net` y dominios declarados (`MACROS.md` §10).
+- Hoy, **el código no tiene ni una línea de red**: ni una petición, ni un socket.
+  Lo único que se parece es la tubería con nombre entre `lemon` y la ventana, que
+  no sale del equipo. Hay una prueba que lo vigila, y `sin-internet.ps1` corre la
+  suite entera con todo el tráfico saliente bloqueado.
 
 ---
 
@@ -313,9 +331,10 @@ otro modo parecerían raras.
 
 ```powershell
 .\build.ps1 -Config Release          # compila y publica el puente
-.\run-tests.sh Release               # las 411 pruebas
+.\run-tests.sh Release               # las 417 pruebas
 .\build.ps1 -Config Release -Msi -Desktop   # el MSI, en el escritorio
 .\build.ps1 -Config Release -Wiki           # la wiki, en build\wiki
+.\sin-internet.ps1                          # la suite, sin salida a internet
 lemon test                                  # los casos de interfaz
 ```
 

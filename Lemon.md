@@ -36,7 +36,7 @@ Los puntos 4 y 5 no estaban en el plan original: se añadieron después de la fa
 
 ### Reglas de producto que no se negocian
 
-Estas siete mandan sobre cualquier otra cosa de este documento. Cuatro de ellas
+Estas ocho mandan sobre cualquier otra cosa de este documento. Cinco de ellas
 nacieron después de las diez primeras fases y explican decisiones que de otro
 modo parecerían raras.
 
@@ -58,6 +58,30 @@ modo parecerían raras.
    portapapeles.** Nunca.
 7. **El portapapeles no se guarda en disco.** Solo lo que se fija a mano. Por ahí
    pasan contraseñas.
+8. **Lemon no habla con internet.** Nunca por su cuenta. Lo único que sale del
+   equipo son las peticiones que tú escribes y disparas. Sin telemetría, sin
+   comprobar si hay versión nueva, sin catálogos remotos, sin informes de
+   fallos. Se comprueba con un proxy y tiene que seguir siendo cierto.
+
+**Lo que la regla 8 decide, para que nadie tenga que deducirlo:**
+
+- **La búsqueda web con Enter no es una excepción.** Lemon no pide nada: abre el
+  navegador, que es otro programa, con la dirección que tú disparaste. Lo que
+  sale del equipo lo manda el navegador, con sus reglas y su historial. Que no
+  se cuente como una excepción, porque no lo es.
+- **El catálogo de `install` apuntando a una dirección web no puede venir con una
+  dirección de fábrica.** Está en «qué sigue» (D2) y sigue estando, pero la
+  dirección la pone la empresa que lo despliega: **sin configurar no hay
+  ninguna**, y sin ninguna Lemon no pregunta a nadie. Un catálogo de fábrica
+  sería una llamada a casa con otro nombre.
+- **Las macros son la única excepción prevista**, y es una excepción que pide el
+  usuario: peticiones que él escribe, con el permiso `net` declarado en la macro
+  y la lista de dominios declarada. `MACROS.md` §10 lo desarrolla. Lemon sigue
+  sin hablar con internet; lo hace la macro que tú escribiste, cuando tú la
+  lanzas.
+- **Qué sí sale del equipo, entonces:** nada, salvo lo anterior. El puente de
+  PowerShell corre órdenes que tú escribes, y si esas órdenes bajan algo, lo
+  bajan ellas.
 
 Y además:
 
@@ -230,6 +254,13 @@ El SVG exacto está en la maqueta. Se convierte a un recurso vectorial y se rend
   o clic en el icono de la bandeja → aparece en el monitor donde está el cursor.
 - **Clic fuera de la ventana → se cierra y se descarta la sesión.** La próxima vez abre limpio:
   sin texto, sin selección, en la pestaña Todo, sin sesión de comandos.
+- **Excepción, y es la única: una macro en marcha no se descarta.** Sigue
+  corriendo en su proceso, y lo que va contando se acumula en Lemon, no en la
+  ventana: al volver a abrir, ahí está lo que pasó mientras no mirabas. Cerrar
+  la ventana es dejar de mirar, no cancelar. Se para desde el menú de la
+  bandeja, con `lemon macro stop`, o con `Esc` si la ventana está delante.
+  Nada de esto interrumpe: la regla 4 sigue mandando y Lemon no abre la ventana
+  solo para decir que terminó. `MACROS.md` §11.3 lo desarrolla.
 - `Esc` con el buscador abierto → cierra, haya o no texto escrito.
 - El clic derecho en el icono de la bandeja abre un menú: Abrir Lemon · Configuración ·
   Revisar el índice · Salir.
