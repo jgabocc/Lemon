@@ -1,0 +1,9 @@
+# Escribir el prefijo cambia de modo. Y Escape vuelve, sin cerrar Lemon.
+
+name: El prefijo abre la vista previa de comandos, y Escape vuelve
+steps:
+  - type: "> Get-Date"
+  - wait: commands
+  - assert: commands visible
+  - key: Escape
+  - assert: list visible

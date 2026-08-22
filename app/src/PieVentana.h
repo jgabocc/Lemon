@@ -24,6 +24,10 @@ public:
     // El texto de la derecha: "12 resultados".
     void establecerResumen(const QString& texto);
 
+    // Todo lo que dice, junto y en texto liso. Lo usa la herramienta de
+    // pruebas para comprobar que el pie dice lo que hara Enter.
+    QString todoLoQueDice() const;
+
     // La ruedita de la izquierda, mientras Lemon mira el disco.
     //
     // Que este mirando no impide buscar: lo que ya encontro se puede buscar

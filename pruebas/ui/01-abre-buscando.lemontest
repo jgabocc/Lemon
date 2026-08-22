@@ -1,0 +1,11 @@
+# La ventana arranca donde tiene que arrancar.
+#
+# Parece poco, pero es la base: si esto falla, todo lo demas falla por otra
+# razon y cuesta encontrarla.
+
+name: Arranca en modo de busqueda, con sus piezas
+steps:
+  - assert: search exists
+  - assert: list exists
+  - assert: footer exists
+  - state

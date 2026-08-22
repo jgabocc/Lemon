@@ -149,6 +149,24 @@ QList<DefinicionOrden> construirCatalogo() {
               {QStringLiteral("lemon install --list --json"),
                QStringLiteral("lemon install git")}});
 
+    // ── probar la interfaz ─────────────────────────────────
+    //
+    // Un caso es un archivo de texto con pasos. `ui` mueve la ventana un paso
+    // cada vez, que es lo que hace falta para depurar un caso que falla.
+    c.append({QStringLiteral("test"), T(Txt::ayuda_test),
+              QStringLiteral("lemon test run <file|folder> | list <folder>"), 1, 2,
+              {conValor(QStringLiteral("report"), T(Txt::ayuda_report),
+                        QStringLiteral("folder")),
+               enJson()},
+              {QStringLiteral("lemon test run pruebas\\ui"),
+               QStringLiteral("lemon test run pruebas\\ui --report informe --json")}});
+    c.append({QStringLiteral("ui"), T(Txt::ayuda_ui),
+              QStringLiteral("lemon ui <verb> [value]"),
+              1, 3, {enJson()},
+              {QStringLiteral("lemon ui key Ctrl+Enter"),
+               QStringLiteral("lemon ui read footer"),
+               QStringLiteral("lemon ui state --json")}});
+
     // ── comandos ────────────────────────────────────────────────────────
     c.append({QStringLiteral("run"), T(Txt::ayuda_run),
               QStringLiteral("lemon run \"<command>\" [--stream]"), 1, 1,
@@ -209,6 +227,7 @@ QHash<QString, QStringList> aliasDeLasOrdenes() {
         {QStringLiteral("assoc"), {QStringLiteral("asociar")}},
         {QStringLiteral("fav"), {QStringLiteral("favoritos")}},
         {QStringLiteral("destinations"), {QStringLiteral("destinos")}},
+        {QStringLiteral("test"), {QStringLiteral("prueba")}},
         {QStringLiteral("clip"), {QStringLiteral("portapapeles")}},
         {QStringLiteral("index"), {QStringLiteral("indice")}},
         {QStringLiteral("install"), {QStringLiteral("instalar")}},

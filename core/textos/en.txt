@@ -578,3 +578,15 @@ detalle.noVaALaPapelera = It could not be sent to the recycle bin.
 detalle.noSeElimino = It could not be deleted.
 detalle.sinAppConocida = Windows knows no app for this file.
 detalle.noSeAbrio = It could not be opened.
+
+# ── driving the window from a test ────────────────────────────────────────────
+ayuda.test = Runs interface test cases
+ayuda.ui = Drives the window one step at a time
+ayuda.report = Where to leave the report and the screenshots
+cli.casosHechos.one = {n} case · {mal} failed
+cli.casosHechos.other = {n} cases · {mal} failed
+cli.sinCasos = No cases found in {donde}.
+cli.casoRoto = {porque}
+
+# ── what a test case says when it fails ───────────────────────────────────────
+prueba.abririaCon = the selected item would open with «{con}», and «{esperado}» was expected

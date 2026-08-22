@@ -95,29 +95,41 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     m_opacidadPanel->setOpacity(0.0);
     m_cajaPanel->setGraphicsEffect(m_opacidadPanel);
 
+    // Nombres estables para poder senalarlos desde una prueba.
+    //
+    // Un selector que dijera «la tercera fila» se romperia en cuanto cambiara
+    // el orden, y el orden depende de lo que usa cada uno. Con nombre no.
     m_campo = new CampoBusqueda(m_cajaBarra);
+    m_campo->setObjectName(QStringLiteral("search"));
     m_engranaje = new BotonBarra(BotonBarra::Dibujo::Engranaje, m_cajaBarra);
+    m_engranaje->setObjectName(QStringLiteral("settings-button"));
     m_engranaje->hide();  // sin preferencias que tocar no pinta nada
     connect(m_engranaje, &BotonBarra::pulsado, this, &VentanaLemon::abrirConfiguracion);
 
     // Y una cruz para volver de la sesión de comandos sin tener que saberse
     // Escape. Solo está mientras la sesión está abierta.
     m_salirSesion = new BotonBarra(BotonBarra::Dibujo::Cruz, m_cajaBarra);
+    m_salirSesion->setObjectName(QStringLiteral("leave-session"));
     m_salirSesion->hide();
     m_salirSesion->setToolTip(T(Txt::atajo_salirSesionTitulo));
     m_salirSesion->setAccessibleName(T(Txt::atajo_salirSesionTitulo));
     connect(m_salirSesion, &BotonBarra::pulsado, this,
             &VentanaLemon::salirDeLaSesionPedido);
     m_pestanas = new BarraPestanas(m_cajaPanel);
+    m_pestanas->setObjectName(QStringLiteral("tabs"));
     m_lista = new ListaResultados(iconos, m_cajaPanel);
+    m_lista->setObjectName(QStringLiteral("list"));
     m_pie = new PieVentana(m_cajaPanel);
+    m_pie->setObjectName(QStringLiteral("footer"));
     m_comandos = new VistaComandos(m_cajaPanel);
+    m_comandos->setObjectName(QStringLiteral("commands"));
     m_comandos->hide();
     connect(m_comandos, &VistaComandos::ejecutarPedido, this,
             [this] { emit comandoPedido(consulta()); });
     // El panel de detalles solo existe si hay índice del que sacar los datos.
     if (indice) {
         m_detalles = new PanelDetalles(*indice, iconos, miniaturas, m_cajaPanel);
+        m_detalles->setObjectName(QStringLiteral("details"));
         connect(m_detalles, &PanelDetalles::abrirPedido, this, &VentanaLemon::abrirPedido);
         connect(m_detalles, &PanelDetalles::favoritoAlternado, this,
                 &VentanaLemon::favoritoAlternado);
@@ -309,13 +321,22 @@ void VentanaLemon::recolocarContenido() {
     // La sesión de comandos ocupa el mismo hueco que la lista de resultados.
     if (m_comandos) {
         m_comandos->setGeometry(1, 1 + medida::pestanasAlto, anchoDentro, altoDentro);
-        m_comandos->setVisible(m_modo != Modo::Buscando
-                               && m_modo != Modo::Portapapeles);
-        // La lista se ve buscando y en el portapapeles: en los dos casos es
-        // una lista de cosas que se recorren con las flechas. Lo que la tapa
-        // es la sesion de comandos, que ocupa el panel entero.
+        // La sesion de comandos ocupa el panel entero, asi que solo se ve
+        // cuando de verdad hay comandos delante.
+        m_comandos->setVisible(m_modo == Modo::VistaPrevia
+                               || m_modo == Modo::EnSesion);
+
+        // La lista se ve buscando, en el portapapeles y eligiendo destino: en
+        // los tres es una lista de cosas que se recorren con las flechas.
+        //
+        // Esto estaba escrito al reves -«todo menos buscar y el portapapeles»-
+        // y por eso el selector de destinos de la fase A **no se veia**: al
+        // pulsar Ctrl+Enter se escondia la lista y en su sitio aparecia el
+        // panel de comandos, vacio. Lo cazó la primera prueba de interfaz que
+        // se escribio.
         m_lista->setVisible(m_modo == Modo::Buscando
-                            || m_modo == Modo::Portapapeles);
+                            || m_modo == Modo::Portapapeles
+                            || m_modo == Modo::Destinos);
     }
 
     // La configuración tapa el panel entero, pestañas y pie incluidos.
@@ -332,6 +353,7 @@ void VentanaLemon::prepararConfiguracion(Ajustes* ajustes) {
     m_engranaje->show();
     if (!m_config) {
         m_config = new VistaConfiguracion(*ajustes, m_indice, m_iconos, m_cajaPanel);
+        m_config->setObjectName(QStringLiteral("settings"));
         m_config->aplicarTema(m_tema);
         connect(m_config, &VistaConfiguracion::cerrada, this, [this] {
             m_campo->setFocus(Qt::OtherFocusReason);
@@ -371,6 +393,15 @@ void VentanaLemon::establecerModo(Modo modo) {
     recolocarContenido();
     actualizarPie();
     update();
+}
+
+void VentanaLemon::volverAEmpezar() {
+    establecerModo(Modo::Buscando);
+    limpiarConsulta();
+    if (m_lista) m_lista->quitarSeleccion();
+    if (m_pestanas) m_pestanas->establecerActiva(Pestana::Todo);
+    if (m_detalles) m_detalles->hide();
+    if (m_config && m_config->estaDentro()) m_config->salir();
 }
 
 void VentanaLemon::establecerPistaDeComandos(const QString& pista) {

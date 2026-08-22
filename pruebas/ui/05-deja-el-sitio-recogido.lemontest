@@ -1,0 +1,9 @@
+# Este caso ensucia a propósito: deja texto escrito, una fila elegida y el modo
+# cambiado. El siguiente comprueba que nada de eso le llega.
+
+name: Un caso que deja la ventana revuelta
+steps:
+  - type: "5*5"
+  - wait: list/row[name="25"]
+  - click: list/row[name="25"]
+  - assert: list/selected is "25"

@@ -66,7 +66,17 @@ bool AplicacionLemon::arrancar() {
     m_ajustes.cargar();
 
     // El idioma, antes que nada: lo que se construya después ya pide sus textos.
-    Textos::establecerIdioma(m_ajustes.texto(QStringLiteral("ui.language")));
+    //
+    // En modo de prueba se fija el de referencia y el pais con el, y no se mira
+    // la preferencia: un caso que comprueba lo que dice el pie no puede pasar
+    // aqui y fallar en la maquina de al lado por tener otro Windows puesto. Un
+    // caso que quiera el otro idioma lo dice con el paso `lang`.
+    if (!qEnvironmentVariableIsEmpty("LEMON_DATA_DIR")) {
+        Textos::establecerIdioma(QStringLiteral("en"));
+        Formato::establecerRegion(QStringLiteral("en-US"));
+    } else {
+        Textos::establecerIdioma(m_ajustes.texto(QStringLiteral("ui.language")));
+    }
     connect(&m_ajustes, &Ajustes::cambio, this, &AplicacionLemon::alCambiarAjuste);
 
     m_temaSistema = crearTemaSistema(this);
@@ -221,6 +231,15 @@ void AplicacionLemon::abrirElIndice() {
     m_buscador->recargar();
     rehacerLosDestinos();
 
+
+    // En modo de prueba no se mira ningun disco.
+    //
+    // La carpeta de datos esta siempre vacia, asi que sin esto **cada prueba
+    // empezaria escaneando los discos enteros**: minutos de espera, el equipo
+    // de quien las corre trabajando para nada, y una prueba que no es una
+    // prueba sino un escaneo. Los archivos que un caso necesita se siembran
+    // con `seed`.
+    if (!qEnvironmentVariableIsEmpty("LEMON_DATA_DIR")) return;
 
     // Si todavía no hay nada, se mira el disco. Si ya lo hay, Lemon está listo
     // desde el primer segundo y la revisión puede esperar a que la pidan.
@@ -824,6 +843,18 @@ void AplicacionLemon::alPedirComando(const QString& texto) {
     m_ventana->limpiarConsulta();
 }
 
+// Entre un caso de prueba y el siguiente: el segundo empieza limpio.
+//
+// Y **delante**. Un caso puede acabar con Escape, que es lo que cierra Lemon, y
+// entonces el siguiente empezaria pulsando teclas contra una ventana escondida:
+// todos sus `wait` se agotarian sin que nada de eso fuera culpa suya.
+void AplicacionLemon::dejarLaVentanaComoEstaba() {
+    if (!m_ventana) return;
+    m_ventana->volverAEmpezar();
+    m_ventana->mostrar();
+    volverABuscar(/*sinPerderLoElegido=*/false);
+}
+
 void AplicacionLemon::alSalirDeLaSesion() {
     if (!m_ventana) return;
 
@@ -879,6 +910,13 @@ void AplicacionLemon::alPedirComandoAnterior(int haciaAtras) {
 // nadie vaya a querer cambiar, es algo que paso.
 void AplicacionLemon::quizaDarLaBienvenida() {
     if (!m_ventana) return;
+
+    // En modo de prueba, nunca.
+    //
+    // Una prueba arranca siempre con la carpeta de datos vacia, asi que para
+    // Lemon **siempre** es la primera vez: sin esto, cada caso empezaria con el
+    // velo de la bienvenida por delante esperando clics que nadie va a dar.
+    if (!qEnvironmentVariableIsEmpty("LEMON_DATA_DIR")) return;
     if (!m_indice.meta(QStringLiteral("bienvenida")).isEmpty()) return;
 
     m_bienvenida = new Bienvenida;

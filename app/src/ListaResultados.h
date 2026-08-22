@@ -48,6 +48,11 @@ public:
     // un tramo seguido. Es lo que permite mandar diez archivos al mismo sitio
     // sin repetir la operación diez veces.
     QList<Resultado> todoLoElegido() const;
+
+    // Para poder senalar una fila por su nombre desde una prueba.
+    const ModeloResultados* modelo() const { return m_modelo; }
+    int filaConNombre(const QString& nombre) const;
+    int filaActual() const;
     int cuantosElegidos() const;
 
     // Mueve la selección. Devuelve false si se salió por el final, que es

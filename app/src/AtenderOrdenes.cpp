@@ -15,6 +15,9 @@
 
 #include "Acciones.h"
 #include "AplicacionLemon.h"
+#include "Escenario.h"
+#include "ListaResultados.h"
+#include "GuionDePruebas.h"
 #include "ModeloResultados.h"
 #include "VentanaLemon.h"
 #include "lemon/Exclusiones.h"
@@ -97,6 +100,8 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
     if (que == QLatin1String("assoc")) return atenderAsociaciones(orden);
     if (que == QLatin1String("fav")) return atenderFavoritos(orden);
     if (que == QLatin1String("destinations")) return atenderDestinos(orden);
+    if (que == QLatin1String("test")) return atenderPruebas(orden);
+    if (que == QLatin1String("ui")) return atenderUnPaso(orden);
     if (que == QLatin1String("index")) return atenderIndice(orden);
     if (que == QLatin1String("clip")) return atenderPortapapeles(orden);
     if (que == QLatin1String("run") || que == QLatin1String("session"))
@@ -722,6 +727,277 @@ Respuesta AplicacionLemon::atenderDestinos(const Peticion& orden) {
         F(Txt::cli_seUsa).con(QStringLiteral("como"),
                               QStringLiteral("lemon destinations list|add|remove")),
         salida::malEscrito);
+}
+
+// ── probar la interfaz ───────────────────────────────────
+
+Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
+    const QString que = orden.argumentos.value(0);
+    const QString donde = orden.argumentos.value(1);
+
+    if (que != QLatin1String("run") && que != QLatin1String("list"))
+        return Respuesta::error(
+            F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                                  QStringLiteral("lemon test run|list <file|folder>")),
+            salida::malEscrito);
+
+    const QStringList archivos = GuionDePruebas::casosEn(donde);
+    if (archivos.isEmpty())
+        return Respuesta::error(
+            F(Txt::cli_sinCasos).con(QStringLiteral("donde"), donde),
+            salida::noEsta);
+
+    if (que == QLatin1String("list")) {
+        QJsonArray lista;
+        QString texto;
+        for (const QString& a : archivos) {
+            QString porque;
+            const Caso caso = GuionDePruebas::leerArchivo(a, &porque);
+            QJsonObject o;
+            o.insert(QStringLiteral("file"), a);
+            o.insert(QStringLiteral("name"), caso.vale() ? caso.nombre : QString());
+            o.insert(QStringLiteral("steps"), int(caso.pasos.size()));
+            if (!caso.vale()) o.insert(QStringLiteral("why"), porque);
+            lista.append(o);
+            texto += (caso.vale() ? caso.nombre : porque) + QLatin1Char('\n');
+        }
+        return Respuesta::ok(texto.trimmed(), lista);
+    }
+
+    // ── correrlos ───────────────────────────────────────────────────────
+    const QString carpeta = orden.valor(QStringLiteral("report"));
+
+    // La ventana, delante. Un clic sobre un widget escondido no llega a
+    // ninguna parte, y el Lemon de prueba arranca en la bandeja.
+    const bool estabaEscondida = !m_ventana->isVisible();
+    m_ventana->mostrar();
+    dejarLaVentanaComoEstaba();
+
+    Escenario escenario(m_ventana.get());
+    QJsonArray hechos;
+    QString texto;
+    int malos = 0;
+
+    for (const QString& a : archivos) {
+        QString porque;
+        const Caso caso = GuionDePruebas::leerArchivo(a, &porque);
+        if (!caso.vale()) {
+            ++malos;
+            texto += porque + QLatin1Char('\n');
+            QJsonObject roto;
+            roto.insert(QStringLiteral("file"), a);
+            roto.insert(QStringLiteral("ok"), false);
+            roto.insert(QStringLiteral("why"), porque);
+            hechos.append(roto);
+            continue;
+        }
+
+        // Los dos verbos que necesitan el resto de Lemon, no solo la ventana.
+        const QString junto = QFileInfo(caso.archivo).absolutePath();
+        const auto deFuera = [this, junto](const QString& verbo, const QString& valor,
+                                           QString* leido, QString* porque) {
+            if (verbo == QLatin1String("lang")) {
+                // Para poder comprobar la ventana en los dos idiomas.
+                Textos::establecerIdioma(valor.trimmed());
+                *leido = Textos::idioma();
+                m_ventana->rehacerLaConfiguracion();
+                dejarLaVentanaComoEstaba();
+                return true;
+            }
+            if (verbo == QLatin1String("seed")) {
+                // Una ruta relativa se resuelve junto al caso: asi la carpeta de
+                // casos se puede mover entera sin tocar ni una linea.
+                const QString donde = QDir::isAbsolutePath(valor)
+                                          ? valor
+                                          : QDir(junto).filePath(valor);
+                return sembrarParaPruebas(donde, porque);
+            }
+
+            const Resultado* r =
+                m_ventana->lista() ? m_ventana->lista()->elegido() : nullptr;
+            if (!r) {
+                *porque = QStringLiteral("no hay nada elegido");
+                return false;
+            }
+            const QString id =
+                r->esAplicacion ? QString() : m_destinos.elegidoPara(r->ruta());
+            const Destino* d = m_destinos.porId(id);
+            *leido = d ? comoSeLlama(*d) : QStringLiteral("windows");
+
+            // Con un valor detras, es una comprobacion: «con que se abriria
+            // esto». Sin el, solo se lee.
+            if (!valor.trimmed().isEmpty()
+                && leido->compare(valor.trimmed(), Qt::CaseInsensitive) != 0) {
+                *porque = F(Txt::prueba_abririaCon)
+                              .con(QStringLiteral("con"), *leido)
+                              .con(QStringLiteral("esperado"), valor.trimmed());
+                return false;
+            }
+            return true;
+        };
+
+        // Antes de cada caso, no solo despues: si el anterior se fue por una
+        // via rara -o si es el primero-, este empieza igual de limpio.
+        dejarLaVentanaComoEstaba();
+
+        const CasoHecho hecho =
+            GuionDePruebas::correr(escenario, caso, carpeta, deFuera);
+        if (!hecho.bien) ++malos;
+        hechos.append(hecho.aJson());
+
+        texto += QStringLiteral("%1  %2  (%3 ms)\n")
+                     .arg(hecho.bien ? QStringLiteral("\u2713") : QStringLiteral("\u2717"),
+                          hecho.nombre)
+                     .arg(hecho.ms);
+        if (!hecho.bien && !hecho.pasos.isEmpty()) {
+            const PasoHecho& ultimo = hecho.pasos.last();
+            texto += QStringLiteral("    %1:%2  %3: %4\n")
+                         .arg(QFileInfo(a).fileName())
+                         .arg(ultimo.paso.linea)
+                         .arg(ultimo.paso.verbo, ultimo.porque);
+        }
+
+        // Cada caso empieza limpio: el siguiente no puede heredar lo que este
+        // dejo escrito ni la fila que dejo elegida.
+        dejarLaVentanaComoEstaba();
+    }
+
+    texto += QLatin1Char('\n')
+             + QString(F(Txt::cli_casosHechos, int(archivos.size()))
+                           .con(QStringLiteral("n"), int(archivos.size()))
+                           .con(QStringLiteral("mal"), malos));
+
+    QJsonObject datos;
+    datos.insert(QStringLiteral("cases"), hechos);
+    datos.insert(QStringLiteral("total"), int(archivos.size()));
+    datos.insert(QStringLiteral("failed"), malos);
+
+    // Y se deja como estaba.
+    if (estabaEscondida) m_ventana->ocultar();
+
+    Respuesta r;
+    r.codigo = malos == 0 ? salida::bien : salida::fallo;
+    r.texto = texto.trimmed();
+    r.datos = datos;
+    return r;
+}
+
+// Un paso suelto, que es lo que hace falta para depurar un caso que falla.
+Respuesta AplicacionLemon::atenderUnPaso(const Peticion& orden) {
+    Escenario escenario(m_ventana.get());
+    const QString verbo = orden.argumentos.value(0);
+    const QString valor = orden.argumentos.value(1);
+
+    QString porque;
+    bool bien = false;
+    QJsonValue datos;
+
+    if (verbo == QLatin1String("state")) {
+        datos = escenario.estado();
+        bien = true;
+    } else if (verbo == QLatin1String("key")) {
+        bien = escenario.tecla(valor, &porque);
+    } else if (verbo == QLatin1String("type")) {
+        bien = escenario.escribir(valor, &porque);
+    } else if (verbo == QLatin1String("click")) {
+        bien = escenario.clic(valor, orden.tiene(QStringLiteral("double")),
+                              orden.tiene(QStringLiteral("ctrl")),
+                              orden.tiene(QStringLiteral("shift")), &porque);
+    } else if (verbo == QLatin1String("scroll")) {
+        bien = escenario.rodar(valor, orden.argumentos.value(2).toInt(), &porque);
+    } else if (verbo == QLatin1String("wait")) {
+        bien = escenario.esperar(valor, 5000, &porque);
+    } else if (verbo == QLatin1String("read")) {
+        QString leido;
+        bien = escenario.leer(valor, &leido, &porque);
+        if (bien) {
+            datos = leido;
+            porque = leido;
+        }
+    } else if (verbo == QLatin1String("assert")) {
+        bien = escenario.comprobar(valor, &porque);
+    } else if (verbo == QLatin1String("screenshot")) {
+        bien = escenario.captura(valor, &porque);
+    } else if (verbo == QLatin1String("seed")) {
+        // Sembrar archivos en el indice del Lemon de mentira.
+        //
+        // Sin esto una prueba de interfaz no puede tener ni una fila: el
+        // escaneo lee la tabla maestra de un disco entero, y eso ni se puede
+        // ni se debe hacer dentro de una prueba. Solo existe en modo de
+        // prueba, que es el unico que tiene su propia carpeta de datos.
+        bien = sembrarParaPruebas(valor, &porque);
+    } else if (verbo == QLatin1String("open-with")) {
+        // Con que se abriria lo que esta elegido, **sin abrirlo**.
+        //
+        // Es la pregunta que el fallo de la fase A dejo sin respuesta durante
+        // seis fases: se guardaba una regla, se veia guardada, y al pulsar
+        // Enter no la miraba nadie.
+        const Resultado* r = m_ventana->lista() ? m_ventana->lista()->elegido()
+                                                : nullptr;
+        if (!r) {
+            porque = QStringLiteral("no hay nada elegido");
+            bien = false;
+        } else {
+            const QString id = r->esAplicacion
+                                   ? QString()
+                                   : m_destinos.elegidoPara(r->ruta());
+            const Destino* d = m_destinos.porId(id);
+            porque = d ? comoSeLlama(*d) : QStringLiteral("windows");
+            datos = porque;
+            bien = true;
+        }
+    } else {
+        return Respuesta::error(
+            F(Txt::cli_seUsa).con(
+                QStringLiteral("como"),
+                QStringLiteral("lemon ui click|key|type|scroll|wait|read|"
+                               "assert|screenshot|state")),
+            salida::malEscrito);
+    }
+
+    if (!bien)
+        return Respuesta::error(F(Txt::cli_casoRoto).con(QStringLiteral("porque"),
+                                                         porque));
+    return Respuesta::ok(porque, datos);
+}
+
+// Mete los archivos de una carpeta en el indice, uno a uno.
+//
+// Solo en modo de prueba: fuera de el, el indice lo llena el escaneo leyendo
+// la tabla maestra del disco, y meter cosas a mano dejaria entradas que el
+// vigilante no sabe seguir.
+bool AplicacionLemon::sembrarParaPruebas(const QString& carpeta, QString* porque) {
+    if (qEnvironmentVariableIsEmpty("LEMON_DATA_DIR")) {
+        if (porque)
+            *porque = QStringLiteral("sembrar solo vale en modo de prueba");
+        return false;
+    }
+
+    const QDir d(carpeta);
+    if (!d.exists()) {
+        if (porque) *porque = QStringLiteral("no existe %1").arg(carpeta);
+        return false;
+    }
+
+    quint64 ref = 1000;
+    int cuantos = 0;
+    for (const QFileInfo& f : d.entryInfoList(QDir::Files, QDir::Name)) {
+        Entrada e;
+        e.volumen = QStringLiteral("T:");
+        e.ruta = QDir::toNativeSeparators(f.absoluteFilePath());
+        e.nombre = f.fileName();
+        e.tipo = TipoEntrada::Archivo;
+        e.extension = f.suffix().toLower();
+        e.ref = ++ref;
+        e.refPadre = 5;
+        e.tamano = f.size();
+        e.modificado = f.lastModified().toUTC();
+        if (m_indice.anadirSuelta(e)) ++cuantos;
+    }
+
+    m_buscador->recargar();
+    if (porque) *porque = QString::number(cuantos);
+    return cuantos > 0;
 }
 
 Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {

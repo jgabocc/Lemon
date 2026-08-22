@@ -1,0 +1,10 @@
+# Lo que el caso anterior dejó no puede llegar hasta aquí.
+#
+# Sin esto, una suite se convierte en una cadena de casos que solo pasan en un
+# orden concreto, y el primero que se mueva rompe los cinco siguientes.
+
+name: El caso siguiente empieza con la ventana limpia
+steps:
+  - assert: search is ""
+  - assert: list visible
+  - assert: footer contains "Enter"

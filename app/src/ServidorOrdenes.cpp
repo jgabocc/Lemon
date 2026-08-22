@@ -15,7 +15,16 @@ constexpr int kEsperaMs = 5000;
 
 }  // namespace
 
-QString ServidorOrdenes::nombreDeLaTuberia() { return QStringLiteral("lemon"); }
+QString ServidorOrdenes::nombreDeLaTuberia() {
+    // En modo de prueba, otra tubería.
+    //
+    // Si fuera la misma, `lemon test run` acabaría hablando con el Lemon de
+    // quien lanza las pruebas —con su índice y sus favoritos— en vez de con el
+    // de mentira, y una prueba puede borrar cosas.
+    if (!qEnvironmentVariableIsEmpty("LEMON_DATA_DIR"))
+        return QStringLiteral("lemon-pruebas");
+    return QStringLiteral("lemon");
+}
 
 ServidorOrdenes::ServidorOrdenes(QObject* padre) : QObject(padre) {}
 

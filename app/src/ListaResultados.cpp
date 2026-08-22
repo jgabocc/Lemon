@@ -125,6 +125,17 @@ QList<Resultado> ListaResultados::todoLoElegido() const {
     return todos;
 }
 
+int ListaResultados::filaConNombre(const QString& nombre) const {
+    for (int n = 0; n < m_modelo->rowCount(); ++n) {
+        const ModeloResultados::Fila& f = m_modelo->filaEn(n);
+        if (f.tipo != ModeloResultados::TipoFila::Resultado) continue;
+        if (f.resultado.nombre() == nombre) return n;
+    }
+    return -1;
+}
+
+int ListaResultados::filaActual() const { return filaElegida(); }
+
 int ListaResultados::cuantosElegidos() const {
     return static_cast<int>(todoLoElegido().size());
 }

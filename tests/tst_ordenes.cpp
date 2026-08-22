@@ -39,6 +39,7 @@ void PruebaOrdenes::estanTodasLasDeLaEspecificacion() {
     const QStringList esperadas = {
         QStringLiteral("clip"),      QStringLiteral("install"),
         QStringLiteral("destinations"),
+        QStringLiteral("test"),       QStringLiteral("ui"),
         QStringLiteral("show"),      QStringLiteral("hide"),
         QStringLiteral("toggle"),    QStringLiteral("quit"),
         QStringLiteral("search"),    QStringLiteral("open"),

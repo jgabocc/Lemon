@@ -566,3 +566,15 @@ detalle.noVaALaPapelera = No se pudo enviar a la papelera.
 detalle.noSeElimino = No se pudo eliminar.
 detalle.sinAppConocida = Windows no conoce ninguna aplicación para este archivo.
 detalle.noSeAbrio = No se pudo abrir.
+
+# ── mover la ventana desde una prueba ─────────────────────────────────────────
+ayuda.test = Ejecuta casos de prueba de la interfaz
+ayuda.ui = Mueve la ventana paso a paso
+ayuda.report = Dónde dejar el reporte y las capturas
+cli.casosHechos.one = {n} caso · {mal} con fallo
+cli.casosHechos.other = {n} casos · {mal} con fallo
+cli.sinCasos = No hay ningún caso en {donde}.
+cli.casoRoto = {porque}
+
+# ── lo que dice un caso al fallar ─────────────────────────────────────────────
+prueba.abririaCon = lo elegido se abriría con «{con}», y se esperaba «{esperado}»

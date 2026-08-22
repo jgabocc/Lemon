@@ -1,5 +1,7 @@
 #include "PieVentana.h"
 
+#include <QStringList>
+
 #include <QFontMetrics>
 #include <QPainter>
 #include <QTimerEvent>
@@ -27,6 +29,14 @@ void PieVentana::aplicarTema(const Tema& tema) {
 void PieVentana::establecerAtajos(const QList<QPair<QString, QString>>& atajos) {
     m_atajos = atajos;
     update();
+}
+
+QString PieVentana::todoLoQueDice() const {
+    QStringList trozos;
+    for (const auto& a : m_atajos)
+        trozos.append(a.first + QLatin1Char(' ') + a.second);
+    if (!m_resumen.isEmpty()) trozos.append(m_resumen);
+    return trozos.join(QStringLiteral("  ·  "));
 }
 
 void PieVentana::establecerResumen(const QString& texto) {

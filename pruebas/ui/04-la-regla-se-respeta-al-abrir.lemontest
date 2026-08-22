@@ -1,0 +1,34 @@
+# El fallo de la fase A, convertido en prueba.
+#
+# Durante seis fases se pudo guardar «los .psd los abro con esto», se veía
+# guardado en el panel de detalles con su casilla marcada, y al pulsar Enter se
+# abría igualmente con el programa que dijera Windows. La preferencia existía,
+# tenía su interruptor en la configuración, y no la miraba nadie.
+#
+# Las pruebas de `lemon-core` estuvieron verdes todo ese tiempo, porque el fallo
+# no estaba en el núcleo: estaba en el cable que va de la ventana al núcleo. Esto
+# es exactamente lo que esta herramienta existe para cazar.
+#
+# `open-with` pregunta con qué se abriría lo que está elegido **sin abrirlo**: un
+# caso no puede lanzar programas en la máquina de quien lo corre.
+
+name: Enter mira el destino elegido, y Ctrl+Enter deja elegirlo
+steps:
+  - seed: casos
+  - type: "prueba"
+  - wait: list/row[name="prueba.lemontxt"]
+  - click: list/row[name="prueba.lemontxt"]
+  - assert: list/selected is "prueba.lemontxt"
+
+  # Sin ninguna regla puesta manda Windows. Es el punto de partida, y que
+  # conteste algo ya prueba que el cable existe.
+  - open-with: windows
+
+  # Y Ctrl+Enter abre el selector: el pie pasa a decir lo que se puede hacer ahí.
+  - key: Ctrl+Enter
+  - wait: list
+  - assert: footer contains "always"
+
+  # Escape deshace el Ctrl+Enter y devuelve la lista, sin cerrar Lemon.
+  - key: Escape
+  - assert: list visible

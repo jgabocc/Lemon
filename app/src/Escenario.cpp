@@ -1,0 +1,476 @@
+#include "Escenario.h"
+
+#include <QApplication>
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QKeySequence>
+#include <QPixmap>
+#include <QEventLoop>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QRegularExpression>
+#include <QTimer>
+#include <QWheelEvent>
+#include <QWidget>
+
+#include "ListaResultados.h"
+#include "ModeloResultados.h"
+#include "PieVentana.h"
+#include "VentanaLemon.h"
+#include "lemon/Entrada.h"
+
+namespace lemon {
+
+namespace {
+
+// Los nombres de siempre en español valen igual que los canónicos, como en la
+// consola: un caso escrito hace meses no se rompe porque el idioma cambie.
+QString canonico(const QString& trozo) {
+    static const QHash<QString, QString> kAlias = {
+        {QStringLiteral("lista"), QStringLiteral("list")},
+        {QStringLiteral("fila"), QStringLiteral("row")},
+        {QStringLiteral("pie"), QStringLiteral("footer")},
+        {QStringLiteral("barra"), QStringLiteral("search")},
+        {QStringLiteral("pestanas"), QStringLiteral("tabs")},
+        {QStringLiteral("elegido"), QStringLiteral("selected")},
+        {QStringLiteral("detalles"), QStringLiteral("details")},
+        {QStringLiteral("configuracion"), QStringLiteral("settings")},
+        {QStringLiteral("comandos"), QStringLiteral("commands")},
+    };
+    return kAlias.value(trozo.toLower(), trozo);
+}
+
+// «row[name="notas.txt"]» → («row», «name», «notas.txt»)
+bool partirCondicion(const QString& trozo, QString* que, QString* clave,
+                     QString* valor) {
+    static const QRegularExpression conFiltro(
+        QStringLiteral("^([A-Za-z-]+)\\[\\s*([A-Za-z]+)\\s*=\\s*\"(.*)\"\\s*\\]$"));
+    const QRegularExpressionMatch m = conFiltro.match(trozo);
+    if (!m.hasMatch()) {
+        *que = trozo;
+        clave->clear();
+        valor->clear();
+        return true;
+    }
+    *que = m.captured(1);
+    *clave = m.captured(2);
+    *valor = m.captured(3);
+    return true;
+}
+
+// ── mandar eventos a mano ────────────────────────────────────────
+//
+// Qt trae `QTest::mouseClick` y compañía, que hacen justo esto. No se usa: eso
+// obligaría a enlazar Qt Test dentro del programa que se entrega, y una
+// biblioteca de pruebas no tiene nada que hacer en el binario del usuario. Son
+// veinte líneas.
+
+void pulsarRaton(QWidget* donde, const QPoint& punto, Qt::KeyboardModifiers mods,
+                 bool doble) {
+    const QPointF local(punto);
+    const QPointF global = donde->mapToGlobal(punto);
+
+    const auto mandar = [&](QEvent::Type tipo) {
+        QMouseEvent e(tipo, local, global, Qt::LeftButton, Qt::LeftButton, mods);
+        QApplication::sendEvent(donde, &e);
+    };
+
+    mandar(QEvent::MouseButtonPress);
+    mandar(QEvent::MouseButtonRelease);
+    if (!doble) return;
+
+    // El segundo clic de un doble llega como `MouseButtonDblClick`, no como otro
+    // `Press`: es lo que distingue un doble clic de dos clics seguidos.
+    mandar(QEvent::MouseButtonDblClick);
+    mandar(QEvent::MouseButtonRelease);
+}
+
+void pulsarTecla(QWidget* donde, Qt::Key tecla, Qt::KeyboardModifiers mods,
+                 const QString& texto = QString()) {
+    QKeyEvent abajo(QEvent::KeyPress, tecla, mods, texto);
+    QApplication::sendEvent(donde, &abajo);
+    QKeyEvent arriba(QEvent::KeyRelease, tecla, mods, texto);
+    QApplication::sendEvent(donde, &arriba);
+}
+
+// Deja correr los eventos un rato, sin bloquear el hilo con un `sleep`.
+void dejarCorrer(int ms) {
+    QEventLoop bucle;
+    QTimer::singleShot(ms, &bucle, &QEventLoop::quit);
+    bucle.exec(QEventLoop::AllEvents);
+}
+
+}  // namespace
+
+Escenario::Escenario(VentanaLemon* ventana) : m_ventana(ventana) {}
+
+// A donde va una tecla.
+//
+// Al que tenga el foco, como cuando la pulsa una persona. Pero una ventana que
+// no es la de delante **no tiene foco ninguno**, y eso pasa siempre en una
+// maquina de integracion continua: entonces va a la barra de busqueda, que es
+// donde estaria el cursor si alguien estuviera mirando.
+QWidget* Escenario::dondeVaLaTecla() const {
+    QWidget* conFoco = QApplication::focusWidget();
+    if (conFoco && m_ventana->isAncestorOf(conFoco)) return conFoco;
+
+    if (QWidget* barra = m_ventana->findChild<QWidget*>(QStringLiteral("search")))
+        return barra;
+    return m_ventana;
+}
+
+// ── resolver ────────────────────────────────────────────────────────────────
+
+bool Escenario::resolver(const QString& selector, Objetivo* fuera,
+                         QString* porque) const {
+    const auto fallar = [&](const QString& texto) {
+        if (porque) *porque = texto;
+        return false;
+    };
+    if (!m_ventana) return fallar(QStringLiteral("no hay ventana"));
+
+    const QString limpio = selector.trimmed();
+    if (limpio.isEmpty()) return fallar(QStringLiteral("selector vacío"));
+
+    // Se parte por «/», pero no dentro de los corchetes: un nombre de archivo
+    // puede llevar barras -«1200/800 = 1,5» es un resultado de verdad- y
+    // partirlo ahi dejaba el selector sin sentido.
+    QStringList tramos;
+    QString actual;
+    int dentro = 0;
+    for (const QChar c : limpio) {
+        if (c == QLatin1Char('[')) ++dentro;
+        if (c == QLatin1Char(']')) --dentro;
+        if (c == QLatin1Char('/') && dentro <= 0) {
+            if (!actual.isEmpty()) tramos.append(actual);
+            actual.clear();
+            continue;
+        }
+        actual.append(c);
+    }
+    if (!actual.isEmpty()) tramos.append(actual);
+    if (tramos.isEmpty()) return fallar(QStringLiteral("selector vacío"));
+
+    QString que, clave, valor;
+    partirCondicion(tramos.first(), &que, &clave, &valor);
+    const QString raiz = canonico(que);
+
+    // Se busca por nombre de objeto dentro de la ventana. Es lo que hace que un
+    // selector no dependa de dónde esté puesto el widget en la pantalla.
+    QWidget* w = m_ventana->findChild<QWidget*>(raiz, Qt::FindChildrenRecursively);
+    if (!w)
+        return fallar(QStringLiteral("«%1» no existe en la ventana").arg(raiz));
+
+    Objetivo o;
+    o.widget = w;
+    o.visible = w->isVisible();
+
+    // ── lo que hay dentro de la lista ───────────────────────────────────
+    if (tramos.size() > 1) {
+        auto* lista = qobject_cast<ListaResultados*>(w);
+        if (!lista)
+            return fallar(QStringLiteral("«%1» no tiene nada dentro que señalar")
+                              .arg(raiz));
+
+        QString dentro, claveDentro, valorDentro;
+        partirCondicion(tramos.at(1), &dentro, &claveDentro, &valorDentro);
+        const QString cual = canonico(dentro);
+
+        if (cual == QLatin1String("selected")) {
+            o.fila = lista->filaActual();
+            if (o.fila < 0)
+                return fallar(QStringLiteral("no hay ninguna fila elegida"));
+        } else if (cual == QLatin1String("row")) {
+            if (canonico(claveDentro) != QLatin1String("name")
+                || valorDentro.isEmpty())
+                return fallar(QStringLiteral(
+                    "una fila se señala por su nombre: row[name=\"…\"]"));
+            o.fila = lista->filaConNombre(valorDentro);
+            if (o.fila < 0)
+                return fallar(
+                    QStringLiteral("no hay ninguna fila que se llame «%1»")
+                        .arg(valorDentro));
+        } else {
+            return fallar(QStringLiteral("«%1» no se sabe qué es").arg(dentro));
+        }
+
+        const ModeloResultados::Fila& f = lista->modelo()->filaEn(o.fila);
+        o.texto = f.tipo == ModeloResultados::TipoFila::Resultado
+                      ? f.resultado.nombre()
+                      : f.titulo;
+        o.elegido = lista->filaActual() == o.fila;
+        o.visible = lista->isVisible();
+        if (fuera) *fuera = o;
+        return true;
+    }
+
+    // ── lo que dice cada pieza ──────────────────────────────────────────
+    if (auto* pie = qobject_cast<PieVentana*>(w)) {
+        o.texto = pie->todoLoQueDice();
+    } else if (raiz == QLatin1String("search")) {
+        o.texto = m_ventana->consulta();
+    } else if (auto* lista = qobject_cast<ListaResultados*>(w)) {
+        o.fila = lista->filaActual();
+        if (const Resultado* r = lista->elegido()) o.texto = r->nombre();
+    }
+
+    if (fuera) *fuera = o;
+    return true;
+}
+
+// ── las teclas ──────────────────────────────────────────────────────────────
+
+bool Escenario::leerCombinacion(const QString& texto, int* teclaFuera,
+                                int* modificadoresFuera) {
+    const QKeySequence sec(texto.trimmed(), QKeySequence::PortableText);
+    if (sec.isEmpty() || sec.count() != 1) return false;
+
+    const QKeyCombination c = sec[0];
+    if (teclaFuera) *teclaFuera = c.key();
+    if (modificadoresFuera) *modificadoresFuera = static_cast<int>(c.keyboardModifiers());
+    return true;
+}
+
+// ── los verbos ──────────────────────────────────────────────────────────────
+
+bool Escenario::clic(const QString& selector, bool doble, bool conControl,
+                     bool conMayus, QString* porque) {
+    Objetivo o;
+    if (!resolver(selector, &o, porque)) return false;
+
+    Qt::KeyboardModifiers mods = Qt::NoModifier;
+    if (conControl) mods |= Qt::ControlModifier;
+    if (conMayus) mods |= Qt::ShiftModifier;
+
+    QWidget* donde = o.widget;
+    QPoint punto = donde->rect().center();
+
+    // En una fila se pulsa donde de verdad está esa fila, no en el centro de la
+    // lista: si no, se estaría pulsando siempre la de en medio.
+    if (o.fila >= 0) {
+        auto* lista = qobject_cast<ListaResultados*>(donde);
+        if (!lista) {
+            if (porque) *porque = QStringLiteral("eso no es una lista");
+            return false;
+        }
+        const QModelIndex idx = lista->model()->index(o.fila, 0);
+        lista->scrollTo(idx);
+        const QRect fila = lista->visualRect(idx);
+        if (!fila.isValid() || fila.isEmpty()) {
+            if (porque) *porque = QStringLiteral("esa fila no está a la vista");
+            return false;
+        }
+        donde = lista->viewport();
+        punto = fila.center();
+    }
+
+    pulsarRaton(donde, punto, mods, doble);
+    QApplication::processEvents();
+    return true;
+}
+
+bool Escenario::tecla(const QString& combinacion, QString* porque) {
+    int tecla = 0;
+    int mods = 0;
+    if (!leerCombinacion(combinacion, &tecla, &mods)) {
+        if (porque)
+            *porque = QStringLiteral("«%1» no es una combinación").arg(combinacion);
+        return false;
+    }
+
+    QWidget* donde = dondeVaLaTecla();
+
+    pulsarTecla(donde, static_cast<Qt::Key>(tecla),
+                static_cast<Qt::KeyboardModifiers>(mods));
+    QApplication::processEvents();
+    return true;
+}
+
+bool Escenario::escribir(const QString& texto, QString* porque) {
+    Q_UNUSED(porque);
+    QWidget* donde = dondeVaLaTecla();
+
+    // Letra a letra, como al teclear: un campo que reacciona a cada tecla
+    // -y el de Lemon lo hace- tiene que ver las mismas que veria de verdad.
+    //
+    // Con su codigo de tecla de verdad, no `Key_unknown`: un campo de texto de
+    // Qt mira el codigo antes que el texto, y con el desconocido no escribe
+    // nada.
+    for (const QChar c : texto) {
+        const auto codigo = static_cast<Qt::Key>(c.toUpper().unicode());
+        pulsarTecla(donde, codigo, Qt::NoModifier, QString(c));
+    }
+    QApplication::processEvents();
+    return true;
+}
+
+bool Escenario::rodar(const QString& selector, int cuanto, QString* porque) {
+    Objetivo o;
+    if (!resolver(selector, &o, porque)) return false;
+
+    QWheelEvent rueda(QPointF(o.widget->rect().center()),
+                      o.widget->mapToGlobal(o.widget->rect().center()), QPoint(),
+                      QPoint(0, cuanto), Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QApplication::sendEvent(o.widget, &rueda);
+    QApplication::processEvents();
+    return true;
+}
+
+bool Escenario::esperar(const QString& selector, int topeMs, QString* porque) {
+    QElapsedTimer reloj;
+    reloj.start();
+
+    QString ultimo;
+    // Sin dormir a ciegas: se mira el estado, se dejan correr los eventos, y se
+    // vuelve a mirar. Lo que tarda tiene siempre un estado observable.
+    while (reloj.elapsed() < topeMs) {
+        Objetivo o;
+        ultimo.clear();
+        if (resolver(selector, &o, &ultimo) && o.visible) return true;
+        // Estar y no verse es un caso distinto de no estar, y hay que decirlo:
+        // si no, el error queda en «no llegó:» y a averiguarlo uno mismo.
+        if (ultimo.isEmpty())
+            ultimo = QStringLiteral("está en la ventana, pero no se ve");
+        dejarCorrer(10);
+    }
+
+    if (porque)
+        *porque = QStringLiteral("se esperó %1 ms a «%2» y no llegó: %3")
+                      .arg(topeMs)
+                      .arg(selector, ultimo);
+    return false;
+}
+
+bool Escenario::leer(const QString& selector, QString* fuera, QString* porque) {
+    Objetivo o;
+    if (!resolver(selector, &o, porque)) return false;
+    if (fuera) *fuera = o.texto;
+    return true;
+}
+
+// ── comprobar ───────────────────────────────────────────────────────────────
+//
+// «footer contains "opens"», «list/selected is "notas.txt"», «details exists».
+bool Escenario::comprobar(const QString& condicion, QString* porque) {
+    const auto fallar = [&](const QString& texto) {
+        if (porque) *porque = texto;
+        return false;
+    };
+
+    static const QRegularExpression forma(
+        QStringLiteral("^(\\S+)\\s+(\\S+)(?:\\s+\"(.*)\")?\\s*$"));
+    const QRegularExpressionMatch m = forma.match(condicion.trimmed());
+    if (!m.hasMatch())
+        return fallar(QStringLiteral("«%1» no se entiende: se escribe "
+                                     "«<selector> contains \"…\"»")
+                          .arg(condicion));
+
+    const QString selector = m.captured(1);
+    QString verbo = m.captured(2).toLower();
+    const QString valor = m.captured(3);
+
+    static const QHash<QString, QString> kAlias = {
+        {QStringLiteral("contiene"), QStringLiteral("contains")},
+        {QStringLiteral("es"), QStringLiteral("is")},
+        {QStringLiteral("existe"), QStringLiteral("exists")},
+        {QStringLiteral("elegido"), QStringLiteral("selected")},
+        {QStringLiteral("visible"), QStringLiteral("visible")},
+    };
+    verbo = kAlias.value(verbo, verbo);
+
+    QString noEsta;
+    Objetivo o;
+    const bool hay = resolver(selector, &o, &noEsta);
+
+    if (verbo == QLatin1String("exists")) {
+        if (hay) return true;
+        return fallar(noEsta);
+    }
+    if (!hay) return fallar(noEsta);
+
+    if (verbo == QLatin1String("visible")) {
+        if (o.visible) return true;
+        return fallar(QStringLiteral("«%1» está, pero no se ve").arg(selector));
+    }
+    if (verbo == QLatin1String("selected")) {
+        if (o.elegido) return true;
+        return fallar(QStringLiteral("«%1” no está elegido").arg(selector));
+    }
+    if (verbo == QLatin1String("contains")) {
+        if (o.texto.contains(valor, Qt::CaseInsensitive)) return true;
+        return fallar(QStringLiteral("«%1» dice «%2», y se esperaba que "
+                                     "llevara «%3»")
+                          .arg(selector, o.texto, valor));
+    }
+    if (verbo == QLatin1String("is")) {
+        if (o.texto.compare(valor, Qt::CaseInsensitive) == 0) return true;
+        return fallar(QStringLiteral("«%1» dice «%2», y se esperaba «%3»")
+                          .arg(selector, o.texto, valor));
+    }
+    return fallar(QStringLiteral("«%1» no se sabe comprobar").arg(verbo));
+}
+
+QPixmap Escenario::retrato() const {
+    // De la ventana, no de la pantalla: detrás puede haber cualquier cosa,
+    // incluida información de quien corre las pruebas.
+    return m_ventana ? m_ventana->grab() : QPixmap();
+}
+
+bool Escenario::captura(const QString& archivo, QString* porque) {
+    if (!m_ventana) {
+        if (porque) *porque = QStringLiteral("no hay ventana");
+        return false;
+    }
+
+    const QPixmap foto = retrato();
+    if (foto.isNull()) {
+        if (porque) *porque = QStringLiteral("no se pudo retratar la ventana");
+        return false;
+    }
+    if (!foto.save(archivo, "PNG")) {
+        if (porque)
+            *porque = QStringLiteral("no se pudo guardar en %1").arg(archivo);
+        return false;
+    }
+    return true;
+}
+
+QJsonObject Escenario::estado() const {
+    QJsonObject o;
+    if (!m_ventana) return o;
+
+    static const QHash<int, QString> kModos = {
+        {int(VentanaLemon::Modo::Buscando), QStringLiteral("searching")},
+        {int(VentanaLemon::Modo::VistaPrevia), QStringLiteral("command-preview")},
+        {int(VentanaLemon::Modo::EnSesion), QStringLiteral("command-session")},
+        {int(VentanaLemon::Modo::Portapapeles), QStringLiteral("clipboard")},
+        {int(VentanaLemon::Modo::Destinos), QStringLiteral("destinations")},
+        {int(VentanaLemon::Modo::Aviso), QStringLiteral("notice")},
+    };
+    o.insert(QStringLiteral("mode"), kModos.value(int(m_ventana->modo())));
+    o.insert(QStringLiteral("visible"), m_ventana->isVisible());
+    o.insert(QStringLiteral("query"), m_ventana->consulta());
+
+    if (ListaResultados* lista = m_ventana->lista()) {
+        QJsonArray filas;
+        const ModeloResultados* modelo = lista->modelo();
+        for (int n = 0; n < modelo->rowCount(); ++n) {
+            const ModeloResultados::Fila& f = modelo->filaEn(n);
+            QJsonObject fila;
+            fila.insert(QStringLiteral("name"),
+                        f.tipo == ModeloResultados::TipoFila::Resultado
+                            ? f.resultado.nombre()
+                            : f.titulo);
+            fila.insert(QStringLiteral("header"),
+                        f.tipo == ModeloResultados::TipoFila::Cabecera);
+            fila.insert(QStringLiteral("selected"), lista->filaActual() == n);
+            filas.append(fila);
+        }
+        o.insert(QStringLiteral("rows"), filas);
+        o.insert(QStringLiteral("selectedCount"), lista->cuantosElegidos());
+    }
+    return o;
+}
+
+}  // namespace lemon

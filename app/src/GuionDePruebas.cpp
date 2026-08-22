@@ -1,0 +1,342 @@
+#include "GuionDePruebas.h"
+
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QRegularExpression>
+#include <QTextStream>
+
+#include "Escenario.h"
+
+namespace lemon {
+
+namespace {
+
+// Cuánto se espera como mucho cuando el caso no dice otra cosa.
+//
+// Cinco segundos: lo bastante para que una búsqueda o una animación lleguen en
+// una máquina lenta, y lo bastante poco para que una suite entera con algo roto
+// no se quede colgada media hora.
+constexpr int kTopeMs = 5000;
+
+QString canonico(const QString& verbo) {
+    static const QHash<QString, QString> kAlias = {
+        {QStringLiteral("nombre"), QStringLiteral("name")},
+        {QStringLiteral("pasos"), QStringLiteral("steps")},
+        {QStringLiteral("tecla"), QStringLiteral("key")},
+        {QStringLiteral("escribir"), QStringLiteral("type")},
+        {QStringLiteral("clic"), QStringLiteral("click")},
+        {QStringLiteral("rodar"), QStringLiteral("scroll")},
+        {QStringLiteral("esperar"), QStringLiteral("wait")},
+        {QStringLiteral("leer"), QStringLiteral("read")},
+        {QStringLiteral("captura"), QStringLiteral("screenshot")},
+        {QStringLiteral("estado"), QStringLiteral("state")},
+        {QStringLiteral("comprobar"), QStringLiteral("assert")},
+    };
+    return kAlias.value(verbo.toLower(), verbo.toLower());
+}
+
+// Quita las comillas de fuera, si las lleva.
+QString sinComillas(const QString& texto) {
+    QString t = texto.trimmed();
+    if (t.size() >= 2 && t.startsWith(QLatin1Char('"')) && t.endsWith(QLatin1Char('"')))
+        return t.mid(1, t.size() - 2);
+    return t;
+}
+
+bool esQueSi(const QString& v) {
+    const QString t = v.trimmed().toLower();
+    return t == QLatin1String("yes") || t == QLatin1String("si")
+           || t == QLatin1String("sí") || t == QLatin1String("true")
+           || t == QLatin1String("1");
+}
+
+}  // namespace
+
+QJsonObject PasoHecho::aJson() const {
+    QJsonObject o;
+    o.insert(QStringLiteral("verb"), paso.verbo);
+    o.insert(QStringLiteral("value"), paso.valor);
+    o.insert(QStringLiteral("line"), paso.linea);
+    o.insert(QStringLiteral("ok"), bien);
+    o.insert(QStringLiteral("ms"), ms);
+    if (!porque.isEmpty()) o.insert(QStringLiteral("why"), porque);
+    if (!leido.isEmpty()) o.insert(QStringLiteral("read"), leido);
+    if (!captura.isEmpty()) o.insert(QStringLiteral("screenshot"), captura);
+    if (!estado.isEmpty()) o.insert(QStringLiteral("state"), estado);
+    return o;
+}
+
+QJsonObject CasoHecho::aJson() const {
+    QJsonObject o;
+    o.insert(QStringLiteral("name"), nombre);
+    o.insert(QStringLiteral("file"), archivo);
+    o.insert(QStringLiteral("ok"), bien);
+    o.insert(QStringLiteral("ms"), ms);
+
+    QJsonArray lista;
+    for (const PasoHecho& p : pasos) lista.append(p.aJson());
+    o.insert(QStringLiteral("steps"), lista);
+    return o;
+}
+
+// ── leer ────────────────────────────────────────────────────────────────────
+
+Caso GuionDePruebas::leerTexto(const QString& texto, const QString& archivo,
+                               QString* porque) {
+    Caso caso;
+    caso.archivo = archivo;
+
+    const auto fallar = [&](int linea, const QString& que) {
+        if (porque)
+            *porque = QStringLiteral("%1:%2: %3").arg(archivo).arg(linea).arg(que);
+        return Caso{};
+    };
+
+    // «- key: Alt+Space» o «- click: list/row[name="x"] --double».
+    //
+    // Un verbo puede llevar guion en medio —«open-with»— y puede no llevar
+    // valor: «- state» es un paso entero.
+    static const QRegularExpression dePaso(
+        QStringLiteral("^-\\s*([A-Za-z][A-Za-z-]*)\\s*(?::\\s*(.*))?$"));
+    static const QRegularExpression deClave(
+        QStringLiteral("^([A-Za-z][A-Za-z-]*)\\s*:\\s*(.*)$"));
+
+    const QStringList lineas = texto.split(QLatin1Char('\n'));
+    bool dentroDePasos = false;
+
+    for (int n = 0; n < lineas.size(); ++n) {
+        QString l = lineas.at(n).trimmed();
+        if (l.isEmpty() || l.startsWith(QLatin1Char('#'))) continue;
+
+        // Un paso.
+        const QRegularExpressionMatch mp = dePaso.match(l);
+        if (mp.hasMatch()) {
+            if (!dentroDePasos)
+                return fallar(n + 1, QStringLiteral("un paso fuera de «steps:»"));
+
+            Paso p;
+            p.linea = n + 1;
+            p.verbo = canonico(mp.captured(1));
+            QString resto = mp.captured(2).trimmed();
+
+            // Las banderas van al final y no forman parte del valor.
+            for (const auto& par :
+                 {QPair<QString, bool*>{QStringLiteral("--double"), &p.doble},
+                  QPair<QString, bool*>{QStringLiteral("--doble"), &p.doble},
+                  QPair<QString, bool*>{QStringLiteral("--ctrl"), &p.conControl},
+                  QPair<QString, bool*>{QStringLiteral("--shift"), &p.conMayusculas},
+                  QPair<QString, bool*>{QStringLiteral("--mayus"), &p.conMayusculas}}) {
+                if (!resto.contains(par.first)) continue;
+                *par.second = true;
+                resto.remove(par.first);
+            }
+
+            static const QRegularExpression deTope(
+                QStringLiteral("--timeout\\s+(\\d+)"));
+            const QRegularExpressionMatch mt = deTope.match(resto);
+            if (mt.hasMatch()) {
+                p.topeMs = mt.captured(1).toInt();
+                resto.remove(mt.capturedStart(), mt.capturedLength());
+            }
+
+            p.valor = sinComillas(resto);
+            caso.pasos.append(p);
+
+            // `screenshot: yes` colgando del paso anterior no existe: la captura
+            // a mano es su propio paso, que es más fácil de leer.
+            continue;
+        }
+
+        // Una clave suelta: name, steps.
+        const QRegularExpressionMatch mc = deClave.match(l);
+        if (!mc.hasMatch())
+            return fallar(n + 1, QStringLiteral("no se entiende «%1»").arg(l));
+
+        const QString clave = canonico(mc.captured(1));
+        const QString valor = mc.captured(2).trimmed();
+
+        if (clave == QLatin1String("name")) {
+            caso.nombre = sinComillas(valor);
+        } else if (clave == QLatin1String("steps")) {
+            dentroDePasos = true;
+        } else if (clave == QLatin1String("screenshot")) {
+            // Marca el paso anterior.
+            if (caso.pasos.isEmpty())
+                return fallar(n + 1,
+                              QStringLiteral("«screenshot» sin ningún paso delante"));
+            caso.pasos.last().captura = esQueSi(valor);
+        } else {
+            return fallar(n + 1, QStringLiteral("«%1» no se sabe qué es").arg(clave));
+        }
+    }
+
+    if (caso.nombre.isEmpty()) caso.nombre = QFileInfo(archivo).completeBaseName();
+    if (caso.pasos.isEmpty()) {
+        if (porque)
+            *porque = QStringLiteral("%1: no hay ningún paso").arg(archivo);
+        return {};
+    }
+    return caso;
+}
+
+Caso GuionDePruebas::leerArchivo(const QString& ruta, QString* porque) {
+    QFile f(ruta);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (porque) *porque = QStringLiteral("no se pudo abrir %1").arg(ruta);
+        return {};
+    }
+    QTextStream in(&f);
+    in.setEncoding(QStringConverter::Utf8);
+    return leerTexto(in.readAll(), ruta, porque);
+}
+
+QStringList GuionDePruebas::casosEn(const QString& ruta) {
+    const QFileInfo info(ruta);
+    if (info.isFile()) return {info.absoluteFilePath()};
+    if (!info.isDir()) return {};
+
+    QStringList todos;
+    QDir d(ruta);
+    for (const QFileInfo& f :
+         d.entryInfoList({QStringLiteral("*.lemontest"), QStringLiteral("*.txt")},
+                         QDir::Files, QDir::Name))
+        todos.append(f.absoluteFilePath());
+    return todos;
+}
+
+// ── correr ──────────────────────────────────────────────────────────────────
+
+CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
+                                 const QString& carpetaCapturas,
+                                 const VerboDeFuera& m_extra) {
+    CasoHecho hecho;
+    hecho.nombre = caso.nombre;
+    hecho.archivo = caso.archivo;
+    hecho.bien = true;
+
+    QElapsedTimer total;
+    total.start();
+
+    // Las capturas se guardan con cuidado: una por paso hace reportes de
+    // cientos de megas que nadie abre. Solo en el paso que falla, en el
+    // anterior —el antes y el después es lo que dice qué pasó— y en los que el
+    // caso marca a mano.
+    const auto dondeGuardar = [&](int cual) -> QString {
+        QDir().mkpath(carpetaCapturas);
+        const QString nombre =
+            QStringLiteral("%1-%2.png")
+                .arg(QString(caso.nombre).replace(QRegularExpression(
+                         QStringLiteral("[^A-Za-z0-9]+")), QStringLiteral("-")))
+                .arg(cual, 3, 10, QLatin1Char('0'));
+        return QDir(carpetaCapturas).filePath(nombre);
+    };
+
+    const auto sacarCaptura = [&](int cual) -> QString {
+        if (carpetaCapturas.isEmpty()) return {};
+        const QString ruta = dondeGuardar(cual);
+        QString noSePudo;
+        if (!escenario.captura(ruta, &noSePudo)) return {};
+        return ruta;
+    };
+
+    // El retrato de antes de cada paso, en memoria.
+    //
+    // Cuando se sabe que un paso ha fallado, el estado de antes ya no existe:
+    // hay que haberlo retratado ya. Se guarda uno solo y solo se escribe en
+    // disco si el paso siguiente falla, que es cuando sirve de algo.
+    QPixmap antesDelPaso;
+
+    for (int n = 0; n < caso.pasos.size(); ++n) {
+        const Paso& p = caso.pasos.at(n);
+        PasoHecho ph;
+        ph.paso = p;
+
+        if (!carpetaCapturas.isEmpty()) antesDelPaso = escenario.retrato();
+
+        QElapsedTimer reloj;
+        reloj.start();
+
+        QString porque;
+        if (p.verbo == QLatin1String("key")) {
+            ph.bien = escenario.tecla(p.valor, &porque);
+        } else if (p.verbo == QLatin1String("type")) {
+            ph.bien = escenario.escribir(p.valor, &porque);
+        } else if (p.verbo == QLatin1String("click")) {
+            ph.bien = escenario.clic(p.valor, p.doble, p.conControl,
+                                     p.conMayusculas, &porque);
+        } else if (p.verbo == QLatin1String("scroll")) {
+            const QStringList trozos = p.valor.split(QLatin1Char(' '),
+                                                     Qt::SkipEmptyParts);
+            ph.bien = trozos.size() >= 2
+                      && escenario.rodar(trozos.first(), trozos.at(1).toInt(),
+                                         &porque);
+            if (trozos.size() < 2)
+                porque = QStringLiteral("se escribe «scroll: <selector> <cuánto>»");
+        } else if (p.verbo == QLatin1String("wait")) {
+            ph.bien = escenario.esperar(p.valor, p.topeMs > 0 ? p.topeMs : kTopeMs,
+                                        &porque);
+        } else if (p.verbo == QLatin1String("read")) {
+            ph.bien = escenario.leer(p.valor, &ph.leido, &porque);
+        } else if (p.verbo == QLatin1String("assert")) {
+            ph.bien = escenario.comprobar(p.valor, &porque);
+        } else if (p.verbo == QLatin1String("seed")
+                   || p.verbo == QLatin1String("open-with")
+                   || p.verbo == QLatin1String("lang")) {
+            // Los que necesitan el resto de Lemon, no solo la ventana. El
+            // guion no los sabe hacer: los hace quien lo llama.
+            if (m_extra) {
+                ph.bien = m_extra(p.verbo, p.valor, &ph.leido, &porque);
+            } else {
+                porque = QStringLiteral("«%1» no se puede desde aquí").arg(p.verbo);
+                ph.bien = false;
+            }
+        } else if (p.verbo == QLatin1String("state")) {
+            ph.estado = escenario.estado();
+            ph.bien = true;
+        } else if (p.verbo == QLatin1String("screenshot")) {
+            const QString donde = p.valor.isEmpty() ? sacarCaptura(n + 1) : p.valor;
+            if (!p.valor.isEmpty()) {
+                ph.bien = escenario.captura(p.valor, &porque);
+                ph.captura = ph.bien ? p.valor : QString();
+            } else {
+                ph.captura = donde;
+                ph.bien = !donde.isEmpty() || carpetaCapturas.isEmpty();
+            }
+        } else {
+            porque = QStringLiteral("«%1» no es un verbo").arg(p.verbo);
+            ph.bien = false;
+        }
+
+        ph.ms = reloj.elapsed();
+        ph.porque = porque;
+        // El estado después de cada paso: ya lo devuelve `state` y no cuesta
+        // nada, y es lo que hace legible un reporte.
+        if (ph.estado.isEmpty()) ph.estado = escenario.estado();
+
+        if (p.captura && ph.captura.isEmpty()) ph.captura = sacarCaptura(n + 1);
+
+        if (!ph.bien) {
+            // El que falla y el de antes. Sin el de antes no se ve qué pasó.
+            if (ph.captura.isEmpty()) ph.captura = sacarCaptura(n + 1);
+            if (!hecho.pasos.isEmpty() && hecho.pasos.last().captura.isEmpty()
+                && !antesDelPaso.isNull() && !carpetaCapturas.isEmpty()) {
+                const QString antes = dondeGuardar(n);
+                if (antesDelPaso.save(antes, "PNG"))
+                    hecho.pasos.last().captura = antes;
+            }
+            hecho.bien = false;
+            hecho.pasos.append(ph);
+            break;  // no se sigue: los pasos de después ya no significan nada
+        }
+
+        hecho.pasos.append(ph);
+    }
+
+    hecho.ms = total.elapsed();
+    return hecho;
+}
+
+}  // namespace lemon

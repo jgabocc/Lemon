@@ -102,6 +102,14 @@ private:
     Respuesta atenderAsociaciones(const Peticion& orden);
     Respuesta atenderFavoritos(const Peticion& orden);
     Respuesta atenderDestinos(const Peticion& orden);
+    // Probar la interfaz: `test` corre casos enteros, `ui` da un paso.
+    Respuesta atenderPruebas(const Peticion& orden);
+    Respuesta atenderUnPaso(const Peticion& orden);
+    // Al acabar un caso, el estado vuelve a como estaba: sin texto, sin
+    // seleccion, pestana Todo. El siguiente caso no puede heredar nada.
+    void dejarLaVentanaComoEstaba();
+    // Mete los archivos de una carpeta en el indice. Solo en modo de prueba.
+    bool sembrarParaPruebas(const QString& carpeta, QString* porque);
     Respuesta atenderIndice(const Peticion& orden);
     Respuesta atenderPortapapeles(const Peticion& orden);
     Respuesta atenderComandos(const Peticion& orden);

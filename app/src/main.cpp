@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QMessageBox>
 
 #include "Acciones.h"
@@ -23,6 +24,21 @@ int main(int argc, char** argv) {
     //                              se queda esperando junto al reloj.
     //   --nueva-carpeta <carpeta>  la pone la entrada del menú del clic derecho:
     //                              se crea la carpeta y se sale, sin ventana.
+    // ── modo de prueba ───────────────────────────────────────
+    //
+    // Se mira antes que nada, y a mano, porque de esto depende dónde vive todo
+    // lo demás: la carpeta de datos, la configuración y el nombre de la
+    // tubería. Cuando se lee con el analizador de opciones ya es tarde.
+    {
+        const QStringList args = QCoreApplication::arguments();
+        const int donde = args.indexOf(QStringLiteral("--pruebas"));
+        if (donde >= 0 && donde + 1 < args.size()) {
+            const QString carpeta = args.at(donde + 1);
+            QDir().mkpath(carpeta);
+            qputenv("LEMON_DATA_DIR", carpeta.toLocal8Bit());
+        }
+    }
+
     QCommandLineParser opciones;
     opciones.setApplicationDescription(
         QStringLiteral("Lemon — encuentra lo que hay en tu equipo."));
@@ -33,8 +49,15 @@ int main(int argc, char** argv) {
         QStringLiteral("nueva-carpeta"),
         QStringLiteral("Crea una carpeta nueva dentro de la que se indique."),
         QStringLiteral("carpeta"));
+    // Modo de prueba: su propia carpeta de datos, su propia configuracion y su
+    // propia tuberia. Una prueba no puede ensuciar el Lemon de quien la corre.
+    const QCommandLineOption enPruebas(
+        QStringLiteral("pruebas"),
+        QStringLiteral("Arranca con esa carpeta de datos, aislado del Lemon real."),
+        QStringLiteral("carpeta"));
     opciones.addOption(enBandeja);
     opciones.addOption(nuevaCarpeta);
+    opciones.addOption(enPruebas);
     opciones.addHelpOption();
     opciones.addVersionOption();
     opciones.process(app);

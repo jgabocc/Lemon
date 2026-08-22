@@ -152,6 +152,11 @@ public:
     void rehacerLaConfiguracion();
     void limpiarConsulta();
 
+    // Volver al punto de partida: sin texto, sin seleccion, pestana Todo y modo
+    // de busqueda. Lo usa la herramienta de pruebas entre un caso y el
+    // siguiente, y es lo mismo que hace un cierre normal.
+    void volverAEmpezar();
+
     // La fila elegida ahora mismo, o nada.
     const Resultado* loElegido() const;
     // Enseña unos resultados y actualiza pestañas y pie.

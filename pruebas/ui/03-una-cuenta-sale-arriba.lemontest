@@ -1,0 +1,13 @@
+# Una cuenta no necesita indice: se resuelve en el momento. Es el caso mas
+# barato que llena la lista de verdad.
+#
+# La fila se llama como el resultado, no como lo escrito: es lo que se copia al
+# pulsar Enter.
+
+name: Una cuenta escrita en la barra sale como resultado
+steps:
+  - type: "5*5"
+  - wait: list/row[name="25"]
+  - click: list/row[name="25"]
+  - assert: list/selected is "25"
+  - assert: footer contains "Enter"

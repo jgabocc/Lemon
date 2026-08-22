@@ -26,6 +26,25 @@ using namespace lemon;
 
 namespace {
 
+// Con cual se habla.
+//
+// `lemon test` **nunca** habla con el Lemon de quien lanza las pruebas: levanta
+// uno propio, con su carpeta de datos y su tuberia, y lo mata al terminar. Una
+// prueba puede borrar cosas, y las cosas de otro no se tocan.
+bool& esUnaPrueba() {
+    static bool suyo = false;
+    return suyo;
+}
+
+QString laTuberia() {
+    return esUnaPrueba() ? QStringLiteral("lemon-pruebas") : QStringLiteral("lemon");
+}
+
+// Donde vive el Lemon de mentira. Se borra al terminar.
+QString carpetaDeLaPrueba() {
+    return QDir(QDir::tempPath()).filePath(QStringLiteral("lemon-pruebas"));
+}
+
 QTextStream& salidaNormal() {
     static QTextStream s(stdout);
     return s;
@@ -65,13 +84,22 @@ bool levantarLemon() {
 
     // --bandeja: se levanta esperando, sin abrir la ventana en la cara de
     // nadie. Quien quiera la ventana ya la pedirá con `lemon show`.
-    if (!QProcess::startDetached(exe, {QStringLiteral("--bandeja")})) return false;
+    //
+    // Y si esto es una prueba, con su propia carpeta de datos: ese Lemon no ve
+    // el índice, ni los favoritos, ni la configuración de nadie.
+    QStringList conQue{QStringLiteral("--bandeja")};
+    if (esUnaPrueba()) {
+        QDir(carpetaDeLaPrueba()).removeRecursively();
+        QDir().mkpath(carpetaDeLaPrueba());
+        conQue << QStringLiteral("--pruebas") << carpetaDeLaPrueba();
+    }
+    if (!QProcess::startDetached(exe, conQue)) return false;
 
     QElapsedTimer reloj;
     reloj.start();
     while (reloj.elapsed() < 20000) {
         QLocalSocket sonda;
-        sonda.connectToServer(QStringLiteral("lemon"));
+        sonda.connectToServer(laTuberia());
         if (sonda.waitForConnected(200)) {
             sonda.abort();
             return true;
@@ -85,10 +113,14 @@ bool levantarLemon() {
 bool preguntarALemon(const Peticion& orden, Respuesta* fuera) {
     // Casi todo se contesta en un suspiro. Solo ejecutar un comando puede
     // tardar de verdad, y ahí sí se espera lo que haga falta.
-    const int espera = orden.nombre == QLatin1String("run") ? 10 * 60 * 1000 : 30 * 1000;
+    // Una suite de pruebas de interfaz tarda lo que tarde, igual que un comando
+    // largo: cada `wait` puede llegar a su tope de cinco segundos.
+    const bool puedeTardar = orden.nombre == QLatin1String("run")
+                             || orden.nombre == QLatin1String("test");
+    const int espera = puedeTardar ? 10 * 60 * 1000 : 30 * 1000;
 
     QLocalSocket tuberia;
-    tuberia.connectToServer(QStringLiteral("lemon"));
+    tuberia.connectToServer(laTuberia());
     if (!tuberia.waitForConnected(1500)) return false;
 
     tuberia.write(QJsonDocument(orden.aJson()).toJson(QJsonDocument::Compact));
@@ -156,6 +188,11 @@ int main(int argc, char** argv) {
     // `lemon` a secas abre la ventana.
     if (argumentos.isEmpty()) argumentos.append(QStringLiteral("show"));
 
+    // Probar la interfaz habla siempre con un Lemon de mentira.
+    esUnaPrueba() = argumentos.first() == QLatin1String("test")
+                    || argumentos.first() == QLatin1String("prueba")
+                    || argumentos.first() == QLatin1String("ui");
+
     Peticion orden;
     QString error;
     if (!analizarOrden(argumentos, &orden, &error)) {
@@ -213,5 +250,13 @@ int main(int argc, char** argv) {
 
     salidaNormal().flush();
     salidaDeErrores().flush();
+
+    // El Lemon de mentira se va con su carpeta. `ui` no lo cierra: sirve para
+    // dar pasos sueltos uno detrás de otro y depurar un caso que falla.
+    if (esUnaPrueba() && orden.nombre != QLatin1String("ui")) {
+        Peticion cerrar;
+        cerrar.nombre = QStringLiteral("quit");
+        preguntarALemon(cerrar, nullptr);
+    }
     return respuesta.codigo;
 }

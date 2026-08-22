@@ -1,0 +1,8 @@
+# **Este caso tiene que fallar.** Está aquí para comprobar que falla.
+#
+# Un selector que no encuentra nada nunca pasa de largo en silencio: una
+# herramienta de pruebas que se calla es peor que no tenerla.
+
+name: Un selector que no existe hace fallar el caso
+steps:
+  - click: esto-no-existe

@@ -1,0 +1,6 @@
+# **Este caso tiene que fallar.** Está aquí para comprobar que falla, y que al
+# fallar dice a qué estaba esperando y cuánto esperó.
+
+name: Una espera agotada falla y dice qué esperaba
+steps:
+  - wait: details --timeout 200
