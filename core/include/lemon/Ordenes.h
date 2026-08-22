@@ -10,6 +10,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
@@ -105,6 +106,18 @@ const DefinicionOrden* buscarOrden(const QString& nombre);
 // Entiende lo que se escribió en la consola. `argumentos` no incluye el nombre
 // del programa. Devuelve false y explica por qué si no se entiende.
 bool analizarOrden(const QStringList& argumentos, Peticion* fuera, QString* errorFuera);
+
+// El catálogo entero en JSON, tal cual: nombres, alias, banderas, sintaxis y
+// ejemplos.
+//
+// Lo usa `lemon help --json` y con eso se genera la página de la consola de la
+// wiki. Que salga de aquí y no de un texto escrito aparte es lo que hace que no
+// pueda quedarse vieja: una orden nueva aparece en la documentación sin que
+// nadie toque la documentación.
+QJsonArray catalogoEnJson();
+
+// Los códigos con los que sale la consola.
+QJsonArray codigosDeSalida();
 
 // La ayuda: la general, o la de una orden concreta.
 QString ayudaGeneral();

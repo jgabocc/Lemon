@@ -21,8 +21,9 @@ Over time it picked up things that were not in the plan and that are now part of
 what it is: running commands, a clipboard with memory, cropping the screen,
 installing tools, and choosing where each thing opens.
 
-**In numbers:** 30 test files with **384 tests** passing, 26 settings, 25
-console commands, 499 pieces of text in two languages.
+**In numbers:** 34 test files with **410 tests** passing, 26 settings, 27
+console commands, 507 pieces of text in two languages, and 6 interface cases
+that drive the real window.
 
 ---
 
@@ -306,8 +307,10 @@ otherwise look odd.
 
 ```powershell
 .\build.ps1 -Config Release          # builds and publishes the bridge
-.\run-tests.sh Release               # the 384 tests
+.\run-tests.sh Release               # the 410 tests
 .\build.ps1 -Config Release -Msi -Desktop   # the MSI, on the desktop
+.\build.ps1 -Config Release -Wiki           # the wiki, in build\wiki
+lemon test                                  # the interface cases
 ```
 
 **Installing asks for administrator**, and that is not a whim: reading a disk's
@@ -316,8 +319,32 @@ master file table and its change journal cannot be done without it.
 Tests that touch real disks **are skipped** if you are not elevated, and they say
 so. Tests that check text pin the language and the country: without that, what
 they check would depend on how whoever runs them has their machine set up.
-`VERIFY-WINDOWS.md` has the exact steps for checking by hand what cannot be
-automated.
+
+### The window tests
+
+`lemon test` opens a **separate** Lemon —its own data folder, its own pipe,
+never yours— and sends it steps written in text files
+(`pruebas/ui/*.lemontest`). Clicks and keys are injected into the widgets; the
+system mouse is not moved, so you can keep using the machine while they run.
+Elements are pointed at by name, never by position, and if a selector finds
+nothing the case fails.
+
+Each run leaves a one-page HTML report, with the failures at the top and open,
+and screenshots of the step that failed and the one before it. The last twenty
+runs are kept.
+
+**What this does not cover, on purpose**: the opening animation and how smooth
+it is, the global shortcut, the density per monitor, the Explorer right-click
+menu and the installer. That is still checking by hand, and `VERIFY-WINDOWS.md`
+has the exact steps.
+
+### The wiki
+
+`build.ps1 -Wiki` generates fourteen pages —seven per language— from the
+documents in this repository, from the console's command catalogue and from the
+`lemon-core` headers. The text still lives in Markdown and under version
+control: nobody edits HTML by hand. It carries its own search, asks nothing of
+any server and opens from a USB stick.
 
 ### The installer
 
@@ -353,7 +380,9 @@ Updating over a previous installation **does not lose the index or the settings*
 ## 8. What comes next
 
 The two debts that were blocking everything else **are closed and measured**
-(§3 and §4).
+(§3 and §4). Phases **T1** (automating the interface), **T2** (the test report)
+and **W** (the wiki) are closed too: §6 says what they do and `PROGRESS.md` what
+was measured.
 
 ### The order
 
@@ -400,6 +429,7 @@ whole history is in `PROGRESS.md`, which **is never edited backwards**.
 | `PROGRESS.md` | The diary: what was done in each phase, what was measured, what was decided and why. Never rewritten. | Up to date · Spanish |
 | `MACROS.md` | The specification for phase 2, which is next. **No code yet.** | Up to date · Spanish |
 | `VERIFY-WINDOWS.md` | What has to be checked by hand, with administrator rights. | Up to date · Spanish |
+| The wiki | Not a document: it is **generated** from the four above with `build.ps1 -Wiki`. Never edited. | Rebuilt on every build |
 
 ### Which language each one is in
 

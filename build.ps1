@@ -16,7 +16,10 @@ param(
   [switch]$Desktop,
   [string]$MsiOut = '',
   # El idioma de las pantallas del instalador.
-  [string]$Culture = 'es-ES'
+  [string]$Culture = 'es-ES',
+  # La wiki, generada del repositorio. Nadie edita HTML a mano.
+  [switch]$Wiki,
+  [string]$WikiOut = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -107,6 +110,23 @@ if (-not $SinPuente) {
 }
 
 Write-Host "OK -> $build"
+
+# ---------------------------------------------------------------------------
+# La wiki
+# ---------------------------------------------------------------------------
+#
+# El texto vive en Markdown, en el repositorio, versionado. La wiki se genera:
+# si fuera la fuente, se editaria en el navegador, dejaria de estar en Git y se
+# desincronizaria del codigo en un mes.
+if ($Wiki) {
+  $generador = Join-Path $build 'bin\lemon-wiki.exe'
+  if (-not (Test-Path $generador)) { throw "Falta $generador" }
+
+  if (-not $WikiOut) { $WikiOut = Join-Path $root 'build\wiki' }
+  & $generador --from $root --to $WikiOut
+  if ($LASTEXITCODE -ne 0) { throw 'Fallo la construccion de la wiki' }
+  Write-Host "OK  $WikiOut"
+}
 
 # ---------------------------------------------------------------------------
 # El instalador

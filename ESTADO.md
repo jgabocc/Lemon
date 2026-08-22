@@ -21,8 +21,9 @@ Con el tiempo se le fueron sumando cosas que no estaban en el plan y que hoy son
 parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
 pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
-**En números:** 30 archivos de pruebas con **384 pruebas** que pasan, 26 opciones
-de configuración, 25 órdenes de consola, 499 textos en dos idiomas.
+**En números:** 34 archivos de pruebas con **410 pruebas** que pasan, 26 opciones
+de configuración, 27 órdenes de consola, 507 textos en dos idiomas, y 6 casos de
+interfaz que manejan la ventana de verdad.
 
 ---
 
@@ -311,8 +312,10 @@ otro modo parecerían raras.
 
 ```powershell
 .\build.ps1 -Config Release          # compila y publica el puente
-.\run-tests.sh Release               # las 384 pruebas
+.\run-tests.sh Release               # las 410 pruebas
 .\build.ps1 -Config Release -Msi -Desktop   # el MSI, en el escritorio
+.\build.ps1 -Config Release -Wiki           # la wiki, en build\wiki
+lemon test                                  # los casos de interfaz
 ```
 
 **Instalar pide administrador**, y no es un capricho: leer la tabla maestra de un
@@ -320,8 +323,33 @@ disco y su diario de cambios no se puede sin ello.
 
 Las pruebas que tocan discos de verdad **se saltan** si no corres elevado, y lo
 dicen. Las que comprueban textos fijan idioma y país: sin eso, lo que comprueban
-dependería de cómo tenga configurado el equipo quien las lanza. `VERIFY-WINDOWS.md` tiene los pasos exactos para comprobar a mano lo que
-no se puede automatizar.
+dependería de cómo tenga configurado el equipo quien las lanza.
+
+### Las pruebas de la ventana
+
+`lemon test` abre un Lemon **aparte** —su propia carpeta de datos, su propia
+tubería, nunca el tuyo— y le manda pasos escritos en archivos de texto
+(`pruebas/ui/*.lemontest`). Los clics y las teclas se inyectan en los widgets;
+no se mueve el ratón del sistema, así que puedes seguir usando el equipo
+mientras corren. Los elementos se señalan por nombre, nunca por posición, y si
+un selector no encuentra nada el caso falla.
+
+Cada ejecución deja un reporte HTML de una página, con los fallos arriba y
+abiertos, y capturas del paso que falló y del anterior. Se guardan las veinte
+últimas.
+
+**Lo que esto no cubre, a propósito**: la animación de apertura y su fluidez, el
+atajo global, la densidad por monitor, el menú del clic derecho del Explorador y
+el instalador. Eso sigue siendo comprobación a mano, y `VERIFY-WINDOWS.md` tiene
+los pasos exactos.
+
+### La wiki
+
+`build.ps1 -Wiki` genera catorce páginas —siete por idioma— a partir de los
+documentos de este repositorio, del catálogo de órdenes de la consola y de las
+cabeceras de `lemon-core`. El texto sigue viviendo en Markdown y versionado:
+nadie edita HTML a mano. Lleva su propio buscador, no pide nada a ningún
+servidor y se abre desde un pendrive.
 
 ### El instalador
 
@@ -358,6 +386,9 @@ configuración**.
 ## 8. Qué sigue
 
 Las dos deudas que bloqueaban lo demás **están cerradas y medidas** (§3 y §4).
+Las fases **T1** (automatizar la interfaz), **T2** (el reporte de las pruebas) y
+**W** (la wiki) también están cerradas: §6 cuenta qué hacen y `PROGRESS.md` qué
+se midió.
 
 ### El orden
 
@@ -404,6 +435,7 @@ historia entera está en `PROGRESS.md`, que **no se edita hacia atrás**.
 | `PROGRESS.md` | El diario: qué se hizo en cada fase, qué se midió, qué se decidió y por qué. No se reescribe. | Al día |
 | `MACROS.md` | La especificación de la fase 2, que es la siguiente. **Todavía no hay código.** | Al día |
 | `VERIFY-WINDOWS.md` | Lo que hay que comprobar a mano, con permisos de administrador. | Al día |
+| La wiki | No es un documento: se **genera** de los cuatro de arriba con `build.ps1 -Wiki`. No se edita. | Se rehace en cada construcción |
 
 ### En qué idioma está cada uno
 

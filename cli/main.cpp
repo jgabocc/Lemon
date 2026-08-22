@@ -179,6 +179,29 @@ int main(int argc, char** argv) {
         return salida::bien;
     }
 
+    // `lemon help --json`: el catalogo entero, sin hablar con nadie.
+    //
+    // De aqui sale la pagina de la consola de la wiki, y por eso no puede
+    // quedarse vieja: una orden nueva aparece en la documentacion sin que nadie
+    // toque la documentacion.
+    if (!argumentos.isEmpty()
+        && (argumentos.first() == QLatin1String("help")
+            || argumentos.first() == QLatin1String("ayuda"))) {
+        if (argumentos.contains(QStringLiteral("--json"))) {
+            QJsonObject todo;
+            todo.insert(QStringLiteral("version"), QStringLiteral(LEMON_VERSION));
+            todo.insert(QStringLiteral("commands"), catalogoEnJson());
+            todo.insert(QStringLiteral("exitCodes"), codigosDeSalida());
+            salidaNormal() << QString::fromUtf8(
+                QJsonDocument(todo).toJson(QJsonDocument::Indented));
+        } else {
+            salidaNormal() << (argumentos.size() > 1 ? ayudaDe(argumentos.at(1))
+                                                     : ayudaGeneral());
+        }
+        salidaNormal().flush();
+        return salida::bien;
+    }
+
     if (argumentos.contains(QStringLiteral("--version"))) {
         salidaNormal() << QStringLiteral("Lemon %1\n").arg(QStringLiteral(LEMON_VERSION));
         salidaNormal().flush();

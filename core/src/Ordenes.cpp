@@ -444,6 +444,55 @@ Respuesta Respuesta::error(const QString& texto, int codigo) {
 
 // ── la ayuda ────────────────────────────────────────────────────────────────
 
+QJsonArray catalogoEnJson() {
+    QJsonArray todas;
+    for (const DefinicionOrden& d : catalogoDeOrdenes()) {
+        QJsonObject o;
+        o.insert(QStringLiteral("name"), d.nombre);
+        o.insert(QStringLiteral("what"), d.queHace);
+        o.insert(QStringLiteral("usage"), d.comoSeUsa);
+        o.insert(QStringLiteral("minArgs"), d.argumentosMinimos);
+        o.insert(QStringLiteral("maxArgs"), d.argumentosMaximos);
+        o.insert(QStringLiteral("aliases"), QJsonArray::fromStringList(d.alias));
+
+        QJsonArray banderas;
+        for (const Opcion& op : d.opciones) {
+            QJsonObject b;
+            b.insert(QStringLiteral("name"), op.nombre);
+            b.insert(QStringLiteral("what"), op.queHace);
+            b.insert(QStringLiteral("takesValue"), op.llevaValor);
+            if (op.llevaValor)
+                b.insert(QStringLiteral("value"), op.ejemploDelValor);
+            b.insert(QStringLiteral("aliases"), QJsonArray::fromStringList(op.alias));
+            banderas.append(b);
+        }
+        o.insert(QStringLiteral("flags"), banderas);
+        o.insert(QStringLiteral("examples"), QJsonArray::fromStringList(d.ejemplos));
+        todas.append(o);
+    }
+    return todas;
+}
+
+// Los codigos con los que sale la consola, para poder documentarlos sin
+// copiarlos a mano.
+QJsonArray codigosDeSalida() {
+    QJsonArray todos;
+    const QList<QPair<int, QString>> cuales = {
+        {salida::bien, QStringLiteral("ok")},
+        {salida::fallo, QStringLiteral("failed")},
+        {salida::malEscrito, QStringLiteral("misspelled")},
+        {salida::noEsta, QStringLiteral("not-found")},
+        {salida::sinLemon, QStringLiteral("no-lemon")},
+    };
+    for (const auto& c : cuales) {
+        QJsonObject o;
+        o.insert(QStringLiteral("code"), c.first);
+        o.insert(QStringLiteral("meaning"), c.second);
+        todos.append(o);
+    }
+    return todos;
+}
+
 QString ayudaGeneral() {
     QString t;
     t += T(Txt::ayuda_cabecera) + QStringLiteral("\n\n");

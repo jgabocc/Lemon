@@ -1071,3 +1071,175 @@ calcula una vez y después se ordenan índices.
 
 **383 pruebas verdes.** Doce nuevas.
 
+
+## Fase T1 — Automatizar la interfaz
+
+Había 384 pruebas y **ninguna tocaba la ventana**. Todo lo de la interfaz se
+comprobaba a mano o no se comprobaba, y ya se había colado un fallo de ese tipo
+—las asociaciones se guardaban y al pulsar Enter no las miraba nadie— con
+`lemon-core` verde todo el rato.
+
+### La decisión que hace que sirva
+
+**Los eventos se inyectan en los widgets, no se mueve el ratón del sistema.** Un
+`SendInput` falla si alguien toca el ratón, no corre sin escritorio interactivo,
+no deja correr dos pruebas a la vez y es lento.
+
+Y **sin traerse Qt Test al binario que se entrega**: `QTest::mouseClick` hace
+exactamente esto, pero enlazar una biblioteca de pruebas dentro del programa del
+usuario no tiene defensa. Son veinte líneas de `QMouseEvent` y `QKeyEvent`.
+
+### El selector
+
+**Nunca por posición.** Una prueba que dice «la tercera fila» se rompe cuando
+cambia el orden, y el orden depende de lo que usa cada uno. Se señala por nombre
+estable puesto con `setObjectName`, más un camino:
+
+```
+search                          list/row[name="notas.txt"]
+list                            list/selected
+footer, tabs, details, settings, commands
+```
+
+Y **si un selector no encuentra nada, el caso falla**. Nunca pasa de largo.
+
+### Esperar sin dormir
+
+Nada de `sleep`. `wait` mira el estado, deja correr los eventos y vuelve a
+mirar, con un tope. Una prueba con esperas fijas es una prueba que falla en la
+máquina de otro.
+
+### Los casos
+
+Un archivo de texto con pasos, no código: así lo escribe quien prueba y no solo
+quien compila. Verbos en inglés con los de siempre en español como alias, por lo
+mismo que la consola.
+
+### Aislamiento
+
+`lemon.exe --pruebas <carpeta>` usa su propia carpeta de datos y su propia
+tubería; `lemon test` levanta **ese** Lemon, nunca el tuyo, y lo mata al acabar.
+Una prueba puede borrar cosas.
+
+### Lo que cazó el primer día
+
+**El selector de destinos de la fase A no se veía.** La regla de visibilidad
+estaba escrita al revés —«todo menos buscar y el portapapeles»— así que
+Ctrl+Enter escondía la lista y en su sitio aparecía el panel de comandos, vacío.
+Es exactamente la clase de fallo que esta herramienta existe para encontrar: el
+núcleo estaba bien, el cable estaba mal.
+
+Y tres más, todas del propio modo de prueba: el Lemon de prueba **se ponía a
+escanear los discos enteros** (carpeta vacía = primera vez), salía **la
+bienvenida** por delante esperando clics que nadie iba a dar, y un caso dejaba al
+siguiente la ventana escondida porque Escape cierra.
+
+### Qué NO cubre, escrito a propósito
+
+Esto prueba la lógica de Lemon, no que Windows entregue el clic donde uno cree.
+Siguen siendo comprobación a mano, en `VERIFY-WINDOWS.md`: **la animación de
+apertura y su fluidez, el atajo global, la densidad por monitor, el menú del clic
+derecho del Explorador y el instalador.** Está escrito en la cabecera de
+`Escenario.h` y en el pie de cada reporte, para que nadie dé por cubierto lo que
+no lo está.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas que tocaban la ventana, antes | **ninguna** |
+| casos de interfaz, ahora | 6 verdes y 2 que tienen que fallar |
+| la suite entera de interfaz | **~2 s** |
+| fallos de verdad encontrados el primer día | **4** |
+
+---
+
+## Fase T2 — El reporte de las pruebas
+
+Un HTML de una página por ejecución, para leerlo sin tener el repositorio
+delante. Es lo que se le enseña a alguien que pregunta si funciona.
+
+- **Sin nada de fuera**: ni CDN, ni fuentes descargadas, ni analíticas. Se abre
+  desde un pendrive y desde una máquina sin internet. Hay una prueba que lo
+  comprueba sobre el HTML generado, no sobre la intención.
+- **Los fallos arriba, y abiertos.** Los que pasaron, plegados. Nadie abre esto
+  para leer lo que salió bien.
+- Un fallo enseña el paso, lo que se esperaba, lo que había, y el archivo y la
+  línea donde está escrito.
+- **Las capturas, con cuidado.** Solo en el paso que falla y **en el anterior**
+  —el antes y el después es lo que dice qué pasó— y en los que el caso marca a
+  mano. Nunca en el resto: una por paso hace reportes de cientos de megas que
+  nadie abre. Y al lado, como archivos, no incrustadas.
+- **De la ventana de Lemon, no del escritorio.** Detrás puede haber cualquier
+  cosa, incluida información de quien corre las pruebas.
+- Cada ejecución a su carpeta con la fecha por nombre, y una página que enseña
+  las últimas con **tope de veinte**: al pasarlo se borran las viejas con sus
+  capturas.
+
+**Decisión propia:** el «antes» se retrata **en memoria antes de cada paso** y
+solo se escribe en disco si el siguiente falla. Cuando se sabe que un paso ha
+fallado, el estado de antes ya no existe: hay que haberlo retratado ya.
+
+---
+
+## Fase W — La wiki
+
+Siete páginas por idioma, generadas del repositorio con `build.ps1 -Wiki`.
+
+**El texto sigue viviendo en Markdown, en el repositorio, versionado.** La wiki
+se genera; nadie edita HTML a mano. Si la wiki fuera la fuente, se editaría en el
+navegador, dejaría de estar en Git y se desincronizaría del código en un mes. Así
+un cambio de documentación viaja en el mismo commit que el cambio que documenta.
+
+### Lo que no sale de un texto
+
+- **La referencia de la consola sale del propio catálogo de órdenes.** Una orden
+  nueva aparece en la wiki sin que nadie toque la wiki, con su sintaxis, sus
+  banderas, sus alias y sus ejemplos. Hay una prueba que recorre el catálogo y
+  comprueba que están todas.
+- **La referencia del código sale de las cabeceras de `lemon-core`.** Una
+  referencia escrita a mano miente a las tres semanas.
+- Y de paso, `lemon help --json` vuelca el catálogo entero: sirve para esto y
+  para la wiki de cualquier versión futura.
+
+### Cómo es
+
+- **Un archivo por página**, enlazadas. Nada de una página de 400 KB.
+- **Buscador propio**, JavaScript sobre un JSON generado al construir. No hay
+  servidor. Es lo mínimo que se espera de la documentación de un buscador, y
+  pliega acentos como Lemon: «configuracion» encuentra «configuración».
+- **Sin nada externo.** Ni CDN, ni fuentes de Google, ni analíticas.
+- **Bilingüe**, con la inglesa como referencia, y el selector conserva la página
+  donde estás.
+- Enlace permanente por sección, con ancla estable: es lo que se manda cuando
+  alguien dice «mira esto».
+
+### Decisiones propias
+
+- *El conversor de Markdown está escrito aquí.* La regla de siempre sigue en pie:
+  no se añaden dependencias sin justificarlas, y para encabezados, listas, tablas
+  y bloques de código no hace falta ninguna. Qt trae `QTextDocument::setMarkdown`,
+  que también convertiría, pero su salida lleva estilos incrustados en cada
+  etiqueta y pelearía con la hoja de estilo en cada párrafo.
+- *Doxygen se queda fuera.* La referencia sale de las cabeceras con un lector
+  propio de veinte líneas. Traer una herramienta que puede no estar instalada
+  para que `build.ps1 -Wiki` a veces funcione y a veces no, no sale a cuenta.
+- *Las tipografías son las del sistema.* Las de Lemon van dentro del programa
+  como recursos; traerlas aquí sería incrustarlas en cada página o pedirlas a un
+  servidor, que es justo lo que no se hace.
+- *Los cuatro documentos se quedan donde están.* No hay ningún archivo de
+  redirección en la raíz porque no se ha movido nada: la wiki los **presenta**,
+  no los sustituye. `Lemon.md` sigue mandando.
+
+### Medido
+
+| | |
+|---|---|
+| páginas | **14** (siete por idioma) |
+| construir dos veces seguidas | **idéntico**, byte a byte |
+| enlaces rotos | **0** |
+| peticiones a un dominio de fuera | **0** |
+| órdenes de la consola que faltan en la wiki | **0**, y hay quien lo vigila |
+
+**410 pruebas verdes.** Veintiséis nuevas entre las tres fases.
+

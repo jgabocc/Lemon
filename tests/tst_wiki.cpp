@@ -1,0 +1,235 @@
+// La wiki: que se pueda construir, que no mienta y que no llame a nadie.
+//
+// Lo que se comprueba aquí es lo que la haría inútil: un enlace roto, una
+// petición a un dominio de fuera, una construcción que da algo distinto cada
+// vez, o una orden nueva de la consola que no aparece porque alguien se olvidó
+// de escribirla dos veces.
+#include <QDir>
+#include <QFile>
+#include <QRegularExpression>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "Markdown.h"
+#include "Paginas.h"
+#include "Plantilla.h"
+#include "lemon/Ordenes.h"
+#include "prueba.h"
+
+using namespace lemon;
+
+namespace {
+
+QString leer(const QString& ruta) {
+    QFile f(ruta);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
+    return QString::fromUtf8(f.readAll());
+}
+
+QString raizDelProyecto() { return QString::fromUtf8(LEMON_FUENTES); }
+
+}  // namespace
+
+class PruebaWiki : public QObject {
+    Q_OBJECT
+
+private slots:
+    void elMarkdownSeConvierteEnteroYBien();
+    void losTitulosTienenEnlacePermanenteYEstable();
+    void construirDosVecesDaExactamenteLoMismo();
+    void ningunEnlaceRotoNiAnclaQueNoExista();
+    void ningunaPeticionAUnDominioDeFuera();
+    void unaOrdenNuevaApareceSinTocarLaWiki();
+    void lasDosLenguasTienenLasMismasPaginas();
+};
+
+void PruebaWiki::elMarkdownSeConvierteEnteroYBien() {
+    QList<Seccion> secciones;
+    const QString html = Markdown::aHtml(QStringLiteral(R"(# Título
+
+Un párrafo con **fuerte**, *énfasis*, `código` y un [enlace](otra.html).
+
+## Una lista
+
+- uno
+- dos
+
+1. primero
+2. segundo
+
+> Una cita.
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+```
+un bloque
+con **asteriscos** que no son negrita
+```
+
+---
+)"),
+                                         &secciones);
+
+    QVERIFY(html.contains(QStringLiteral("<h1 id=\"titulo\"")));
+    QVERIFY(html.contains(QStringLiteral("<strong>fuerte</strong>")));
+    QVERIFY(html.contains(QStringLiteral("<em>énfasis</em>")));
+    QVERIFY(html.contains(QStringLiteral("<code>código</code>")));
+    QVERIFY(html.contains(QStringLiteral("<a href=\"otra.html\">enlace</a>")));
+    QVERIFY(html.contains(QStringLiteral("<ul>")));
+    QVERIFY(html.contains(QStringLiteral("<ol>")));
+    QVERIFY(html.contains(QStringLiteral("<blockquote>")));
+    QVERIFY(html.contains(QStringLiteral("<table>")));
+    QVERIFY(html.contains(QStringLiteral("<th>a</th>")));
+    QVERIFY(html.contains(QStringLiteral("<hr>")));
+
+    // Dentro de un bloque de código no hay negrita: hay asteriscos.
+    QVERIFY(html.contains(QStringLiteral("con **asteriscos**")));
+
+    QCOMPARE(secciones.size(), 2);
+    QCOMPARE(secciones.first().ancla, QStringLiteral("titulo"));
+}
+
+// El enlace permanente es lo que se manda por ahí cuando alguien dice «mira
+// esto». Si cambia, el enlace se rompe.
+void PruebaWiki::losTitulosTienenEnlacePermanenteYEstable() {
+    QCOMPARE(Markdown::anclaDe(QStringLiteral("Cómo está hecho")),
+             QStringLiteral("como-esta-hecho"));
+    // Con acentos o sin ellos, el mismo: se pliega como se pliega todo en Lemon.
+    QCOMPARE(Markdown::anclaDe(QStringLiteral("Como esta hecho")),
+             Markdown::anclaDe(QStringLiteral("Cómo está hecho")));
+    // Y la puntuación no deja guiones colgando.
+    QCOMPARE(Markdown::anclaDe(QStringLiteral("4. Rendimiento —")),
+             QStringLiteral("4-rendimiento"));
+}
+
+void PruebaWiki::construirDosVecesDaExactamenteLoMismo() {
+    QTemporaryDir uno, dos;
+    QVERIFY(uno.isValid() && dos.isValid());
+
+    QString porque;
+    QVERIFY2(Paginas::construir(raizDelProyecto(), uno.path(), &porque) > 0,
+             qPrintable(porque));
+    QVERIFY2(Paginas::construir(raizDelProyecto(), dos.path(), &porque) > 0,
+             qPrintable(porque));
+
+    // Byte a byte. Si algo cambiara entre dos construcciones seguidas —una
+    // fecha, un orden que depende de un hash— cada commit traería un diff
+    // entero de la wiki y nadie podría ver qué cambió de verdad.
+    QDirIterator it(uno.path(), QDir::Files, QDirIterator::Subdirectories);
+    int cuantos = 0;
+    while (it.hasNext()) {
+        const QString a = it.next();
+        const QString rel = QDir(uno.path()).relativeFilePath(a);
+        const QString b = QDir(dos.path()).filePath(rel);
+        QVERIFY2(QFile::exists(b), qPrintable(rel));
+        QCOMPARE(leer(a), leer(b));
+        ++cuantos;
+    }
+    QVERIFY(cuantos > 10);
+}
+
+void PruebaWiki::ningunEnlaceRotoNiAnclaQueNoExista() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString porque;
+    QVERIFY2(Paginas::construir(raizDelProyecto(), dir.path(), &porque) > 0,
+             qPrintable(porque));
+
+    static const QRegularExpression deEnlace(
+        QStringLiteral("(?:href|src)=\"([^\"#:]+)(#[^\"]*)?\""));
+
+    QStringList rotos;
+    QDirIterator it(dir.path(), {QStringLiteral("*.html")}, QDir::Files,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString archivo = it.next();
+        const QDir suya = QFileInfo(archivo).absoluteDir();
+        const QString html = leer(archivo);
+
+        auto cada = deEnlace.globalMatch(html);
+        while (cada.hasNext()) {
+            const QString destino = cada.next().captured(1);
+            if (destino.isEmpty()) continue;
+            if (!QFileInfo::exists(suya.absoluteFilePath(destino)))
+                rotos.append(QStringLiteral("%1 → %2")
+                                 .arg(QFileInfo(archivo).fileName(), destino));
+        }
+    }
+    QVERIFY2(rotos.isEmpty(), qPrintable(rotos.join(QStringLiteral("\n"))));
+}
+
+// Se abre sin internet y se puede meter en el paquete del producto.
+void PruebaWiki::ningunaPeticionAUnDominioDeFuera() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString porque;
+    QVERIFY(Paginas::construir(raizDelProyecto(), dir.path(), &porque) > 0);
+
+    QStringList culpables;
+    QDirIterator it(dir.path(), {QStringLiteral("*.html"), QStringLiteral("*.css"),
+                                 QStringLiteral("*.js")},
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString archivo = it.next();
+        const QString texto = leer(archivo);
+        // Se miran las peticiones, no las menciones: un enlace dentro de un
+        // párrafo es texto, y una etiqueta que trae algo de fuera no lo es.
+        static const QRegularExpression trae(
+            QStringLiteral("(?:src|href)=\"https?://|@import|fonts\\.googleapis"));
+        if (trae.match(texto).hasMatch())
+            culpables.append(QFileInfo(archivo).fileName());
+    }
+    QVERIFY2(culpables.isEmpty(), qPrintable(culpables.join(QStringLiteral(", "))));
+}
+
+// La página de la consola sale del propio catálogo. Es lo que hace que no pueda
+// quedarse vieja.
+void PruebaWiki::unaOrdenNuevaApareceSinTocarLaWiki() {
+    const QString md = Paginas::consolaEnMarkdown(QStringLiteral("en"));
+
+    for (const DefinicionOrden& d : catalogoDeOrdenes()) {
+        QVERIFY2(md.contains(QStringLiteral("## %1").arg(d.nombre)),
+                 qPrintable(QStringLiteral("la wiki no nombra «%1»").arg(d.nombre)));
+        QVERIFY2(md.contains(d.comoSeUsa),
+                 qPrintable(QStringLiteral("falta cómo se usa «%1»").arg(d.nombre)));
+        // Y sus alias, que valen y van a seguir valiendo: si no salen, nadie
+        // sabe que existen.
+        for (const QString& a : d.alias)
+            QVERIFY2(md.contains(QStringLiteral("`%1`").arg(a)),
+                     qPrintable(QStringLiteral("falta el alias «%1»").arg(a)));
+    }
+
+    // Y los códigos de salida, que es lo que mira un script.
+    for (const QJsonValue& v : codigosDeSalida())
+        QVERIFY(md.contains(QStringLiteral("`%1`")
+                                .arg(v.toObject().value(QStringLiteral("code")).toInt())));
+}
+
+// Media wiki en cada idioma es peor que ninguna, y no se ve hasta que alguien
+// la abre.
+void PruebaWiki::lasDosLenguasTienenLasMismasPaginas() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString porque;
+    QVERIFY(Paginas::construir(raizDelProyecto(), dir.path(), &porque) > 0);
+
+    const QStringList en =
+        QDir(QDir(dir.path()).filePath(QStringLiteral("en"))).entryList(QDir::Files,
+                                                                       QDir::Name);
+    const QStringList es =
+        QDir(QDir(dir.path()).filePath(QStringLiteral("es"))).entryList(QDir::Files,
+                                                                       QDir::Name);
+    QVERIFY(!en.isEmpty());
+    QCOMPARE(en, es);
+
+    // Y el selector de idioma conserva la página donde estás.
+    const QString html =
+        leer(QDir(dir.path()).filePath(QStringLiteral("en/cli.html")));
+    QVERIFY(html.contains(QStringLiteral("../es/cli.html")));
+}
+
+LEMON_PRUEBA(PruebaWiki);
+
+#include "tst_wiki.moc"
