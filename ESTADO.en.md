@@ -21,9 +21,9 @@ Over time it picked up things that were not in the plan and that are now part of
 what it is: running commands, a clipboard with memory, cropping the screen,
 installing tools, and choosing where each thing opens.
 
-**In numbers:** 34 test files with **410 tests** passing, 26 settings, 27
+**In numbers:** 34 test files with **411 tests** passing, 26 settings, 27
 console commands, 507 pieces of text in two languages, and 6 interface cases
-that drive the real window.
+that drive the real window —plus 3 that have to fail—.
 
 ---
 
@@ -307,7 +307,7 @@ otherwise look odd.
 
 ```powershell
 .\build.ps1 -Config Release          # builds and publishes the bridge
-.\run-tests.sh Release               # the 410 tests
+.\run-tests.sh Release               # the 411 tests
 .\build.ps1 -Config Release -Msi -Desktop   # the MSI, on the desktop
 .\build.ps1 -Config Release -Wiki           # the wiki, in build\wiki
 lemon test                                  # the interface cases

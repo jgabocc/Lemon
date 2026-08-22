@@ -6,6 +6,7 @@
 // crezca sin límite hasta llenarse de capturas de hace ocho meses.
 #include <QDir>
 #include <QFile>
+#include <QImage>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -60,6 +61,7 @@ private slots:
     void unaSuiteEnteraSeAbreYSeLee();
     void losFallosVanArriba();
     void unFalloEnsenaElPasoYPorQue();
+    void unFalloEnsenaLasDosCapturas();
     void noPideNadaAInternet();
     void elHistoricoTieneTope();
 };
@@ -134,6 +136,48 @@ void PruebaReporte::unFalloEnsenaElPasoYPorQue() {
     QVERIFY(html.contains(QStringLiteral("details")));
     QVERIFY(html.contains(QString::fromUtf8("se esperó 200 ms y no llegó")));
     QVERIFY(html.contains(QStringLiteral("roto.lemontest:7")));
+}
+
+// El antes y el después. Una sola foto enseña la ventana rota; lo que dice qué
+// pasó es la de al lado.
+void PruebaReporte::unFalloEnsenaLasDosCapturas() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    // Dos PNG de verdad al lado del reporte: así se comprueba también que la
+    // ruta que sale en el HTML lleva al archivo, no solo que hay una etiqueta.
+    const QString unaFoto = QDir(dir.path()).filePath(QStringLiteral("antes.png"));
+    const QString otraFoto = QDir(dir.path()).filePath(QStringLiteral("al-fallar.png"));
+    for (const QString& r : {unaFoto, otraFoto}) {
+        QImage img(4, 4, QImage::Format_RGB32);
+        img.fill(Qt::black);
+        QVERIFY(img.save(r, "PNG"));
+    }
+
+    CasoHecho c = caso(QStringLiteral("roto"), false);
+    QCOMPARE(c.pasos.size(), 2);
+    c.pasos[0].captura = unaFoto;   // el paso de antes
+    c.pasos[1].captura = otraFoto;  // el que falló
+
+    Ejecucion e;
+    e.casos = {c};
+
+    QString porque;
+    QVERIFY2(ReporteDePruebas::escribir(dir.path(), e, &porque), qPrintable(porque));
+    const QString html = leer(QDir(dir.path()).filePath(QStringLiteral("index.html")));
+
+    // Las dos, y etiquetadas para que se sepa cuál es cuál.
+    QVERIFY(html.contains(QStringLiteral("<img src=\"antes.png\"")));
+    QVERIFY(html.contains(QStringLiteral("<img src=\"al-fallar.png\"")));
+    QVERIFY(html.contains(QStringLiteral(">antes<")));
+    QVERIFY(html.contains(QStringLiteral(">al fallar<")));
+
+    // Y en ese orden: primero el antes.
+    QVERIFY(html.indexOf(QStringLiteral("antes.png"))
+            < html.indexOf(QStringLiteral("al-fallar.png")));
+
+    // Relativas, para que la carpeta se pueda mandar comprimida.
+    QVERIFY(!html.contains(dir.path()));
 }
 
 // Se tiene que abrir desde un pendrive y desde una máquina sin internet, y

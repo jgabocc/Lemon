@@ -1180,6 +1180,19 @@ delante. Es lo que se le enseña a alguien que pregunta si funciona.
 solo se escribe en disco si el siguiente falla. Cuando se sabe que un paso ha
 fallado, el estado de antes ya no existe: hay que haberlo retratado ya.
 
+### Medido
+
+| | |
+|---|---|
+| capturas de una suite de 6 casos que pasa | **0** |
+| capturas de un caso que falla tras andar | **2**, el antes y el después |
+| peso del reporte de una ejecución verde | **11 KB** |
+| peticiones a un dominio de fuera | **0** |
+
+Los tres casos que **tienen que fallar** viven en `pruebas/ui-rotos`. El tercero
+se añadió al comprobar esto: los otros dos fallan en su primer paso, y ahí no
+hay «antes» que retratar, así que el par no lo estaba probando nadie.
+
 ---
 
 ## Fase W — La wiki
@@ -1241,5 +1254,5 @@ un cambio de documentación viaja en el mismo commit que el cambio que documenta
 | peticiones a un dominio de fuera | **0** |
 | órdenes de la consola que faltan en la wiki | **0**, y hay quien lo vigila |
 
-**410 pruebas verdes.** Veintiséis nuevas entre las tres fases.
+**411 pruebas verdes.** Veintisiete nuevas entre las tres fases.
 

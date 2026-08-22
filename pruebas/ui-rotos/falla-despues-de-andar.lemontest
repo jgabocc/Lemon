@@ -1,0 +1,14 @@
+# **Este caso tiene que fallar.** Esta aqui para comprobar el antes y el
+# despues.
+#
+# Los otros dos rotos fallan en su primer paso, y ahi no hay «antes» que
+# retratar. Este anda unos pasos primero, asi que al fallar tienen que quedar
+# dos capturas: la de la ventana justo antes, y la de la ventana rota. Una sola
+# ensena como quedo; lo que dice que paso es la de al lado.
+
+name: Un caso que anda y luego falla deja el antes y el despues
+steps:
+  - type: "5*5"
+  - wait: list/row[name="25"]
+  - click: list/row[name="25"]
+  - assert: footer contains "esto no lo dice el pie jamas"
