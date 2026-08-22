@@ -301,9 +301,17 @@ int Paginas::construir(const QString& raiz, const QString& destino, QString* por
         indice.append(o);
     }
 
-    if (!escribirArchivo(QDir(destino).filePath(QStringLiteral("buscar.json")),
-                         QString::fromUtf8(QJsonDocument(indice).toJson(
-                             QJsonDocument::Compact)))) {
+    // El índice va como **guión**, no como un JSON que haya que ir a buscar.
+    //
+    // Traerlo con `XMLHttpRequest` funcionaba servido por HTTP y fallaba en
+    // silencio abriendo la página con doble clic: los navegadores no dejan que
+    // una página en `file://` pida otro archivo, ni siquiera el de al lado. Un
+    // `<script>` local sí carga en los dos sitios, y no es una petición de red.
+    if (!escribirArchivo(QDir(destino).filePath(QStringLiteral("buscar.js")),
+                         QStringLiteral("window.LEMON_INDICE=")
+                             + QString::fromUtf8(QJsonDocument(indice).toJson(
+                                   QJsonDocument::Compact))
+                             + QStringLiteral(";\n"))) {
         if (porque) *porque = QStringLiteral("no se pudo escribir el índice");
         return -1;
     }

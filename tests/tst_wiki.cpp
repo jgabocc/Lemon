@@ -39,6 +39,7 @@ private slots:
     void construirDosVecesDaExactamenteLoMismo();
     void ningunEnlaceRotoNiAnclaQueNoExista();
     void ningunaPeticionAUnDominioDeFuera();
+    void seAbreConDobleClicYElBuscadorFunciona();
     void unaOrdenNuevaApareceSinTocarLaWiki();
     void lasDosLenguasTienenLasMismasPaginas();
 };
@@ -182,6 +183,55 @@ void PruebaWiki::ningunaPeticionAUnDominioDeFuera() {
             culpables.append(QFileInfo(archivo).fileName());
     }
     QVERIFY2(culpables.isEmpty(), qPrintable(culpables.join(QStringLiteral(", "))));
+}
+
+// Abrir `index.html` con doble clic tiene que dar una wiki entera, buscador
+// incluido.
+//
+// Esto se escribió después de verlo fallar: el índice del buscador se traía con
+// `XMLHttpRequest`, que funciona servido por HTTP y **falla en silencio** en
+// `file://`, porque un navegador no deja que una página del disco pida otro
+// archivo, ni el de al lado. La wiki se veía perfecta y el buscador no
+// encontraba nada, sin decir por qué. La prueba de «nada de fuera» no lo cazó:
+// miraba dominios, y esto no era un dominio.
+void PruebaWiki::seAbreConDobleClicYElBuscadorFunciona() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString porque;
+    QVERIFY2(Paginas::construir(raizDelProyecto(), dir.path(), &porque) > 0,
+             qPrintable(porque));
+
+    // Nada que vaya a buscar un archivo al vuelo, venga de donde venga.
+    static const QRegularExpression pide(
+        QStringLiteral("XMLHttpRequest|\\bfetch\\s*\\(|navigator\\.sendBeacon|"
+                       "new\\s+EventSource|new\\s+WebSocket|import\\s*\\("));
+
+    QStringList culpables;
+    QDirIterator it(dir.path(), {QStringLiteral("*.html"), QStringLiteral("*.js")},
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString archivo = it.next();
+        if (pide.match(leer(archivo)).hasMatch())
+            culpables.append(QFileInfo(archivo).fileName());
+    }
+    QVERIFY2(culpables.isEmpty(), qPrintable(culpables.join(QStringLiteral(", "))));
+
+    // Y el índice del buscador está ahí, puesto por un guión que la página carga.
+    const QString indice =
+        leer(QDir(dir.path()).filePath(QStringLiteral("buscar.js")));
+    QVERIFY(indice.startsWith(QStringLiteral("window.LEMON_INDICE=")));
+    QVERIFY(indice.contains(QStringLiteral("\"lang\":\"es\"")));
+    QVERIFY(indice.contains(QStringLiteral("\"lang\":\"en\"")));
+
+    // Cada página lo trae, y antes del guión que lo usa.
+    const QString html =
+        leer(QDir(dir.path()).filePath(QStringLiteral("en/cli.html")));
+    QVERIFY(html.contains(QStringLiteral("<script src=\"../buscar.js\"></script>")));
+    QVERIFY(html.indexOf(QStringLiteral("buscar.js"))
+            < html.indexOf(QStringLiteral("wiki.js")));
+
+    // Y no queda ningún `buscar.json` huérfano al que nadie apunte.
+    QVERIFY(!QFile::exists(QDir(dir.path()).filePath(QStringLiteral("buscar.json"))));
 }
 
 // La página de la consola sale del propio catálogo. Es lo que hace que no pueda

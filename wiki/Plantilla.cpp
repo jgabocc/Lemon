@@ -125,25 +125,14 @@ QString Plantilla::guion() {
   if (!caja || !salida) return;
 
   var idioma = document.documentElement.lang || 'en';
-  var raiz = document.body.dataset.raiz || '..';
-  var indice = null;
+  // El indice lo deja puesto `buscar.js`, que se carga con la pagina. No se
+  // pide nada: asi el buscador funciona igual servido que con doble clic.
+  var indice = window.LEMON_INDICE || [];
 
   // Se pliega igual que en Lemon: sin acentos y sin mayusculas, para que
   // «configuracion» encuentre «configuración».
   function plegar(t) {
     return t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  }
-
-  function cargar(luego) {
-    if (indice) { luego(); return; }
-    var pet = new XMLHttpRequest();
-    pet.open('GET', raiz + '/buscar.json', true);
-    pet.onload = function () {
-      try { indice = JSON.parse(pet.responseText); } catch (e) { indice = []; }
-      luego();
-    };
-    pet.onerror = function () { indice = []; luego(); };
-    pet.send();
   }
 
   function pintar(que) {
@@ -179,8 +168,7 @@ QString Plantilla::guion() {
   }
 
   caja.addEventListener('input', function () {
-    var que = caja.value;
-    cargar(function () { pintar(que); });
+    pintar(caja.value);
   });
 })();
 )");
@@ -216,7 +204,7 @@ QString Plantilla::pagina(const Pagina& cual, const QList<Pagina>& todas) {
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n");
     html += QStringLiteral("<title>%1 · Lemon</title>\n").arg(escapar(cual.titulo));
     html += QStringLiteral("<link rel=\"stylesheet\" href=\"../wiki.css\">\n");
-    html += QStringLiteral("</head>\n<body data-raiz=\"..\">\n");
+    html += QStringLiteral("</head>\n<body>\n");
 
     html += QStringLiteral("<div class=\"lado\">\n");
     html += QStringLiteral(
@@ -246,6 +234,7 @@ QString Plantilla::pagina(const Pagina& cual, const QList<Pagina>& todas) {
                                "Markdown, junto al código: un cambio de documentación "
                                "viaja en el mismo commit que el cambio que documenta."));
     html += QStringLiteral("</main>\n");
+    html += QStringLiteral("<script src=\"../buscar.js\"></script>\n");
     html += QStringLiteral("<script src=\"../wiki.js\"></script>\n");
     html += QStringLiteral("</body>\n</html>\n");
     return html;
