@@ -91,8 +91,20 @@
     <ComponentGroup Id="Programas" Directory="INSTALLFOLDER">
       <Files Include="$(var.Bin)\**">
         <Exclude Files="$(var.Bin)\cli\**" />
+        <!--
+          Lo que se construye aquí pero no es el producto.
+
+          `lemon-tests.exe` y `lemon-wiki.exe` son herramientas de trabajo: una
+          corre las pruebas y la otra arma la wiki desde el repositorio. En el
+          equipo de alguien que instala Lemon no pintan nada, y la segunda se
+          estaba colando —entró con la fase W y nadie la excluyó—.
+
+          `lemon-indexador.exe` sí va: lo lanza Lemon.
+        -->
         <Exclude Files="$(var.Bin)\lemon-tests.exe" />
+        <Exclude Files="$(var.Bin)\lemon-wiki.exe" />
         <Exclude Files="$(var.Bin)\pruebas.txt" />
+        <Exclude Files="$(var.Bin)\pruebas-salida.txt" />
       </Files>
     </ComponentGroup>
 

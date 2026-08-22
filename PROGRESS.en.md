@@ -1465,3 +1465,27 @@ document whole:
 
 **418 tests green.** One new.
 
+---
+
+## The package was carrying a build tool inside
+
+While generating the installer to use it on the real machine it came out that
+**`lemon-wiki.exe` was being installed with the product**. It went in with phase
+W and nobody excluded it: the `.wxs` picks up the whole build folder and only set
+aside `lemon-tests.exe` and `pruebas.txt`, which was the list from before the
+wiki existed.
+
+It breaks nothing —it is a program that does not launch itself— but it is a work
+executable on the machine of someone who only wanted a search tool, and it takes
+up space. Excluded, along with `pruebas-salida.txt`.
+
+Checked against the MSI's file table, not against the intention:
+
+| | before | now |
+|---|---|---|
+| files in the package | 561 | **560** |
+| executables that are not the product | **1** (`lemon-wiki.exe`) | **0** |
+
+`lemon-indexador.exe` does go in, since Lemon launches it.
+
+

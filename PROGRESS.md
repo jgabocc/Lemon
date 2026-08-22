@@ -1459,3 +1459,27 @@ Salieron al traducirlo, que es lo que tiene leer un documento entero:
 
 **418 pruebas verdes.** Una nueva.
 
+---
+
+## El paquete llevaba dentro una herramienta de construir
+
+Al generar el instalador para usarlo en el equipo de verdad salió que
+**`lemon-wiki.exe` se estaba instalando con el producto**. Entró con la fase W y
+nadie lo excluyó: el `.wxs` recoge la carpeta de compilación entera y solo
+apartaba `lemon-tests.exe` y `pruebas.txt`, que era la lista de antes de que la
+wiki existiera.
+
+No rompe nada —es un programa que no se lanza solo— pero es un ejecutable de
+trabajo en el equipo de alguien que solo quería un buscador, y ocupa. Excluido,
+junto con `pruebas-salida.txt`.
+
+Comprobado sobre la tabla de archivos del MSI, no sobre la intención:
+
+| | antes | ahora |
+|---|---|---|
+| archivos en el paquete | 561 | **560** |
+| ejecutables que no son el producto | **1** (`lemon-wiki.exe`) | **0** |
+
+`lemon-indexador.exe` sí va, que lo lanza Lemon.
+
+
