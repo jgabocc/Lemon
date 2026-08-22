@@ -14,6 +14,27 @@ permisos: `./run-tests.sh Release` los ejecuta todos.
 
 ---
 
+## Lo que la herramienta de pruebas **no** cubre
+
+`lemon test` maneja la ventana de verdad —diez casos, uno por cada modo—, pero
+inyecta los eventos en los widgets: prueba la lógica de Lemon, **no** que Windows
+entregue el clic donde uno cree. Esto es lo que se queda fuera y sigue siendo
+comprobación a mano, aquí abajo:
+
+| | por qué no se puede automatizar | dónde |
+|---|---|---|
+| La animación de apertura y su fluidez | Se mide mirando, no contándolo | §6 |
+| El atajo global | Lo atiende Windows antes que nadie; no hay widget donde inyectarlo | §6 |
+| La densidad por monitor | Hace falta más de un monitor de verdad, con escalas distintas | §6 |
+| El menú del clic derecho del Explorador | Vive en el registro y lo dibuja el Explorador | §3 |
+| El instalador | Instala, y una prueba no instala nada en la máquina de quien la corre | §5 |
+| El escaneo de un disco entero | Lee la tabla maestra: pide administrador y tarda segundos | §1 |
+
+Que esté escrito aquí es el punto: con diez casos verdes es fácil dar por
+cubierto lo que no lo está.
+
+---
+
 ## Preparación
 
 Abre **PowerShell como administrador** y sitúate en la raíz del repositorio:
@@ -286,6 +307,41 @@ encima de todo, también de las ventanas que piden estar siempre delante.
 
 **Fallo conocido:** la casilla «Abrir Lemon ahora» del final no hace nada. Hay
 que abrirlo a mano la primera vez.
+
+---
+
+## 6. Lo que solo se ve mirando
+
+Estos tres no los puede comprobar `lemon test`, y no por falta de ganas: el
+atajo lo atiende Windows antes de que exista un widget donde inyectar nada, y
+los otros dos son de ojo. No hacen falta permisos de administrador; hacen falta
+un rato y, para el tercero, dos monitores.
+
+**La animación de apertura.** Con Lemon cerrado, pulsa el atajo. La ventana
+tiene que entrar de una vez, sin saltos ni un fotograma en blanco, y el cursor
+tiene que estar ya en la barra: se escribe sin tocar nada más. Repítelo diez
+veces seguidas, y otras diez con el equipo cargado (una compilación de fondo
+sirve). Si alguna vez parpadea o llega tarde, apunta cuántas de las veinte.
+
+**El atajo global.**
+
+1. Desde el Explorador, desde un navegador a pantalla completa y desde otra
+   aplicación con el foco: el atajo abre Lemon en las tres.
+2. Estando Lemon delante, el mismo atajo lo cierra y **el foco vuelve a donde
+   estaba**, no al escritorio.
+3. Con un juego a pantalla completa exclusiva delante no sale, y eso es lo
+   esperado: ahí no sale nada.
+4. Cámbialo en la configuración, comprueba que el nuevo funciona y que el
+   viejo ya no. Ponle uno que ya use otro programa: Lemon tiene que decir en su
+   pie que no pudo cogerlo, y quedarse con el que tenía.
+
+**La densidad por monitor.** Con dos monitores a escalas distintas —100 % y
+150 %, por ejemplo—:
+
+1. Abre Lemon en uno y en el otro. En los dos, el texto se lee y los iconos no
+   salen borrosos.
+2. Arrastra la ventana de uno al otro con Lemon abierto: se reajusta sola.
+3. Cambia la escala en Windows con Lemon abierto y vuelve a abrirlo.
 
 ---
 
