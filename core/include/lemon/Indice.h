@@ -190,6 +190,17 @@ public:
     // Un nombre corto para llegar a un favorito. Una carpeta que se llama
     // "TollSuite.IntegrationTests" se busca escribiendo "tolls".
     bool ponerAlias(const QString& alias, const QString& ruta);
+
+    // ── los permisos de una macro ─────────────────────────────────
+    //
+    // Los concedió una persona mirando, así que viven en `tuyo.db`: no se
+    // derivan de nada y no se pierden al rehacer el índice ni al desinstalar.
+    // Los nombres que se guardan son los canónicos, en inglés: son contrato.
+    QStringList permisosDeLaMacro(const QString& macro) const;
+    bool concederALaMacro(const QString& macro, const QStringList& permisos);
+    bool quitarLosPermisosDe(const QString& macro);
+    // Todas las macros que tienen algo concedido, para la configuración.
+    QStringList macrosConPermisos() const;
     bool quitarAlias(const QString& alias);
     QStringList aliasDe(const QString& ruta) const;
     // Todos, con la ruta a la que llevan.

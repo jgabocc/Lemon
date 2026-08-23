@@ -21,8 +21,8 @@ Con el tiempo se le fueron sumando cosas que no estaban en el plan y que hoy son
 parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
 pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
-**En números:** 39 archivos de pruebas con **455 pruebas** que pasan, 26 opciones
-de configuración, 27 órdenes de consola, 507 textos en dos idiomas, y 13 casos de
+**En números:** 41 archivos de pruebas con **470 pruebas** que pasan, 26 opciones
+de configuración, 27 órdenes de consola, 507 textos en dos idiomas, y 16 casos de
 interfaz que manejan la ventana de verdad —uno por cada modo, más 3 que tienen
 que fallar—.
 
@@ -331,7 +331,7 @@ Sobre la octava, que es la más fácil de romper sin querer:
 
 ```powershell
 .\build.ps1 -Config Release          # compila y publica el puente
-.\run-tests.sh Release               # las 455 pruebas
+.\run-tests.sh Release               # las 470 pruebas
 .\build.ps1 -Config Release -Msi -Desktop   # el MSI, en el escritorio
 .\build.ps1 -Config Release -Wiki           # la wiki, en build\wiki
 .\sin-internet.ps1                          # la suite, sin salida a internet

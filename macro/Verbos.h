@@ -22,6 +22,7 @@
 // that is not relaxed to make a verb shorter.
 #pragma once
 
+#include <QHashFunctions>
 #include <QList>
 #include <QString>
 
@@ -40,6 +41,11 @@ enum class Permiso {
     Ejecutar,    // run — llega en 2.8
     Red,         // net — llega en la fase de APIs
 };
+
+// `QSet<Permiso>` lo necesita: un `enum class` no trae `qHash` de serie.
+inline size_t qHash(Permiso p, size_t semilla = 0) noexcept {
+    return ::qHash(int(p), semilla);
+}
 
 QString nombreDePermiso(Permiso p);
 bool permisoDesdeNombre(const QString& nombre, Permiso* fuera);

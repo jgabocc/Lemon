@@ -350,6 +350,20 @@ of the twenty.
    not. Give it one another program already uses: Lemon has to say in its footer
    that it could not take it, and keep the one it had.
 
+**The permission screen.** It is a modal dialog, so `lemon test` cannot touch
+it: the cases say in advance what to answer. What it looks like has to be looked
+at.
+
+1. `lemon macro run --source "-- requires: read, move\nreturn 1"`.
+   The screen comes up with **"See what is on your machine"** and **"Move and
+   copy files"**, in plain language and with no permission names.
+2. **The default button is "No, thanks"**: pressing Enter without looking grants
+   nothing. Same as phase 6's permanent deletion.
+3. With `-- requires: run`: the warning icon comes up and the line saying that
+   permission lets it do anything on the machine.
+4. Grant, and launch the same macro again: **it does not ask again**. Change one
+   of its permissions and launch it: **it asks again**.
+
 **A macro that asks, with the window in front.** `lemon.ask` opens a modal
 dialog, and a modal dialog stops the event loop: `lemon test` would sit waiting
 for a click nobody is going to give. With the window **closed** it is automated

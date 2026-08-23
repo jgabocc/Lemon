@@ -620,3 +620,23 @@ macro.noSePudoRenombrar = Could not rename {ruta}
 macro.noSePudoTirar = Could not send {ruta} to the recycle bin
 macro.pregunta = The macro is asking
 macro.eligeArchivo = Pick a file for the macro
+
+# ── a macro's permissions ────────────────────────────────────
+#
+# What is shown to the user does get translated. The permission's name —`read`,
+# `move`— does not: whether the macro starts depends on it and it is contract.
+permiso.leer = See what is on your machine
+permiso.abrir = Open files and folders
+permiso.mover = Move and copy files
+permiso.papelera = Send things to the recycle bin
+permiso.favoritos = Add and remove favourites
+permiso.portapapeles = Copy to the clipboard
+permiso.ejecutar = Run commands: it can do anything on your machine
+permiso.red = Ask for things over the internet, from the sites the macro declares
+macro.sinPermiso = This macro tried something it does not have permission for: {que}
+macro.permisosTitulo = «{macro}» wants to:
+macro.permisosOjo = One of these permissions lets it do anything on your machine. Only grant it if you know what the macro does.
+macro.permitir = Allow
+macro.noGracias = No, thanks
+macro.noSeReconoce = This macro asks for a permission that does not exist: {cuales}. Fix it and try again.
+macro.sinPermisos = Nothing was granted, so the macro does not run.

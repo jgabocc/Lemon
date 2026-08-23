@@ -21,8 +21,8 @@ Over time it picked up things that were not in the plan and that are now part of
 what it is: running commands, a clipboard with memory, cropping the screen,
 installing tools, and choosing where each thing opens.
 
-**In numbers:** 39 test files with **455 tests** passing, 26 settings, 27
-console commands, 507 pieces of text in two languages, and 13 interface cases
+**In numbers:** 41 test files with **470 tests** passing, 26 settings, 27
+console commands, 507 pieces of text in two languages, and 16 interface cases
 that drive the real window —one per mode, plus 3 that have to fail—.
 
 ---
@@ -325,7 +325,7 @@ About the eighth, which is the easiest to break by accident:
 
 ```powershell
 .\build.ps1 -Config Release          # builds and publishes the bridge
-.\run-tests.sh Release               # the 455 tests
+.\run-tests.sh Release               # the 470 tests
 .\build.ps1 -Config Release -Msi -Desktop   # the MSI, on the desktop
 .\build.ps1 -Config Release -Wiki           # the wiki, in build\wiki
 .\sin-internet.ps1                          # the suite, with no way out

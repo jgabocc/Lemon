@@ -1,0 +1,13 @@
+# Un permiso mal escrito **no puede pasar por «no lo tiene»**.
+#
+# Eso convertiria una errata en una macro que se corta a mitad sin que nadie
+# entienda por que. Se rechaza antes de arrancar, diciendo cual no se reconoce.
+
+name: Un permiso mal escrito se rechaza y dice cual
+steps:
+  - permissions: allow
+  - macro-fails: -- requires: read, mober\nreturn 2+2
+  - assert: footer contains "mober"
+  # Y bien escrito, la misma macro corre.
+  - macro: -- requires: read, move\nreturn 2+2
+  - wait: footer contains "4"

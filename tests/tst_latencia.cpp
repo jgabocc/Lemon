@@ -10,6 +10,7 @@
 
 #include <algorithm>
 
+#include "GeneradorDeRutas.h"
 #include "lemon/Buscador.h"
 #include "lemon/Indice.h"
 #include "prueba.h"
@@ -54,6 +55,7 @@ private slots:
     void cargarElIndiceEsRazonable();
     void buscarEsInstantaneo_data();
     void buscarEsInstantaneo();
+    void elDiscoDeMentiraSeParaceAlDeVerdad();
     void laLatenciaCreceComoSeEspera();
 
 private:
@@ -171,13 +173,50 @@ void PruebaLatencia::buscarEsInstantaneo() {
                             .arg(texto)));
 }
 
+// Lo primero: **¿sirve el banco de pruebas?**
+//
+// Todo lo que se mide sale del generador, así que si el generador miente miente
+// todo lo demás. El anterior mentía: ocho carpetas contra 96 564, rutas de 70
+// caracteres contra 104, y el 25 % de los nombres con una «e» contra el 71 %.
+// Por eso buscar una letra salía a la mitad de lo que cuesta de verdad.
+//
+// Esta prueba compara la forma de lo generado con la del disco de verdad,
+// medida y anotada en `PROGRESS.md`, y **es la cifra que dice si lo demás vale
+// algo**.
+void PruebaLatencia::elDiscoDeMentiraSeParaceAlDeVerdad() {
+    const QList<Entrada> disco = pruebas::generarDisco(120000);
+    const pruebas::Forma mio = pruebas::formaDe(disco);
+    const pruebas::Forma suyo = pruebas::formaDeUnDiscoDeVerdad();
+
+    qInfo("                       de mentira   de verdad");
+    qInfo("largo de ruta        : %9.1f  %9.1f", mio.largoDeRuta, suyo.largoDeRuta);
+    qInfo("profundidad          : %9.1f  %9.1f", mio.profundidad, suyo.profundidad);
+    qInfo("largo de nombre      : %9.1f  %9.1f", mio.largoDeNombre, suyo.largoDeNombre);
+    qInfo("archivos por carpeta : %9.1f  %9.1f", mio.archivosPorCarpeta,
+          suyo.archivosPorCarpeta);
+    qInfo("nombres con una \"e\"  : %9.2f  %9.2f", mio.conUnaE, suyo.conUnaE);
+    qInfo("carpetas             : %9d  %9d", mio.carpetas, suyo.carpetas);
+
+    const double parecido = pruebas::cuantoSeParecen(mio, suyo);
+    qInfo("SE PARECEN AL %.0f %%", parecido * 100.0);
+
+    // Se toma **lo peor** de los cinco, no la media: parecerse en cuatro cosas
+    // de cinco no sirve si la quinta es la que decide el coste.
+    QVERIFY2(parecido > 0.80,
+             qPrintable(QStringLiteral("el disco de mentira solo se parece al "
+                                       "de verdad un %1 %")
+                            .arg(parecido * 100.0, 0, 'f', 0)));
+}
+
 // La curva, que es el número que de verdad vale.
 //
 // Que una búsqueda tarde 20 ms hoy no dice nada por sí solo. Lo que dice algo es
 // **cómo crece**: si crece lineal con el número de entradas, se sabe cuántas
-// caben antes de pasarse de los 30 ms de `Lemon.md` §4, y eso es un número que
-// se puede vigilar. Si creciera peor que lineal, el problema llega mucho antes de
-// lo que nadie espera.
+// caben antes de pasarse de los 30 ms de `Lemon.md` §4.
+//
+// Con el generador arreglado, además, el número que salga se puede creer: el
+// anterior decía 1 356 000 entradas de margen y el disco real se pasó a las
+// setecientas mil.
 void PruebaLatencia::laLatenciaCreceComoSeEspera() {
 #ifdef QT_DEBUG
     QSKIP("en depuracion se mide el compilador, no el codigo");
@@ -191,35 +230,8 @@ void PruebaLatencia::laLatenciaCreceComoSeEspera() {
         Indice indice;
         QVERIFY(indice.abrir(dir.filePath(QStringLiteral("curva.db"))));
         QVERIFY(indice.comenzarLote());
-
-        quint64 ref = 10;
-        for (const char* c : kCarpetas) {
-            const QString ruta = QString::fromLatin1(c);
-            Entrada e;
-            e.volumen = ruta.left(2);
-            e.ruta = ruta;
-            e.nombre = ruta.mid(ruta.lastIndexOf(QLatin1Char('\\')) + 1);
-            e.tipo = TipoEntrada::Carpeta;
-            e.ref = ref++;
-            e.refPadre = 5;
+        for (const Entrada& e : pruebas::generarDisco(cuantas))
             QVERIFY(indice.anadir(e));
-        }
-        for (int n = 0; n < cuantas; ++n) {
-            const QString carpeta = QString::fromLatin1(kCarpetas[n % 8]);
-            const QString nombre = QStringLiteral("%1-%2-nocturna.%3")
-                                       .arg(QLatin1String(kPalabras[n % 8]))
-                                       .arg(n, 7, 10, QLatin1Char('0'))
-                                       .arg(QLatin1String(kExtensiones[(n / 3) % 8]));
-            Entrada e;
-            e.volumen = carpeta.left(2);
-            e.ruta = carpeta + QLatin1Char('\\') + nombre;
-            e.nombre = nombre;
-            e.extension = QLatin1String(kExtensiones[(n / 3) % 8]);
-            e.tipo = TipoEntrada::Archivo;
-            e.ref = ref++;
-            e.refPadre = 10 + (n % 8);
-            QVERIFY(indice.anadir(e));
-        }
         QVERIFY(indice.terminarLote());
 
         Buscador b(indice);
@@ -228,9 +240,10 @@ void PruebaLatencia::laLatenciaCreceComoSeEspera() {
         QVERIFY(b.recargar());
         const qint64 msCarga = reloj.elapsed();
 
-        // La consulta más cara que hay: una sola letra, que casa con todo.
+        // La consulta más cara que hay: una sola letra, que casa con casi todo.
+        // Es la misma con la que se mide el disco de verdad.
         Consulta c;
-        c.texto = QStringLiteral("a");
+        c.texto = QStringLiteral("e");
         c.limite = 20;
         b.buscar(c);
 
@@ -245,17 +258,13 @@ void PruebaLatencia::laLatenciaCreceComoSeEspera() {
         const double mediana = muestras.at(kVeces / 2);
         medianas.append(mediana);
 
-        qInfo("%7d entradas: cargar %4lld ms, buscar \"a\" %6.2f ms (mediana de %d)",
+        qInfo("%7d archivos: cargar %5lld ms, buscar \"e\" %6.2f ms (mediana de %d)",
               cuantas, msCarga, mediana, kVeces);
     }
 
-    // Lineal: al multiplicar por siete las entradas, el tiempo no puede
-    // multiplicarse por mucho más. Se deja holgura -hay un coste fijo por
-    // consulta que no depende del tamaño- pero no tanta como para que un
-    // cuadrático se cuele: siete al cuadrado son cuarenta y nueve.
     const double factorEntradas = double(tamanos.last()) / tamanos.first();
     const double factorTiempo = medianas.last() / qMax(0.01, medianas.first());
-    qInfo("de %d a %d entradas: x%.1f entradas, x%.1f tiempo", tamanos.first(),
+    qInfo("de %d a %d archivos: x%.1f archivos, x%.1f tiempo", tamanos.first(),
           tamanos.last(), factorEntradas, factorTiempo);
     QVERIFY2(factorTiempo < factorEntradas * 2.0,
              qPrintable(QStringLiteral("el tiempo crece x%1 cuando las entradas "
@@ -263,10 +272,9 @@ void PruebaLatencia::laLatenciaCreceComoSeEspera() {
                             .arg(factorTiempo, 0, 'f', 1)
                             .arg(factorEntradas, 0, 'f', 1)));
 
-    // Y cuantas entradas caben antes de los 30 ms, si sigue asi.
-    const double msPorEntrada = medianas.last() / tamanos.last();
-    qInfo("a este ritmo, los 30 ms se alcanzan sobre %.0f entradas",
-          30.0 / msPorEntrada);
+    const double msPorArchivo = medianas.last() / tamanos.last();
+    qInfo("a este ritmo, los 30 ms se alcanzan sobre %.0f archivos",
+          30.0 / msPorArchivo);
 #endif
 }
 

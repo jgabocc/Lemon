@@ -1,0 +1,22 @@
+# El criterio de aceptacion de la subfase 2.3.
+#
+# Una macro sin permiso de borrar que llama a la papelera se corta con un mensaje
+# que se entiende: sin jerga, sin nombre de verbo interno, desde el catalogo.
+#
+# Y lo importante: **lo que falla es la llamada al verbo**, no el catalogo de
+# permisos. Que el permiso este declarado en `Verbos.cpp` no comprueba que se
+# haga cumplir; esto si.
+
+name: Una macro sin permiso de borrar no borra
+steps:
+  - permissions: allow
+  - fake-downloads
+  # Pide leer, y solo leer. Mirar si algo esta le vale.
+  - macro: -- requires: read\nlocal d = lemon.folder("temp") .. "/lemon-descargas" if lemon.exists(d .. "/leeme.txt") then return "esta" end return "no esta"
+  - wait: footer contains "esta"
+  # Y la papelera no, aunque le hayan concedido lo que pidio.
+  - macro-fails: -- requires: read\nlocal d = lemon.folder("temp") .. "/lemon-descargas" lemon.trash(d .. "/leeme.txt") return "borro"
+  - assert: footer contains "permission"
+  # El archivo sigue ahi: no es que fallara despues de borrarlo.
+  - macro: -- requires: read\nlocal d = lemon.folder("temp") .. "/lemon-descargas" if lemon.exists(d .. "/leeme.txt") then return "sigue ahi" end return "lo borro"
+  - wait: footer contains "sigue ahi"

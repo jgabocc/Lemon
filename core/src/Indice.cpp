@@ -400,6 +400,18 @@ CREATE TABLE IF NOT EXISTS tuyo.alias (
   ruta          TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS tuyo.idx_alias_ruta ON alias(ruta);
+-- Los permisos que le has concedido a una macro.
+--
+-- Van en `tuyo.db` y no en el indice porque **los concedio una persona
+-- mirando** (`MACROS.md` §6 y §7): no se derivan de nada, sobreviven a rehacer
+-- el indice y sobreviven a desinstalar. Perderlos significaria volver a
+-- preguntar por algo que ya se contesto.
+CREATE TABLE IF NOT EXISTS tuyo.permisos (
+  macro   TEXT NOT NULL,
+  permiso TEXT NOT NULL,
+  PRIMARY KEY (macro, permiso)
+);
+
 -- Las notas sueltas que son del usuario y no del indice, como lo que dejo
 -- fijado en el portapapeles.
 CREATE TABLE IF NOT EXISTS tuyo.notas (

@@ -16,6 +16,8 @@
 #include <QTimer>
 
 #include <QFileDialog>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QLineEdit>
@@ -831,6 +833,20 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                                           : QDir(junto).filePath(valor);
                 return sembrarParaPruebas(donde, porque);
             }
+            if (verbo == QLatin1String("permissions")) {
+                // Que contestar a la pantalla de permisos, sin ensenarla.
+                const QString que = valor.trimmed().toLower();
+                if (que == QLatin1String("allow") || que == QLatin1String("si")) {
+                    contestarLosPermisosSinPreguntar(QueContestar::Conceder);
+                } else if (que == QLatin1String("deny") || que == QLatin1String("no")) {
+                    contestarLosPermisosSinPreguntar(QueContestar::Negar);
+                } else {
+                    *porque = QStringLiteral("permissions: allow|deny");
+                    return false;
+                }
+                *leido = que;
+                return true;
+            }
             if (verbo == QLatin1String("fake-downloads")) {
                 // Una carpeta de descargas de mentira, con archivos de verdad.
                 //
@@ -860,6 +876,26 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 *leido = QString::number(cuantos);
                 return cuantos == 7;
             }
+            if (verbo == QLatin1String("macro-fails")) {
+                // La macro **tiene que** fallar, y el paso pasa si falla.
+                //
+                // Sin esto un caso no puede comprobar que algo rebota: un paso
+                // que falla corta el caso, asi que probar un rechazo seria
+                // imposible. Y al reves tambien vale: si la macro corriera, el
+                // paso falla y lo dice.
+                Peticion p;
+                p.nombre = QStringLiteral("macro");
+                p.argumentos = {QStringLiteral("run")};
+                p.opciones.insert(QStringLiteral("source"), valor);
+                const Respuesta r = atenderMacros(p);
+                *leido = r.texto;
+                decirEnLaVentana(r.texto);
+                if (r.codigo == salida::bien) {
+                    *porque = QStringLiteral("la macro corrio y tenia que fallar");
+                    return false;
+                }
+                return true;
+            }
             if (verbo == QLatin1String("macro")
                 || verbo == QLatin1String("macro-start")) {
                 // Correr una macro de verdad, en su proceso de verdad. Con
@@ -872,6 +908,11 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 p.opciones.insert(QStringLiteral("source"), valor);
                 if (verbo == QLatin1String("macro-start")) {
                     asegurarElProcesoDeMacro();
+                    QString sinPermisos;
+                    if (!asegurarLosPermisos(valor, &sinPermisos)) {
+                        *porque = sinPermisos;
+                        return false;
+                    }
                     if (m_macro->hayAlgoCorriendo()) {
                         *porque = QStringLiteral("ya hay una macro corriendo");
                         return false;
@@ -1419,6 +1460,111 @@ void AplicacionLemon::asegurarElProcesoDeMacro() {
         });
 }
 
+// ── los permisos ───────────────────────────────────────────
+
+void AplicacionLemon::establecerPermisosDeLaMacro(const QSet<Permiso>& cuales) {
+    m_permisosDeLaMacro = cuales;
+}
+
+bool AplicacionLemon::asegurarLosPermisos(const QString& fuente, QString* porque) {
+    const LoQuePide pide = loQuePideLaMacro(fuente);
+
+    // **Un permiso mal escrito no pasa por «no lo tiene».** Eso convertiria una
+    // errata en una macro que se corta a mitad sin que nadie entienda por que.
+    if (!pide.vale()) {
+        *porque = F(Txt::macro_noSeReconoce)
+                      .con(QStringLiteral("cuales"),
+                           pide.noSeReconocen.join(QStringLiteral(", ")));
+        return false;
+    }
+
+    // Una macro que no pide nada no pregunta nada. Podra decir cosas y poco mas:
+    // todos los verbos que hacen algo piden permiso.
+    if (pide.permisos.isEmpty()) {
+        m_permisosDeLaMacro.clear();
+        return true;
+    }
+
+    const QString cual = comoSeIdentifica(fuente);
+
+    // Lo que ya se concedio, de `tuyo.db`. **Se conceden una vez**: cambiar la
+    // macro cambia su identidad y vuelve a preguntar, pero solo si lo que pide
+    // cambio -si no, la clave sigue siendo la misma-.
+    QSet<Permiso> tiene;
+    for (const QString& n : m_indice.permisosDeLaMacro(cual)) {
+        Permiso p = Permiso::Ninguno;
+        if (permisoDesdeNombre(n, &p)) tiene.insert(p);
+    }
+
+    bool faltaAlguno = false;
+    for (Permiso p : pide.permisos)
+        if (!tiene.contains(p)) faltaAlguno = true;
+
+    if (!faltaAlguno) {
+        m_permisosDeLaMacro = pide.permisos;
+        return true;
+    }
+
+    // `run` y `net` **nunca se conceden en silencio**, ni siquiera al reeditar
+    // (§6). Hoy no hay verbo que los use, pero la pantalla ya los trata aparte.
+    if (!preguntarPorLosPermisos(cual, pide.permisos)) {
+        *porque = T(Txt::macro_sinPermisos);
+        m_permisosDeLaMacro.clear();
+        return false;
+    }
+
+    QStringList comoSeGuardan;
+    for (Permiso p : pide.permisos) comoSeGuardan.append(nombreDePermiso(p));
+    m_indice.concederALaMacro(cual, comoSeGuardan);
+    m_permisosDeLaMacro = pide.permisos;
+    return true;
+}
+
+// La pantalla que los concede.
+//
+// La mira gente que no programa, y es lo unico que separa «esta macro ordena mis
+// descargas» de «esta macro puede hacer cualquier cosa». Por eso: los permisos en
+// lenguaje llano desde el catalogo, `run` aparte con su propio aviso, y **el
+// boton que no concede elegido de entrada**, como en el borrado definitivo de la
+// fase 6.
+void AplicacionLemon::contestarLosPermisosSinPreguntar(QueContestar que) {
+    m_queContestar = que;
+}
+
+bool AplicacionLemon::preguntarPorLosPermisos(const QString& cual,
+                                              const QSet<Permiso>& cuales) {
+    // En modo de prueba se contesta lo que el caso haya dicho, sin enseñar
+    // nada: un dialogo modal dejaria la suite esperando para siempre.
+    if (m_queContestar != QueContestar::Preguntar)
+        return m_queContestar == QueContestar::Conceder;
+
+    if (!m_ventana) return false;
+
+    QStringList lineas;
+    bool hayDeLosGordos = false;
+    for (Permiso p : permisosEnOrden()) {
+        if (!cuales.contains(p)) continue;
+        lineas.append(QStringLiteral("\u2022  ") + queSignifica(p));
+        if (p == Permiso::Ejecutar || p == Permiso::Red) hayDeLosGordos = true;
+    }
+
+    QMessageBox caja(m_ventana.get());
+    caja.setWindowTitle(QStringLiteral("Lemon"));
+    caja.setText(F(Txt::macro_permisosTitulo).con(QStringLiteral("macro"), cual));
+    caja.setInformativeText(lineas.join(QStringLiteral("\n"))
+                            + (hayDeLosGordos
+                                   ? QStringLiteral("\n\n") + T(Txt::macro_permisosOjo)
+                                   : QString()));
+    if (hayDeLosGordos) caja.setIcon(QMessageBox::Warning);
+
+    QPushButton* si = caja.addButton(T(Txt::macro_permitir), QMessageBox::AcceptRole);
+    QPushButton* no = caja.addButton(T(Txt::macro_noGracias), QMessageBox::RejectRole);
+    // El que **no** concede es el elegido de entrada.
+    caja.setDefaultButton(no);
+    caja.exec();
+    return caja.clickedButton() == si;
+}
+
 // `ask` y `pick_file`.
 //
 // **Con la ventana cerrada devuelven `nil`**, y eso lo decide quien llama: aqui
@@ -1505,6 +1651,16 @@ Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
             salida::malEscrito);
 
     asegurarElProcesoDeMacro();
+
+    // Los permisos, **antes de arrancar nada**.
+    //
+    // Si se preguntara despues, la macro ya estaria corriendo cuando se le dice
+    // que no, y habria hecho lo que hiciera antes del primer verbo.
+    QString sinPermisos;
+    if (!asegurarLosPermisos(fuente, &sinPermisos)) {
+        decirEnLaVentana(sinPermisos);
+        return Respuesta::error(sinPermisos, salida::fallo);
+    }
 
     // Una a la vez, y la segunda se rechaza. Una cola con la ventana cerrada
     // arrancaria sola mas tarde, en un momento que nadie eligio (`MACROS.md`

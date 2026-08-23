@@ -1,0 +1,12 @@
+# El boton que no concede es el elegido de entrada, y decir que no significa que
+# la macro **no corre**: no es que corra sin permisos.
+
+name: Decir que no a los permisos deja la macro sin correr
+steps:
+  - permissions: deny
+  - macro-fails: -- requires: read\nreturn lemon.folder("temp")
+  - assert: footer contains "macro"
+  # Y diciendo que si, la misma macro corre.
+  - permissions: allow
+  - macro: -- requires: read\nreturn lemon.folder("temp")
+  - wait: footer contains "Temp"

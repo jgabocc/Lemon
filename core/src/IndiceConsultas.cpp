@@ -1036,6 +1036,74 @@ QList<QPair<QString, QString>> Indice::asociaciones() const {
     return r;
 }
 
+// ── los permisos de una macro ───────────────────────────────────
+
+QStringList Indice::permisosDeLaMacro(const QString& macro) const {
+    QStringList fuera;
+    if (!m_db || macro.isEmpty()) return fuera;
+
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "SELECT permiso FROM tuyo.permisos WHERE macro = ?"
+                           " ORDER BY permiso",
+                           -1, &s, nullptr) != SQLITE_OK)
+        return fuera;
+    ligarTexto(s, 1, macro);
+    while (sqlite3_step(s) == SQLITE_ROW) fuera.append(textoDe(s, 0));
+    sqlite3_finalize(s);
+    return fuera;
+}
+
+bool Indice::concederALaMacro(const QString& macro, const QStringList& permisos) {
+    if (!m_db || macro.isEmpty()) return false;
+
+    // Se reemplaza lo que hubiera: conceder es decir **cuáles**, no añadir uno
+    // más. Si la macro cambió y ahora pide menos, los de antes se van.
+    if (!quitarLosPermisosDe(macro)) return false;
+
+    for (const QString& p : permisos) {
+        sqlite3_stmt* s = nullptr;
+        if (sqlite3_prepare_v2(
+                m_db,
+                "INSERT OR IGNORE INTO tuyo.permisos (macro, permiso) VALUES (?, ?)",
+                -1, &s, nullptr) != SQLITE_OK) {
+            m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
+            return false;
+        }
+        ligarTexto(s, 1, macro);
+        ligarTexto(s, 2, p);
+        const bool bien = sqlite3_step(s) == SQLITE_DONE;
+        sqlite3_finalize(s);
+        if (!bien) return false;
+    }
+    return true;
+}
+
+bool Indice::quitarLosPermisosDe(const QString& macro) {
+    if (!m_db || macro.isEmpty()) return false;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db, "DELETE FROM tuyo.permisos WHERE macro = ?", -1,
+                           &s, nullptr) != SQLITE_OK)
+        return false;
+    ligarTexto(s, 1, macro);
+    const bool bien = sqlite3_step(s) == SQLITE_DONE;
+    sqlite3_finalize(s);
+    return bien;
+}
+
+QStringList Indice::macrosConPermisos() const {
+    QStringList fuera;
+    if (!m_db) return fuera;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(m_db,
+                           "SELECT DISTINCT macro FROM tuyo.permisos ORDER BY macro",
+                           -1, &s, nullptr) != SQLITE_OK)
+        return fuera;
+    while (sqlite3_step(s) == SQLITE_ROW) fuera.append(textoDe(s, 0));
+    sqlite3_finalize(s);
+    return fuera;
+}
+
 // ── búsqueda por nombre en la propia base ───────────────────────────────────
 
 // Recorre la tabla entera: no hay índice sobre `nombre_plegado` y no lo hay a

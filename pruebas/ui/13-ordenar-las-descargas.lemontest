@@ -15,16 +15,20 @@
 #
 # Las rutas van con barra normal a proposito: en Windows valen igual, y asi la
 # macro se lee sin una escalera de contrabarras.
+#
+# Y declara sus permisos, que es lo que hace la fase 2.3: sin la linea
+# `requires:` de arriba, `lemon.search` rebota antes de empezar.
 
 name: El ejemplo de MACROS §1 ordena las descargas de verdad
 steps:
+  - permissions: allow
   - fake-downloads
-  - macro: local cajones = { jpg = "Imagenes", png = "Imagenes", gif = "Imagenes", pdf = "Documentos", docx = "Documentos", xlsx = "Documentos", zip = "Comprimidos", rar = "Comprimidos", ["7z"] = "Comprimidos" } local descargas = lemon.folder("temp") .. "/lemon-descargas" local sueltos = lemon.search("*.*", { folder = descargas }) local movidos = 0 for _, cosa in ipairs(sueltos) do local cajon = cajones[cosa.extension] if cajon then lemon.move(cosa.path, descargas .. "/" .. cajon) movidos = movidos + 1 end lemon.progress(movidos, #sueltos, "Ordenando " .. cosa.name) end lemon.message("movidos: " .. movidos) return movidos
+  - macro: -- requires: read, move\nlocal cajones = { jpg = "Imagenes", png = "Imagenes", gif = "Imagenes", pdf = "Documentos", docx = "Documentos", xlsx = "Documentos", zip = "Comprimidos", rar = "Comprimidos", ["7z"] = "Comprimidos" } local descargas = lemon.folder("temp") .. "/lemon-descargas" local sueltos = lemon.search("*.*", { folder = descargas }) local movidos = 0 for _, cosa in ipairs(sueltos) do local cajon = cajones[cosa.extension] if cajon then lemon.move(cosa.path, descargas .. "/" .. cajon) movidos = movidos + 1 end lemon.progress(movidos, #sueltos, "Ordenando " .. cosa.name) end lemon.message("movidos: " .. movidos) return movidos
   # Por el **mensaje** y no por el pie: mover archivos cambia el indice, el
   # indice refresca la lista, y la lista reescribe el pie. Lo que la macro
   # dice por el pie dura hasta el primer refresco; un mensaje se queda
   # hasta que alguien lo descarta, que es justo para lo que sirve.
   - wait: message contains "movidos: 5"
   - key: Escape
-  - macro: local d = lemon.folder("temp") .. "/lemon-descargas" if lemon.exists(d .. "/Imagenes/foto.jpg") and lemon.exists(d .. "/Documentos/informe.pdf") and lemon.exists(d .. "/Comprimidos/cosas.zip") and not lemon.exists(d .. "/foto.jpg") and lemon.exists(d .. "/sin-extension") and lemon.exists(d .. "/leeme.txt") then return "en su sitio" end return "mal"
+  - macro: -- requires: read\nlocal d = lemon.folder("temp") .. "/lemon-descargas" if lemon.exists(d .. "/Imagenes/foto.jpg") and lemon.exists(d .. "/Documentos/informe.pdf") and lemon.exists(d .. "/Comprimidos/cosas.zip") and not lemon.exists(d .. "/foto.jpg") and lemon.exists(d .. "/sin-extension") and lemon.exists(d .. "/leeme.txt") then return "en su sitio" end return "mal"
   - wait: footer contains "en su sitio"

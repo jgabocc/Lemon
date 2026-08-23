@@ -23,6 +23,12 @@
 #include "lemon/plataforma/TemaSistema.h"
 #include "lemon/plataforma/Volumenes.h"
 #include "PuenteDeMacro.h"
+#include "Permisos.h"
+
+namespace lemon {
+// Lo que un permiso significa, en lenguaje llano. Vive en `VerbosDeMacro.cpp`.
+QString queSignifica(Permiso p);
+}
 
 class QProcess;
 class QThread;
@@ -45,6 +51,17 @@ class AplicacionLemon : public QObject {
     Q_OBJECT
 
 public:
+    // Qué contestar sin enseñar la pantalla. **Solo en modo de prueba.**
+    //
+    // La pantalla es un diálogo modal, y un diálogo modal para el bucle de
+    // eventos: `lemon test` se quedaría esperando un clic que nadie va a dar.
+    // Con esto un caso dice de antemano qué va a contestar, y así se puede
+    // probar **lo que importa**: que sin permiso el verbo rebota.
+    //
+    // De fábrica es `Preguntar`, o sea que fuera de las pruebas no cambia nada.
+    enum class QueContestar { Preguntar, Conceder, Negar };
+    void contestarLosPermisosSinPreguntar(QueContestar que);
+
     explicit AplicacionLemon(QObject* padre = nullptr);
     ~AplicacionLemon() override;
 
@@ -216,6 +233,10 @@ private:
     // El proceso donde corre una macro. Se monta la primera vez que hace
     // falta: quien no use macros no paga por ellas.
     std::unique_ptr<PuenteDeMacro> m_macro;
+    // Lo que se le concedió a la macro que está corriendo. Vacío entre una y
+    // otra: una macro no hereda lo de la anterior.
+    QSet<Permiso> m_permisosDeLaMacro;
+    QueContestar m_queContestar = QueContestar::Preguntar;
     void asegurarElProcesoDeMacro();
 
 public:
@@ -230,6 +251,20 @@ public:
                              QJsonValue* valor, QString* porque);
     // La regla 5: una macro no alcanza lo que el índice no alcanza.
     bool laMacroNoLlegaAhi(const QString& ruta, QString* porque) const;
+
+    // ── los permisos (2.3) ────────────────────────────────────
+    //
+    // **Se comprueban aquí, nunca en el intérprete** (`MACROS.md` §4). El
+    // proceso de la macro no tiene con qué hacer daño aunque alguien se escape
+    // de él, y eso solo es cierto si quien decide está de este lado.
+    void establecerPermisosDeLaMacro(const QSet<Permiso>& cuales);
+    // Pide lo que falte, si hace falta preguntar. Devuelve false si no se
+    // concedió: entonces la macro no arranca.
+    bool asegurarLosPermisos(const QString& fuente, QString* porque);
+    QSet<Permiso> permisosConcedidos() const { return m_permisosDeLaMacro; }
+    // La pantalla que los concede. Devuelve si se concedieron.
+    bool preguntarPorLosPermisos(const QString& cual,
+                                 const QSet<Permiso>& cuales);
 
 signals:
     // El progreso de una macro, a la barra que ya existe. No se dibuja nada

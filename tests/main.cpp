@@ -16,6 +16,13 @@ QList<QObject*>& registro() {
     static QList<QObject*> casos;
     return casos;
 }
+
+QList<Limite>& limitesConocidos() {
+    static QList<Limite> l;
+    return l;
+}
+
+void anotarLimite(const Limite& l) { limitesConocidos().append(l); }
 }  // namespace pruebas
 
 int main(int argc, char** argv) {
@@ -92,8 +99,28 @@ int main(int argc, char** argv) {
             todo += QString::fromUtf8(f.readAll()) + QLatin1Char('\n');
     }
 
+    // Los limites conocidos, en su propia seccion.
+    //
+    // Ni verdes ni rojos: medidas que rozan una promesa del producto sobre
+    // este equipo, con la cifra y la razon al lado. Que tengan un sitio propio
+    // es lo que evita que un rojo signifique dos cosas distintas.
+    if (!pruebas::limitesConocidos().isEmpty()) {
+        todo += QStringLiteral("\n\n\u2500\u2500 LIMITES CONOCIDOS: %1 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\n")
+                    .arg(pruebas::limitesConocidos().size());
+        for (const pruebas::Limite& l : pruebas::limitesConocidos()) {
+            todo += QStringLiteral("LIMITE : %1\n").arg(l.que);
+            todo += QStringLiteral("         medido %1, la promesa es %2\n")
+                        .arg(l.medido, l.tope);
+            todo += QStringLiteral("         %1\n").arg(l.porque);
+            todo += QStringLiteral("         %1\n\n").arg(l.donde);
+        }
+    }
+
     todo += fallos == 0 ? QStringLiteral("TODAS LAS PRUEBAS PASAN\n")
                         : QStringLiteral("PRUEBAS FALLIDAS: %1\n").arg(fallos);
+    if (!pruebas::limitesConocidos().isEmpty())
+        todo += QStringLiteral("CON %1 LIMITE(S) CONOCIDO(S)\n")
+                    .arg(pruebas::limitesConocidos().size());
 
     QFile salida(destino);
     if (salida.open(QIODevice::WriteOnly | QIODevice::Truncate))

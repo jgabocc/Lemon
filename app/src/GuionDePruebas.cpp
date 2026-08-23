@@ -142,7 +142,14 @@ Caso GuionDePruebas::leerTexto(const QString& texto, const QString& archivo,
                 resto.remove(mt.capturedStart(), mt.capturedLength());
             }
 
-            p.valor = sinComillas(resto);
+            // Un `\n` escrito a mano es un salto de linea de verdad.
+            //
+            // Un paso ocupa una linea del archivo, y hay valores que necesitan
+            // varias: una macro declara sus permisos en la primera y el codigo
+            // va debajo. Sin esto, un caso no puede probar una macro con
+            // permisos, que es justo lo que hay que probar.
+            p.valor = sinComillas(resto).replace(QStringLiteral("\\n"),
+                                                 QStringLiteral("\n"));
             caso.pasos.append(p);
 
             // `screenshot: yes` colgando del paso anterior no existe: la captura
@@ -288,6 +295,8 @@ CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
                    || p.verbo == QLatin1String("macro")
                    || p.verbo == QLatin1String("macro-start")
                    || p.verbo == QLatin1String("fake-downloads")
+                   || p.verbo == QLatin1String("permissions")
+                   || p.verbo == QLatin1String("macro-fails")
                    || p.verbo == QLatin1String("lang")) {
             // Los que necesitan el resto de Lemon, no solo la ventana. El
             // guion no los sabe hacer: los hace quien lo llama.

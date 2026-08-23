@@ -608,3 +608,23 @@ macro.noSePudoRenombrar = No se pudo cambiarle el nombre a {ruta}
 macro.noSePudoTirar = No se pudo enviar a la papelera {ruta}
 macro.pregunta = La macro pregunta
 macro.eligeArchivo = Elige un archivo para la macro
+
+# ── los permisos de una macro ──────────────────────────────────
+#
+# Lo que se le enseña al usuario sí se traduce. El nombre del permiso —`read`,
+# `move`— no: de él depende que la macro arranque y es contrato.
+permiso.leer = Ver lo que hay en tu equipo
+permiso.abrir = Abrir archivos y carpetas
+permiso.mover = Mover y copiar archivos
+permiso.papelera = Mandar cosas a la papelera
+permiso.favoritos = Añadir y quitar favoritos
+permiso.portapapeles = Copiar al portapapeles
+permiso.ejecutar = Ejecutar comandos: puede hacer cualquier cosa en tu equipo
+permiso.red = Pedir cosas por internet, a los sitios que la macro declara
+macro.sinPermiso = Esta macro intentó algo para lo que no tiene permiso: {que}
+macro.permisosTitulo = «{macro}» quiere:
+macro.permisosOjo = Uno de estos permisos le deja hacer cualquier cosa en tu equipo. Concedelo solo si sabes que hace la macro.
+macro.permitir = Permitir
+macro.noGracias = No, gracias
+macro.noSeReconoce = Esta macro pide un permiso que no existe: {cuales}. Corrigelo y vuelve a intentarlo.
+macro.sinPermisos = No se concedio nada, asi que la macro no corre.

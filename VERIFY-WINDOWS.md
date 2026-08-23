@@ -346,6 +346,19 @@ sirve). Si alguna vez parpadea o llega tarde, apunta cuántas de las veinte.
    viejo ya no. Ponle uno que ya use otro programa: Lemon tiene que decir en su
    pie que no pudo cogerlo, y quedarse con el que tenía.
 
+**La pantalla de permisos.** Es un diálogo modal, así que `lemon test` no puede
+tocarla: los casos dicen de antemano qué contestar. Lo que se ve hay que mirarlo.
+
+1. `lemon macro run --source "-- requires: read, move\nreturn 1"`.
+   Sale la pantalla con **«Ver lo que hay en tu equipo»** y **«Mover y copiar
+   archivos»**, en lenguaje llano y sin nombres de permiso.
+2. **El botón elegido de entrada es «No, gracias»**: pulsar Intro sin mirar no
+   concede nada. Igual que en el borrado definitivo de la fase 6.
+3. Con `-- requires: run`: sale el icono de aviso y la línea que dice que ese
+   permiso deja hacer cualquier cosa en el equipo.
+4. Conceder, y volver a lanzar la misma macro: **no vuelve a preguntar**.
+   Cambiarle un permiso y lanzarla: **pregunta otra vez**.
+
 **Una macro que pregunta, con la ventana delante.** `lemon.ask` abre un
 diálogo modal, y un diálogo modal para el bucle de eventos: `lemon test` se
 quedaría esperando un clic que nadie va a dar. Con la ventana **cerrada** sí está

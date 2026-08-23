@@ -1,6 +1,7 @@
 ﻿# Un solo ejecutable de pruebas. Cada fase le suma sus casos.
 add_executable(lemon-tests
   main.cpp
+  GeneradorDeRutas.h GeneradorDeRutas.cpp
   tst_tema.cpp
   tst_ajustes.cpp
   tst_atajo.cpp
@@ -40,6 +41,7 @@ add_executable(lemon-tests
   tst_lua_fuentes.cpp
   tst_verbos.cpp
   tst_mover.cpp
+  tst_permisos.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app lemon-wiki-core lemon-macro-core Qt6::Test lemon-avisos)
 

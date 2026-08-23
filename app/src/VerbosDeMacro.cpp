@@ -88,7 +88,27 @@ QString carpetaConocida(const QString& cual) {
     return QDir::toNativeSeparators(QStandardPaths::writableLocation(*it));
 }
 
+// Lo que un permiso significa, en lenguaje llano.
+//
+// La pantalla que los concede la mira gente que no programa: ahí no dice `read`,
+// dice lo que eso quiere decir. Sale del catálogo de textos, así que va traducido
+// como todo lo demás —y el nombre del permiso, que es contrato, no.
 }  // namespace
+
+QString queSignifica(Permiso p) {
+    switch (p) {
+        case Permiso::Leer: return T(Txt::permiso_leer);
+        case Permiso::Abrir: return T(Txt::permiso_abrir);
+        case Permiso::Mover: return T(Txt::permiso_mover);
+        case Permiso::Papelera: return T(Txt::permiso_papelera);
+        case Permiso::Favoritos: return T(Txt::permiso_favoritos);
+        case Permiso::Portapapeles: return T(Txt::permiso_portapapeles);
+        case Permiso::Ejecutar: return T(Txt::permiso_ejecutar);
+        case Permiso::Red: return T(Txt::permiso_red);
+        case Permiso::Ninguno: break;
+    }
+    return {};
+}
 
 // La regla 5 de `MACROS.md`: una macro no alcanza lo que el índice no alcanza.
 //
@@ -119,8 +139,19 @@ bool AplicacionLemon::atenderVerboDeMacro(const QString& verbo,
         *porque = F(Txt::macro_noEsUnVerbo).con(QStringLiteral("que"), verbo);
         return false;
     }
-    // Aquí es donde la 2.3 mirará `d->permiso`. Hoy no lo mira nadie, y está
-    // escrito para que se vea que el hueco existe y dónde está.
+    // **Lo que no se declara, no se puede** (`MACROS.md` §6).
+    //
+    // Se comprueba aquí y no en el intérprete, y esa es toda la diferencia: el
+    // proceso de la macro puede pedir lo que quiera —saltarse su propia tabla,
+    // escribir la peticion a mano por la tuberia— y rebota igual. Aunque
+    // alguien lograra escapar del interprete, el sitio donde esta no tiene con
+    // que hacer dano.
+    if (d->permiso != Permiso::Ninguno
+        && !m_permisosDeLaMacro.contains(d->permiso)) {
+        *porque = F(Txt::macro_sinPermiso)
+                      .con(QStringLiteral("que"), queSignifica(d->permiso));
+        return false;
+    }
 
     const QString nombre = QString::fromLatin1(d->nombre);
 

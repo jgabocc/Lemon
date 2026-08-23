@@ -1758,3 +1758,166 @@ se diluía entre las otras cuatro.
 el bucle de eventos: la herramienta de pruebas se quedaría esperando un clic que
 nadie va a dar. Con la ventana cerrada sí está automatizado —devuelve `nil`—.
 Queda en `VERIFY-WINDOWS.md`, con los pasos.
+
+---
+
+## La prueba que oscilaba, y el generador que mentía
+
+### Un rojo tiene que significar que alguien rompió algo
+
+`escanearElDiscoDeVerdad` salía roja unas veces y verde otras: la mediana de
+buscar «e» sobre setecientas mil entradas reales cae entre 29,5 y 30,4 ms según
+lo cargado que esté el equipo. Con seis subfases por delante, eso enseña a
+ignorar el rojo.
+
+Ahora hay un **estado propio**: ni verde ni rojo. El informe termina así:
+
+```
+── LIMITES CONOCIDOS: 1 ────────────────────────────
+
+LIMITE : buscar «e» con 706 505 entradas reales
+         medido 30.3 ms de mediana, la promesa es 30,0 ms
+         Una sola letra casa con todo, y las rutas reales cuestan casi el
+         doble que las sinteticas. El techo esta aqui...
+```
+
+**El 30 no se toca.** Es una promesa de producto —escribir se siente
+instantáneo— y el día que no dé, la respuesta es hacerlo más rápido o cambiar la
+promesa a conciencia, no mover el listón para que el rojo desaparezca.
+
+Y el límite es **solo para «e»**, que es la consulta declarada. Si «json» cruzara
+los 30 ms eso seguiría siendo rojo, porque eso sí sería que alguien rompió algo.
+El tope duro del peor caso sigue puesto para todas: esto no calla una regresión,
+solo deja de llamar fallo a lo que no lo es.
+
+### El generador sintético mentía, y mentía mucho
+
+Sobre 700 000 entradas sintéticas buscar una letra costaba 15,5 ms; sobre 700 000
+reales, 30. Eso no era «hay más datos»: eran **otros datos**. Y todo lo que se
+mida de aquí en adelante —incluida la fase de rendimiento— sale de ahí.
+
+Se midió cómo es un disco de trabajo de verdad, 667 627 entradas:
+
+| | de mentira, antes | de verdad |
+|---|---|---|
+| carpetas | **8** | 96 564 |
+| largo de ruta | ~70 | 103,7 |
+| profundidad | 4 | 9,1 |
+| largo de nombre | 26 | 20,4 |
+| archivos por carpeta | 87 500 | 6,9 (mediana **2**) |
+| nombres con una «e» | ~25 % | **71 %** |
+
+Ese último es el que pesa, y explica casi todo el hueco: buscar «e» cuesta en
+proporción a cuántos nombres la llevan.
+
+El generador nuevo arma rutas por piezas —raíces largas y muy repetidas, entre
+cuatro y ocho niveles encima, extensiones repartidas como las reales, y un
+vocabulario donde la mitad larga de los trozos no lleva «e», que es lo que da el
+71 %—. Y **una prueba compara la forma** y falla si se aleja.
+
+| | de mentira, ahora | de verdad |
+|---|---|---|
+| largo de ruta | 98,7 | 103,7 |
+| profundidad | 10,2 | 9,1 |
+| largo de nombre | 18,5 | 20,4 |
+| archivos por carpeta | 8,1 | 6,9 |
+| nombres con una «e» | 0,77 | 0,71 |
+
+**Se parecen al 85 %**, y esa es la cifra que dice si el banco de pruebas sirve.
+Se toma **lo peor** de los cinco campos, no la media: parecerse en cuatro cosas
+de cinco no vale si la quinta es la que decide el coste.
+
+### La curva, rehecha
+
+| archivos | cargar | buscar «e» (mediana de 9) |
+|---|---|---|
+| 100 000 | 156 ms | **4,99 ms** |
+| 400 000 | 724 ms | **15,23 ms** |
+| 700 000 | 1 375 ms | **27,50 ms** |
+
+Sigue creciendo por debajo de lineal (×7 archivos, ×5,5 tiempo), y ahora el
+número se puede creer: **los 30 ms se alcanzan sobre 763 684 archivos**.
+
+El anterior decía 1 356 000 y el disco real se pasó a las setecientas mil. El
+nuevo dice 763 684, y el disco real —706 505 entradas— está justo debajo. Con el
+generador arreglado, sintético y real se llevan **un 9 %**; antes se llevaban el
+doble.
+
+---
+
+## Fase 2.3 — Los permisos
+
+Acepta cuando una macro sin permiso de borrar que llama a la papelera se corta
+con un mensaje que se entiende. Está como caso de `lemon test`.
+
+### Solo se añadió la comprobación
+
+Los 21 verbos ya declaraban su permiso desde 2.2, y **no hubo que cambiar cómo
+pasan las peticiones**: el hueco estaba donde se dijo que estaba, en
+`atenderVerboDeMacro`, y ahora tiene tres líneas dentro.
+
+### Dónde se comprueba, y cómo se demuestra
+
+**En Lemon, nunca en el intérprete.** La forma fuerte de demostrarlo no es correr
+una macro que se salte la comprobación: es enseñar que **en el intérprete no hay
+nada que saltarse**. Una prueba recorre `macro/Interprete.cpp`, `Interprete.h` y
+`main.cpp` y falla si aparece la palabra `Permiso`, `requires:` o cualquiera de
+las funciones que los leen o los guardan. No las hay.
+
+Por eso da igual que alguien escape del intérprete: escribir la petición a mano
+por la tubería llega al mismo sitio y rebota igual, porque quien decide está del
+otro lado. Y con su canario: la misma búsqueda sobre el archivo que **sí**
+comprueba tiene que encontrarlos, o es que no está mirando nada.
+
+### Un permiso mal escrito no pasa por «no lo tiene»
+
+Se rechaza **antes de arrancar**, diciendo cuál no se reconoce y todos los que
+estén mal, no el primero. Si pasara por «no lo tiene», una errata se convertiría
+en una macro que se corta a mitad sin que nadie entienda por qué.
+
+Y una línea `requires:` **en mitad del código no declara nada**: solo cuenta la
+cabecera. Si valiera, se podría esconder donde nadie mira.
+
+### La pantalla
+
+Los permisos en lenguaje llano desde el catálogo —«Ver lo que hay en tu equipo»,
+no `read`—, `run` y `net` con su propio aviso y el icono cambiado, y **el botón
+que no concede elegido de entrada**, como en el borrado definitivo de la fase 6.
+
+### Medido
+
+| | |
+|---|---|
+| verbos que rebotan sin su permiso | **16 de 16**, uno a uno |
+| …y pasan con él, por su nombre y por su alias | **21 de 21** |
+| rastro de permisos en el intérprete | **0**, y hay quien lo vigila |
+| casos de interfaz | **16**, tres nuevos |
+| pruebas | **470 verdes**, 1 límite conocido |
+
+### Lo que este encargo no cubía
+
+**La pantalla es modal, y eso colgó la suite.** Igual que `ask`: un diálogo modal
+para el bucle de eventos y `lemon test` se queda esperando un clic que nadie va a
+dar. Hizo falta un verbo de arnés, `permissions: allow|deny`, que dice de
+antemano qué se va a contestar. Así se prueba **lo que importa** —que sin permiso
+el verbo rebota— sin depender de una pantalla que no se puede tocar desde fuera.
+
+Que el botón elegido de entrada sea el que no concede se queda en
+`VERIFY-WINDOWS.md`, con `ask`.
+
+**Y un verbo `macro-fails`.** Sin él un caso no puede comprobar que algo rebota:
+un paso que falla corta el caso, así que probar un rechazo sería imposible. Y
+vale en los dos sentidos: si la macro corriera, el paso falla y lo dice.
+
+### Dos fallos más que cazó el caso de interfaz
+
+1. **El temporizador que mata una macro cortada mataba la siguiente.** Capturaba
+   `this` en vez del proceso, así que dos segundos después mataba lo que hubiera
+   corriendo —que podía ser una macro recién arrancada—. Salía «la macro se paró
+   sola y no dijo por qué» en una que acababa de empezar.
+2. **Recoger el proceso anterior contaba como avería del nuevo.** Al matarlo, su
+   señal de muerte llegaba con las banderas del siguiente ya puestas a cero. Se
+   le quitan las señales antes de tocarlo.
+
+Los dos aparecieron al escribir el caso de los permisos mal escritos, que es el
+primero que corre dos macros seguidas.

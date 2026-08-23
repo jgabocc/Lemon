@@ -1768,3 +1768,170 @@ diluted among the other four.
 stops the event loop: the test tool would sit waiting for a click nobody is going
 to give. With the window closed it is automated —it returns `nil`—. It goes in
 `VERIFY-WINDOWS.md`, with the steps.
+
+---
+
+## The test that oscillated, and the generator that lied
+
+### A red has to mean somebody broke something
+
+`escanearElDiscoDeVerdad` came out red some times and green others: the median
+for searching "e" over seven hundred thousand real entries falls between 29.5 and
+30.4 ms depending on how loaded the machine is. With six subphases ahead, that
+teaches you to ignore red.
+
+Now there is a **state of its own**: neither green nor red. The report ends like
+this:
+
+```
+── LIMITES CONOCIDOS: 1 ────────────────────────────
+
+LIMITE : searching "e" with 706 505 real entries
+         measured 30.3 ms median, the promise is 30.0 ms
+         ...
+```
+
+**The 30 is not touched.** It is a product promise —typing feels instant— and the
+day it does not hold, the answer is to make it faster or change the promise
+deliberately, not move the bar so the red goes away.
+
+And the limit is **only for "e"**, which is the declared query. If "json" crossed
+30 ms that would still be red, because that would mean somebody broke something.
+The hard worst-case cap stays for all of them: this does not silence a
+regression, it just stops calling a failure something that is not one.
+
+### The synthetic generator lied, and lied a lot
+
+Over 700 000 synthetic entries searching one letter cost 15.5 ms; over 700 000
+real ones, 30. That was not "there is more data": it was **different data**. And
+everything measured from here on —including the performance phase— comes from
+there.
+
+How a real working disk is shaped was measured, 667 627 entries:
+
+| | fake, before | real |
+|---|---|---|
+| folders | **8** | 96 564 |
+| path length | ~70 | 103.7 |
+| depth | 4 | 9.1 |
+| name length | 26 | 20.4 |
+| files per folder | 87 500 | 6.9 (median **2**) |
+| names with an "e" | ~25 % | **71 %** |
+
+That last one is what weighs, and it explains almost all the gap: searching "e"
+costs in proportion to how many names carry one.
+
+The new generator builds paths out of pieces —long, heavily repeated roots, four
+to eight levels on top, extensions distributed like the real ones, and a
+vocabulary where a good half of the fragments carry no "e", which is what gives
+the 71 %—. And **a test compares the shape** and fails if it drifts.
+
+| | fake, now | real |
+|---|---|---|
+| path length | 98.7 | 103.7 |
+| depth | 10.2 | 9.1 |
+| name length | 18.5 | 20.4 |
+| files per folder | 8.1 | 6.9 |
+| names with an "e" | 0.77 | 0.71 |
+
+**They match 85 %**, and that is the figure that says whether the bench is worth
+anything. The **worst** of the five fields is taken, not the average: matching on
+four out of five is no good if the fifth is the one that decides the cost.
+
+### The curve, redone
+
+| files | loading | searching "e" (median of 9) |
+|---|---|---|
+| 100 000 | 156 ms | **4.99 ms** |
+| 400 000 | 724 ms | **15.23 ms** |
+| 700 000 | 1 375 ms | **27.50 ms** |
+
+It still grows below linear (×7 files, ×5.5 time), and now the number can be
+believed: **30 ms is reached at about 763 684 files**.
+
+The previous one said 1 356 000 and the real disk went over at seven hundred
+thousand. The new one says 763 684, and the real disk —706 505 entries— is just
+below. With the generator fixed, synthetic and real are **9 %** apart; before
+they were a factor of two.
+
+---
+
+## Phase 2.3 — The permissions
+
+Accepted when a macro without delete permission that calls the recycle bin is cut
+with a message that makes sense. It is there as a `lemon test` case.
+
+### Only the check was added
+
+The 21 verbs already declared their permission from 2.2, and **how the requests
+travel did not have to change**: the gap was where it was said to be, in
+`atenderVerboDeMacro`, and now it has three lines inside it.
+
+### Where it is checked, and how that is demonstrated
+
+**In Lemon, never in the interpreter.** The strong way to demonstrate that is not
+to run a macro that skips the check: it is to show that **in the interpreter
+there is nothing to skip**. A test walks `macro/Interprete.cpp`, `Interprete.h`
+and `main.cpp` and fails if the word `Permiso`, `requires:` or any of the
+functions that read or store them appears. There are none.
+
+That is why it does not matter if someone escapes the interpreter: writing the
+request by hand over the pipe arrives at the same place and bounces just the
+same, because whoever decides is on the other side. And with its canary: the same
+search over the file that **does** check has to find them, or it is not looking
+at anything.
+
+### A misspelled permission does not pass for "it does not have it"
+
+It is refused **before starting**, saying which one is not recognised and all of
+the wrong ones, not the first. If it passed for "it does not have it", a typo
+would turn into a macro that stops halfway with nobody understanding why.
+
+And a `requires:` line **in the middle of the code declares nothing**: only the
+header counts. If it worked, it could be hidden where nobody looks.
+
+### The screen
+
+The permissions in plain language from the catalogue —"See what is on your
+machine", not `read`—, `run` and `net` with their own warning and a changed icon,
+and **the button that does not grant selected to begin with**, as in phase 6's
+permanent deletion.
+
+### Measured
+
+| | |
+|---|---|
+| verbs that bounce without their permission | **16 of 16**, one by one |
+| …and pass with it, by name and by alias | **21 of 21** |
+| trace of permissions in the interpreter | **0**, and someone is watching |
+| interface cases | **16**, three new |
+| tests | **470 green**, 1 known limit |
+
+### What this brief did not cover
+
+**The screen is modal, and that hung the suite.** Same as `ask`: a modal dialog
+stops the event loop and `lemon test` sits waiting for a click nobody is going to
+give. A harness verb was needed, `permissions: allow|deny`, which says in advance
+what is going to be answered. That way **what matters** gets tested —that without
+permission the verb bounces— without depending on a screen that cannot be touched
+from outside.
+
+That the default button is the one that does not grant goes into
+`VERIFY-WINDOWS.md`, with `ask`.
+
+**And a `macro-fails` verb.** Without it a case cannot check that something
+bounces: a step that fails cuts the case, so testing a rejection would be
+impossible. And it works both ways: if the macro ran, the step fails and says so.
+
+### Two more faults the interface case caught
+
+1. **The timer that kills a cut macro was killing the next one.** It captured
+   `this` instead of the process, so two seconds later it killed whatever was
+   running —which could be a macro that had just started—. "The macro stopped on
+   its own and did not say why" came out on one that had just begun.
+2. **Reaping the previous process counted as a failure of the new one.** When
+   killed, its death signal arrived with the next one's flags already cleared.
+   Its signals are disconnected before it is touched.
+
+Both turned up while writing the misspelled-permissions case, which is the first
+one that runs two macros in a row.

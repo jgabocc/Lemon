@@ -56,7 +56,14 @@ bool PuenteDeMacro::correr(const QString& fuente) {
     // El de antes, si lo hubiera: ya dio su final, pero puede seguir un
     // instante mientras se cierra. Se recoge aqui para no dejar procesos
     // sueltos.
+    //
+    // **Y se le quitan las senales antes de tocarlo.** Sin eso, matarlo cuenta
+    // como muerte inesperada y `alTerminarElProceso` avisa de una averia... del
+    // proceso de antes, con las banderas del nuevo ya puestas a cero. Salia
+    // «la macro se paro sola y no dijo por que» en una macro que ni siquiera
+    // habia arrancado. Lo cazo el caso de los permisos mal escritos.
     if (m_proceso) {
+        m_proceso->disconnect(this);
         if (m_proceso->state() != QProcess::NotRunning
             && !m_proceso->waitForFinished(1000))
             m_proceso->kill();
@@ -125,11 +132,16 @@ void PuenteDeMacro::cortar() {
     // El proceso se entera por su entrada y se muere solo; `finished` avisa.
     // Si no vuelve en dos segundos es que está atascado en otra cosa, y
     // entonces se le mata —desde un temporizador, sin parar nada.
-    QPointer<PuenteDeMacro> yo = this;
-    QTimer::singleShot(2000, this, [yo] {
-        if (yo && yo->m_proceso
-            && yo->m_proceso->state() != QProcess::NotRunning)
-            yo->m_proceso->kill();
+    // **Se apunta el proceso, no el puente.**
+    //
+    // Con `this` capturado, el temporizador mataba dos segundos despues lo que
+    // hubiera corriendo en ese momento -que podia ser la macro **siguiente**,
+    // ya arrancada-. Salia «la macro se paro sola y no dijo por que» en una que
+    // acababa de empezar. Lo cazo el caso de los permisos mal escritos, que
+    // corre dos macros seguidas.
+    QPointer<QProcess> quien = m_proceso.get();
+    QTimer::singleShot(2000, this, [quien] {
+        if (quien && quien->state() != QProcess::NotRunning) quien->kill();
     });
 }
 

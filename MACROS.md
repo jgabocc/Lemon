@@ -425,7 +425,7 @@ la siguiente.
 |---|---|---|
 | ~~**2.1**~~ **Hecha** | El intérprete en su proceso, sin ningún verbo. Lee una macro, la ejecuta, cuenta por NDJSON, se deja cortar. | ~~Una macro que solo suma números da su resultado en la ventana. Un bucle infinito se corta con Escape y Lemon no se entera.~~ Los dos, como casos de interfaz. `PROGRESS.md`. |
 | ~~**2.2**~~ **Hecha** | Los verbos de leer y de actuar. La tubería de ida y vuelta. | ~~El ejemplo de ordenar las descargas funciona de principio a fin.~~ Como caso de interfaz, con archivos de verdad. `PROGRESS.md`. |
-| **2.3** | Los permisos: declararlos, pedirlos, guardarlos, hacerlos cumplir. | Una macro sin permiso de borrar que llama a `a_la_papelera` se corta con un mensaje que se entiende. |
+| ~~**2.3**~~ **Hecha** | Los permisos: declararlos, pedirlos, guardarlos, hacerlos cumplir. | ~~Una macro sin permiso de borrar que llama a `trash` se corta con un mensaje que se entiende.~~ Como caso de interfaz. `PROGRESS.md`. |
 | **2.4** | Guardarlas, verlas entre los favoritos, lanzarlas con alias. | Se crea una macro, se le pone alias, se escribe el alias y corre. |
 | **2.5** | La pestaña de configuración y el editor. | Se crea, se prueba, se edita y se borra una macro sin salir de Lemon. |
 | **2.6** | `lemon macro` en la línea de órdenes, con `--json`. | Todo lo de la ventana se puede hacer desde una consola. |
