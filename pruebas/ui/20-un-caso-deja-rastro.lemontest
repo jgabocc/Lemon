@@ -1,0 +1,12 @@
+# Este caso ensucia a proposito, y el siguiente comprueba que no hereda nada.
+#
+# Los dos van juntos: sin el aislamiento por archivo el 21 falla, y con el pasa.
+# Es el canario del aislamiento, no una prueba de macros.
+name: Un caso deja rastro a proposito
+steps:
+  - permissions: allow
+  - macro-save: rastro||-- Un rastro\nlemon.message("rastro") return "rastro"
+  - macro-star: rastro
+  - type: "rastro"
+  - wait: list/row[name="Un rastro"]
+  - assert: list/row[name="Un rastro"] exists

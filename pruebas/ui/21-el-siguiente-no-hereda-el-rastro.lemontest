@@ -1,0 +1,10 @@
+# El canario del aislamiento por archivo.
+#
+# El caso 20 guarda una macro llamada «Un rastro», la marca con la estrella y la
+# deja ahi. Si este Lemon fuera el mismo, la macro seguiria guardada y la fila
+# apareceria. Si este falla, el aislamiento se rompio: no es un fallo de macros.
+name: El siguiente archivo no hereda lo que dejo el anterior
+steps:
+  - type: "rastro"
+  - assert: list/row[name="Un rastro"] not-exists
+  - assert: mode is "searching"

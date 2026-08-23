@@ -1,16 +1,17 @@
-// `lemon`, el programa de consola.
+﻿// `lemon`, el programa de consola.
 //
-// No toca el índice ni la configuración: se lo pide al Lemon que ya está
-// corriendo, por una tubería con nombre. Si no hay ninguno, lo levanta y lo
-// vuelve a intentar. Un solo núcleo, dos puertas.
+// No toca el Ã­ndice ni la configuraciÃ³n: se lo pide al Lemon que ya estÃ¡
+// corriendo, por una tuberÃ­a con nombre. Si no hay ninguno, lo levanta y lo
+// vuelve a intentar. Un solo nÃºcleo, dos puertas.
 //
-// La ayuda y la comprobación de lo que se escribió se hacen aquí, sin hablar
+// La ayuda y la comprobaciÃ³n de lo que se escribiÃ³ se hacen aquÃ­, sin hablar
 // con nadie: escribir mal una orden tiene que decirlo al instante, corriendo
 // Lemon o no.
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalSocket>
@@ -41,8 +42,21 @@ QString laTuberia() {
 }
 
 // Donde vive el Lemon de mentira. Se borra al terminar.
+//
+// **Una carpeta por archivo de casos.** Lo que deje un archivo -macros
+// guardadas, favoritos, permisos concedidos, una ventana en un modo raro- no
+// puede llegar al siguiente. Sin esto, un caso pasaba solo y fallaba detras de
+// otro, y eso hace que un aislamiento roto se esconda.
+QString& cualEsLaPrueba() {
+    static QString suyo;
+    return suyo;
+}
+
 QString carpetaDeLaPrueba() {
-    return QDir(QDir::tempPath()).filePath(QStringLiteral("lemon-pruebas"));
+    const QString cual = cualEsLaPrueba();
+    return QDir(QDir::tempPath())
+        .filePath(cual.isEmpty() ? QStringLiteral("lemon-pruebas")
+                                 : QStringLiteral("lemon-pruebas-") + cual);
 }
 
 QTextStream& salidaNormal() {
@@ -55,7 +69,7 @@ QTextStream& salidaDeErrores() {
     return s;
 }
 
-// Dónde está lemon.exe: al lado de este programa, que es como los deja el
+// DÃ³nde estÃ¡ lemon.exe: al lado de este programa, que es como los deja el
 // instalador.
 QString dondeEstaLemon() {
     // Este programa se llama `lemon.exe` igual que la ventana, y vive en su
@@ -77,16 +91,16 @@ QString dondeEstaLemon() {
     return {};
 }
 
-// Levanta Lemon en segundo plano y espera a que abra la tubería.
+// Levanta Lemon en segundo plano y espera a que abra la tuberÃ­a.
 bool levantarLemon() {
     const QString exe = dondeEstaLemon();
     if (exe.isEmpty()) return false;
 
     // --bandeja: se levanta esperando, sin abrir la ventana en la cara de
-    // nadie. Quien quiera la ventana ya la pedirá con `lemon show`.
+    // nadie. Quien quiera la ventana ya la pedirÃ¡ con `lemon show`.
     //
     // Y si esto es una prueba, con su propia carpeta de datos: ese Lemon no ve
-    // el índice, ni los favoritos, ni la configuración de nadie.
+    // el Ã­ndice, ni los favoritos, ni la configuraciÃ³n de nadie.
     QStringList conQue{QStringLiteral("--bandeja")};
     if (esUnaPrueba()) {
         QDir(carpetaDeLaPrueba()).removeRecursively();
@@ -109,10 +123,30 @@ bool levantarLemon() {
     return false;
 }
 
+// Los archivos de casos que hay en una ruta, que puede ser uno solo.
+QStringList archivosDeCasos(const QString& donde) {
+    const QFileInfo info(donde);
+    if (info.isFile()) return {QDir::toNativeSeparators(info.absoluteFilePath())};
+    QStringList fuera;
+    const QDir carpeta(donde);
+    for (const QFileInfo& f : carpeta.entryInfoList({QStringLiteral("*.lemontest")},
+                                                    QDir::Files, QDir::Name))
+        fuera.append(QDir::toNativeSeparators(f.absoluteFilePath()));
+    return fuera;
+}
+
+// Un nombre corto y unico para la carpeta de datos de un archivo.
+QString apodoDe(const QString& archivo) {
+    QString limpio;
+    for (const QChar c : QFileInfo(archivo).completeBaseName())
+        if (c.isLetterOrNumber()) limpio += c.toLower();
+    return limpio.left(40);
+}
+
 // Manda la orden y espera la respuesta.
 bool preguntarALemon(const Peticion& orden, Respuesta* fuera) {
     // Casi todo se contesta en un suspiro. Solo ejecutar un comando puede
-    // tardar de verdad, y ahí sí se espera lo que haga falta.
+    // tardar de verdad, y ahÃ­ sÃ­ se espera lo que haga falta.
     // Una suite de pruebas de interfaz tarda lo que tarde, igual que un comando
     // largo: cada `wait` puede llegar a su tope de cinco segundos.
     const bool puedeTardar = orden.nombre == QLatin1String("run")
@@ -128,7 +162,7 @@ bool preguntarALemon(const Peticion& orden, Respuesta* fuera) {
     if (!tuberia.waitForBytesWritten(5000)) return false;
 
     QByteArray entrada;
-    // Diez minutos: hay órdenes que tardan, como ejecutar un comando largo.
+    // Diez minutos: hay Ã³rdenes que tardan, como ejecutar un comando largo.
     while (!entrada.contains('\n')) {
         if (!tuberia.waitForReadyRead(10 * 60 * 1000)) return false;
         entrada += tuberia.readAll();
@@ -165,7 +199,7 @@ int main(int argc, char** argv) {
     QStringList argumentos = app.arguments();
     if (!argumentos.isEmpty()) argumentos.removeFirst();
 
-    // ── la ayuda, sin hablar con nadie ──────────────────────────────────
+    // â”€â”€ la ayuda, sin hablar con nadie â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const bool pideAyuda = argumentos.contains(QStringLiteral("--help"))
                            || argumentos.contains(QStringLiteral("-h"))
                            || argumentos.contains(QStringLiteral("/?"));
@@ -226,12 +260,100 @@ int main(int argc, char** argv) {
 
     const bool enJson = orden.tiene(QStringLiteral("json"));
 
-    // Hay órdenes que no tiene sentido que levanten a Lemon: cerrarlo o
-    // esconderlo cuando no está abierto ya está hecho.
+    // Hay Ã³rdenes que no tiene sentido que levanten a Lemon: cerrarlo o
+    // esconderlo cuando no estÃ¡ abierto ya estÃ¡ hecho.
     const bool valeLevantarlo = orden.nombre != QLatin1String("quit")
                                 && orden.nombre != QLatin1String("hide");
 
-    // ── se pregunta, y si no hay nadie se levanta a Lemon ────────────────
+    // â”€â”€ se pregunta, y si no hay nadie se levanta a Lemon â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // â”€â”€ una suite, archivo a archivo y cada uno con su Lemon â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    //
+    // Por archivo y no por caso: un Lemon por caso multiplica el arranque por
+    // los casos que haya, y esa cuenta solo empeora. Por archivo agrupa lo que
+    // comparte tema y corta lo que no.
+    if (esUnaPrueba() && orden.nombre == QLatin1String("test")
+        && orden.argumentos.value(0) == QLatin1String("run")) {
+        const QStringList archivos = archivosDeCasos(orden.argumentos.value(1));
+        if (archivos.size() > 1) {
+            int codigoPeor = salida::bien;
+            QJsonArray todosLosCasos;
+            int cuantos = 0, malos = 0;
+
+            for (const QString& archivo : archivos) {
+                cualEsLaPrueba() = apodoDe(archivo);
+
+                Peticion suya = orden;
+                suya.argumentos = {QStringLiteral("run"), archivo};
+
+                Respuesta suyaR;
+                if (!preguntarALemon(suya, &suyaR)) {
+                    if (!levantarLemon() || !preguntarALemon(suya, &suyaR)) {
+                        salidaDeErrores() << T(Txt::cli_sinLemon) << QLatin1Char('\n');
+                        salidaDeErrores().flush();
+                        return salida::sinLemon;
+                    }
+                }
+
+                // Y se lo lleva por delante: lo que deje este archivo no llega
+                // al siguiente.
+                Peticion cerrar;
+                cerrar.nombre = QStringLiteral("quit");
+                preguntarALemon(cerrar, nullptr);
+                QDir(carpetaDeLaPrueba()).removeRecursively();
+
+                if (!enJson && !suyaR.texto.isEmpty()) {
+                    // Sin la coletilla "N casos" de cada archivo: el recuento
+                    // que vale es el del final.
+                    QString suyoTexto = suyaR.texto.trimmed();
+                    const int corte = suyoTexto.lastIndexOf(QLatin1Char('\n'));
+                    if (corte > 0) suyoTexto = suyoTexto.left(corte).trimmed();
+                    if (suyoTexto.isEmpty()) suyoTexto = suyaR.texto;
+                    (suyaR.bien() ? salidaNormal() : salidaDeErrores())
+                        << suyoTexto << QLatin1Char('\n');
+                    salidaNormal().flush();
+                    salidaDeErrores().flush();
+                }
+                // `datos` es un objeto con `cases` dentro, no el array a pelo.
+                const QJsonArray suyos =
+                    suyaR.datos.toObject().value(QStringLiteral("cases")).toArray();
+                for (const QJsonValue& v : suyos) {
+                    todosLosCasos.append(v);
+                    ++cuantos;
+                    if (!v.toObject().value(QStringLiteral("ok")).toBool()) ++malos;
+                }
+                if (!suyaR.bien()) codigoPeor = suyaR.codigo;
+            }
+
+            if (enJson) {
+                QJsonObject o;
+                o.insert(QStringLiteral("code"), codigoPeor);
+                QJsonObject datos;
+                datos.insert(QStringLiteral("cases"), todosLosCasos);
+                datos.insert(QStringLiteral("files"), int(archivos.size()));
+                datos.insert(QStringLiteral("isolation"), QStringLiteral("per-file"));
+                o.insert(QStringLiteral("data"), datos);
+                salidaNormal() << QString::fromUtf8(
+                                      QJsonDocument(o).toJson(QJsonDocument::Compact))
+                               << QLatin1Char('\n');
+            } else {
+                // Y que se vea: un aislamiento que no se ve es un aislamiento
+                // que se puede haber roto sin que nadie lo note.
+                salidaNormal() << QLatin1Char('\n')
+                               << F(Txt::cli_aislamiento, archivos.size())
+                                      .con(QStringLiteral("n"), archivos.size())
+                                      .con(QStringLiteral("casos"), cuantos)
+                                      .con(QStringLiteral("mal"), malos)
+                               << QLatin1Char('\n')
+                               << T(Txt::cli_seReinicia) << QLatin1Char('\n')
+                               << T(Txt::cli_noSeReinicia) << QLatin1Char('\n');
+            }
+            salidaNormal().flush();
+            return codigoPeor;
+        }
+        // Un solo archivo: su carpeta tambien lleva su nombre.
+        if (archivos.size() == 1) cualEsLaPrueba() = apodoDe(archivos.first());
+    }
+
     Respuesta respuesta;
     if (!preguntarALemon(orden, &respuesta)) {
         if (!valeLevantarlo) {
@@ -275,7 +397,7 @@ int main(int argc, char** argv) {
     salidaDeErrores().flush();
 
     // El Lemon de mentira se va con su carpeta. `ui` no lo cierra: sirve para
-    // dar pasos sueltos uno detrás de otro y depurar un caso que falla.
+    // dar pasos sueltos uno detrÃ¡s de otro y depurar un caso que falla.
     if (esUnaPrueba() && orden.nombre != QLatin1String("ui")) {
         Peticion cerrar;
         cerrar.nombre = QStringLiteral("quit");

@@ -2025,6 +2025,78 @@ row?". None of them shows up with only one.
 
 ### What is left open
 
-**Case 18 passes on its own and fails inside the suite.** That is state carried
+**Case 18 passes on its own and fails inside the suite.** *(Closed: see “Isolation in `lemon test`”, below.)* That is state carried
 between cases, and it goes in its own brief along with `lemon test`'s isolation:
 the test tool is not touched in the same commit as the phase.
+
+---
+
+## Isolation in `lemon test`, and case 18
+
+Case 18 passed on its own and failed inside the suite. That is not a fault of the
+case: it is state carried from one case to the next, and while it is carried any
+case can pass or fail depending on who goes before it.
+
+### What came out of the two-macros case
+
+It was the condition that could not be skipped, and it **failed**. Twice, and
+each time for a different fault in the product —not in the test:
+
+1. With the first macro run and its message dismissed, **Lemon closed entirely**.
+   The notice went away "the way it came", and coming included opening the
+   window; for a "copied" notice that is right, for a macro's result it is not,
+   because it comes up with somebody working in front of it. Now it remembers who
+   opened the window.
+2. With that fixed, the second macro did not start: the text stayed at "Macro
+   una". **The focus did not return to the bar** after reading a message. You
+   read the result and then could not type.
+
+Both show up with two macros and neither with one. Fixed, the case passes in
+**667 ms**. That was the answer: the isolation was needed anyway, but before that
+there were two real faults hiding behind the question.
+
+### Per file, not per case
+
+Each `.lemontest` file starts **its own Lemon**, with its own data folder
+(`lemon-pruebas-<file>`), and takes it down when it finishes. One Lemon per case
+would multiply the startup by however many cases there are, and that sum only
+gets worse.
+
+*The per-case escape hatch has not been written, and here is why:* today a
+`.lemontest` file holds **exactly one case** —one `name:` and one `steps:`— so
+per file is already as fine-grained as it gets. A knob that cannot change
+anything is worse than no knob. The day a file holds several cases, it will be
+needed.
+
+### And it shows
+
+The report ends by saying what was reset and what was not:
+
+```
+21 files, each with its own Lemon · 21 cases · 0 failed
+Reset per file: the process and the data folder (index, tuyo.db, macros,
+permissions, settings).
+Not reset: the system clipboard, nor anything a case leaves outside its folder.
+```
+
+### The canary, and the usual question
+
+"Would this test fail if the thing did not work?". Two new cases: **20** saves a
+macro and stars it, **21** checks it is not there. Measured with the isolation
+deliberately switched off:
+
+| | 20 | 21 |
+|---|---|---|
+| with isolation | ✓ | ✓ |
+| without isolation | ✓ | ✗ "*it is there, and it should not be*" |
+
+Without the canary, broken isolation goes back to hiding by itself.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests, with outbound traffic cut | **470 green, 0 red** |
+| interface cases | **21**, two new, **0 failed** |
+| case 18, inside the suite | **passes** (330 ms) |
+| the whole suite, with 21 Lemon startups | **28 s** |

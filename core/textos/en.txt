@@ -648,3 +648,7 @@ pie.macroOjo = runs «{que}» — it will ask first
 resultado.macro = Macro
 resultado.macroOjo = Macro that can delete
 ayuda.alias = The word that launches it from the bar
+cli.aislamiento.one = {n} file, each with its own Lemon · {casos} cases · {mal} failed
+cli.aislamiento.other = {n} files, each with its own Lemon · {casos} cases · {mal} failed
+cli.seReinicia = Reset per file: the process and the data folder (index, tuyo.db, macros, permissions, settings).
+cli.noSeReinicia = Not reset: the system clipboard, nor anything a case leaves outside its folder.

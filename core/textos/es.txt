@@ -636,3 +636,7 @@ pie.macroOjo = ejecuta «{que}» — preguntará antes
 resultado.macro = Macro
 resultado.macroOjo = Macro que puede borrar
 ayuda.alias = Con qué palabra lanzarla desde la barra
+cli.aislamiento.one = {n} archivo, cada uno con su Lemon · {casos} casos · {mal} con fallo
+cli.aislamiento.other = {n} archivos, cada uno con su Lemon · {casos} casos · {mal} con fallo
+cli.seReinicia = Se reinicia por archivo: el proceso y la carpeta de datos (índice, tuyo.db, macros, permisos, ajustes).
+cli.noSeReinicia = No se reinicia: el portapapeles del sistema ni lo que un caso deje fuera de su carpeta.

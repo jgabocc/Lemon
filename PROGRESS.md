@@ -2007,6 +2007,76 @@ seguidas?». Ninguno se ve con una sola.
 
 ### Lo que queda abierto
 
-**El caso 18 pasa solo y falla dentro de la suite.** Es estado que se arrastra
+**El caso 18 pasa solo y falla dentro de la suite.** *(Cerrado: ver «Aislamiento en `lemon test`», más abajo.)* Es estado que se arrastra
 entre casos, y va en su propio encargo junto con el aislamiento de `lemon test`:
 no se toca la herramienta de pruebas en el mismo commit que la fase.
+
+---
+
+## Aislamiento en `lemon test`, y el caso 18
+
+El caso 18 pasaba solo y fallaba dentro de la suite. Eso no es un fallo del caso:
+es estado que se arrastra de un caso al siguiente, y mientras se arrastre
+cualquier caso puede pasar o fallar segun quien vaya delante.
+
+### Lo que salió en el caso de las dos macros
+
+Era la condición que no se saltaba, y **falló**. Dos veces, y cada vez por un
+fallo distinto del producto —no de la prueba—:
+
+1. Lanzada la primera macro y descartado su mensaje, **Lemon se cerraba entero**.
+   El aviso se iba «como vino» y venir incluía abrir la ventana; para un
+   «copiado» eso es correcto, para el resultado de una macro no, porque sale con
+   alguien delante trabajando. Ahora se recuerda quién abrió la ventana.
+2. Arreglado eso, la segunda macro no arrancaba: el texto se quedaba en «Macro
+   una». **El foco no volvía a la barra** después de leer un mensaje. Se leía el
+   resultado y después no se podía escribir.
+
+Los dos se ven con dos macros y ninguno con una. Arreglados, el caso pasa en
+**667 ms**. Esa fue la respuesta: el aislamiento hacía falta igual, pero antes de
+eso había dos fallos de verdad escondidos detrás de la pregunta.
+
+### Por archivo, no por caso
+
+Cada archivo `.lemontest` arranca **su propio Lemon**, con su carpeta de datos
+(`lemon-pruebas-<archivo>`), y se lo lleva por delante al terminar. Un Lemon por
+caso multiplicaría el arranque por los casos que haya, y esa cuenta solo empeora.
+
+*La salida de emergencia por caso no se ha escrito, y se dice por qué:* hoy un
+archivo `.lemontest` contiene **exactamente un caso** —un `name:` y un `steps:`—,
+así que por archivo ya es lo más fino que hay. Un mando que no puede cambiar nada
+es peor que no tenerlo. El día que un archivo lleve varios casos, hará falta.
+
+### Y que se vea
+
+El informe acaba diciendo qué se reinició y qué no:
+
+```
+21 archivos, cada uno con su Lemon · 21 casos · 0 con fallo
+Se reinicia por archivo: el proceso y la carpeta de datos (indice, tuyo.db,
+macros, permisos, ajustes).
+No se reinicia: el portapapeles del sistema ni lo que un caso deje fuera de su
+carpeta.
+```
+
+### El canario, y la pregunta de siempre
+
+«¿Fallaría esta prueba si la cosa no funcionara?». Dos casos nuevos: el **20**
+guarda una macro y la marca, el **21** comprueba que no está. Medido con el
+aislamiento apagado a propósito:
+
+| | 20 | 21 |
+|---|---|---|
+| con aislamiento | ✓ | ✓ |
+| sin aislamiento | ✓ | ✗ «*esta, y no tenia que estar*» |
+
+Sin el canario, un aislamiento roto vuelve a esconderse solo.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias, con la salida cortada | **470 verdes, 0 rojas** |
+| casos de interfaz | **21**, dos nuevos, **0 con fallo** |
+| el caso 18, dentro de la suite | **pasa** (330 ms) |
+| la suite entera, con 21 arranques de Lemon | **28 s** |
