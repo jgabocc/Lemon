@@ -13,13 +13,16 @@
 // Y por lo mismo, esto **no enlaza `lemon-core`**. No tiene el índice abierto,
 // no sabe dónde vive la configuración y no tiene con qué tocar nada: aunque
 // alguien lograra escapar del intérprete, el proceso donde está no tiene manos.
+// Cada verbo **pide**; Lemon hace.
 //
 // Lo que entra, una línea por mensaje:
 //     {"do":"run","source":"2+2"}
 //     {"do":"stop"}
+//     {"reply":7,"ok":true,"value":[...]}
 //
 // Lo que sale:
 //     {"ready":true}
+//     {"ask":7,"verb":"search","args":{"1":"*.pdf"}}
 //     {"done":true,"value":"4","ms":0}
 //     {"failed":true,"why":"...","line":3,"ms":12}
 //     {"cut":true,"ms":210}
@@ -27,12 +30,13 @@
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QTextStream>
 #include <QThread>
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdio>
 #include <iostream>
+#include <mutex>
 #include <string>
 
 #include "Interprete.h"
@@ -43,17 +47,32 @@ namespace {
 //
 // Cada mensaje se suelta en el acto: quien está mirando quiere saber que la
 // macro sigue viva, no enterarse de todo al final.
+std::mutex laBoca;
+
 void decir(const QJsonObject& que) {
     const QByteArray linea =
         QJsonDocument(que).toJson(QJsonDocument::Compact) + '\n';
+    std::lock_guard<std::mutex> cerrado(laBoca);
     std::fwrite(linea.constData(), 1, size_t(linea.size()), stdout);
     std::fflush(stdout);
 }
 
-// El hilo que escucha lo que llega mientras la macro corre.
+// El buzón: donde el hilo que escucha deja la respuesta que espera el que corre.
 //
-// Tiene que ser otro hilo: el principal está dentro de `lua_pcall` y no puede
-// leer nada. Es lo que hace que `stop` llegue a tiempo.
+// Hacen falta dos hilos porque el que corre la macro está **dentro** de
+// `lua_pcall` cuando pide algo: no puede leer su propia entrada. Sin esto, un
+// verbo se quedaría esperando una respuesta que nadie va a recoger.
+struct Buzon {
+    std::mutex llave;
+    std::condition_variable timbre;
+    qint64 esperando = 0;     // el número de la petición que se aguarda
+    bool llego = false;
+    QJsonObject respuesta;
+    std::atomic<bool> cerrado{false};   // se fue quien contestaba
+};
+
+Buzon elBuzon;
+
 class Escucha : public QThread {
 public:
     explicit Escucha(lemon::Interprete* quien) : m_quien(quien) {}
@@ -62,14 +81,33 @@ public:
         std::string linea;
         while (std::getline(std::cin, linea)) {
             const QJsonObject o =
-                QJsonDocument::fromJson(QByteArray::fromStdString(linea))
-                    .object();
-            const QString que = o.value(QStringLiteral("do")).toString();
-            if (que == QLatin1String("stop")) {
+                QJsonDocument::fromJson(QByteArray::fromStdString(linea)).object();
+
+            if (o.value(QStringLiteral("do")).toString() == QLatin1String("stop")) {
                 m_quien->pedirQuePare();
-                return;
+                // Y se despierta al que espere una respuesta, que si no se
+                // quedaría ahí para siempre.
+                {
+                    std::lock_guard<std::mutex> c(elBuzon.llave);
+                    elBuzon.cerrado.store(true);
+                }
+                elBuzon.timbre.notify_all();
+                continue;
+            }
+
+            if (o.contains(QStringLiteral("reply"))) {
+                {
+                    std::lock_guard<std::mutex> c(elBuzon.llave);
+                    if (qint64(o.value(QStringLiteral("reply")).toDouble())
+                        == elBuzon.esperando) {
+                        elBuzon.respuesta = o;
+                        elBuzon.llego = true;
+                    }
+                }
+                elBuzon.timbre.notify_all();
             }
         }
+
         // Se cerró la entrada. Eso significa **que no van a llegar más
         // órdenes**, no que haya que abandonar el trabajo: un lanzador que
         // escribe la macro y cierra su extremo es perfectamente legítimo, y
@@ -78,11 +116,58 @@ public:
         // Que un Lemon que se va se lleve por delante la macro que dejó
         // corriendo es cosa suya y está escrito en `MACROS.md` §11.3: mata el
         // proceso. Aquí no se adivina.
+        //
+        // Lo que sí hay que hacer es despertar a quien esté esperando una
+        // respuesta: por ahí ya no va a llegar ninguna.
+        {
+            std::lock_guard<std::mutex> c(elBuzon.llave);
+            elBuzon.cerrado.store(true);
+        }
+        elBuzon.timbre.notify_all();
     }
 
 private:
     lemon::Interprete* m_quien;
 };
+
+// El cartero de verdad: escribe la petición y espera su respuesta.
+bool porLaTuberia(const QString& verbo, const QJsonObject& argumentos,
+                  QJsonValue* valor, QString* porque) {
+    static std::atomic<qint64> siguiente{1};
+    const qint64 id = siguiente.fetch_add(1);
+
+    std::unique_lock<std::mutex> c(elBuzon.llave);
+    if (elBuzon.cerrado.load()) {
+        if (porque) *porque = QStringLiteral("Lemon ya no esta escuchando");
+        return false;
+    }
+    elBuzon.esperando = id;
+    elBuzon.llego = false;
+    c.unlock();
+
+    QJsonObject peticion;
+    peticion.insert(QStringLiteral("ask"), id);
+    peticion.insert(QStringLiteral("verb"), verbo);
+    peticion.insert(QStringLiteral("args"), argumentos);
+    decir(peticion);
+
+    c.lock();
+    elBuzon.timbre.wait(c, [] { return elBuzon.llego || elBuzon.cerrado.load(); });
+    if (!elBuzon.llego) {
+        if (porque) *porque = QStringLiteral("Lemon ya no esta escuchando");
+        return false;
+    }
+    const QJsonObject r = elBuzon.respuesta;
+    elBuzon.llego = false;
+    c.unlock();
+
+    if (!r.value(QStringLiteral("ok")).toBool()) {
+        if (porque) *porque = r.value(QStringLiteral("why")).toString();
+        return false;
+    }
+    if (valor) *valor = r.value(QStringLiteral("value"));
+    return true;
+}
 
 }  // namespace
 
@@ -95,6 +180,7 @@ int main(int argc, char** argv) {
                {QStringLiteral("why"), QStringLiteral("no se pudo montar el interprete")}});
         return 1;
     }
+    interprete.establecerCartero(porLaTuberia);
 
     // El tope, por si quien lanza quiere otro. De fábrica, treinta minutos.
     for (int n = 1; n + 1 < argc; ++n) {

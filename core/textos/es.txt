@@ -593,3 +593,18 @@ macro.falloEnLinea = Línea {n}: {porque}
 macro.yaHayUna = Ya hay una macro corriendo. Escape la corta.
 ayuda.macro = Corre una macro
 ayuda.source = El código de la macro, tal cual
+
+# ── lo que una macro pide ─────────────────────────────────────
+macro.noEsUnVerbo = «{que}» no es algo que una macro pueda pedir.
+macro.fueraDeAlcance = Esa carpeta está fuera de lo que Lemon mira: {ruta}
+macro.noEsta = No hay nada en {ruta}
+macro.noEsUnaCarpeta = «{que}» no es una de las carpetas que Lemon sabe nombrar.
+macro.sinIndice = Lemon todavía no tiene el índice listo.
+macro.noHayDestino = «{que}» no es un sitio donde se abra nada.
+macro.noSePudoAbrir = No se pudo abrir {ruta}
+macro.noSePudoMover = No se pudo mover {ruta}
+macro.noSePudoCrear = No se pudo crear {ruta}
+macro.noSePudoRenombrar = No se pudo cambiarle el nombre a {ruta}
+macro.noSePudoTirar = No se pudo enviar a la papelera {ruta}
+macro.pregunta = La macro pregunta
+macro.eligeArchivo = Elige un archivo para la macro

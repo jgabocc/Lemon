@@ -38,6 +38,8 @@ add_executable(lemon-tests
   tst_sin_internet.cpp
   tst_macro.cpp
   tst_lua_fuentes.cpp
+  tst_verbos.cpp
+  tst_mover.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app lemon-wiki-core lemon-macro-core Qt6::Test lemon-avisos)
 

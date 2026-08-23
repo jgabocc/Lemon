@@ -57,11 +57,16 @@ private:
 
 // Manda algo a la papelera o lo borra. La diferencia es una sola bandera, y
 // por eso está en un único sitio: para que no se pueda confundir una con otra.
-bool operacionDeArchivo(const QString& ruta, bool aLaPapelera) {
+// SHFileOperation quiere las listas terminadas en **dos** ceros.
+std::vector<wchar_t> comoListaDelShell(const QString& ruta) {
     const QString nativa = QDir::toNativeSeparators(ruta);
-    // SHFileOperation quiere la lista terminada en dos ceros.
-    std::vector<wchar_t> destino(nativa.size() + 2, L'\0');
-    nativa.toWCharArray(destino.data());
+    std::vector<wchar_t> v(size_t(nativa.size()) + 2, L'\0');
+    nativa.toWCharArray(v.data());
+    return v;
+}
+
+bool operacionDeArchivo(const QString& ruta, bool aLaPapelera) {
+    std::vector<wchar_t> destino = comoListaDelShell(ruta);
 
     SHFILEOPSTRUCTW op{};
     op.wFunc = FO_DELETE;
@@ -69,6 +74,30 @@ bool operacionDeArchivo(const QString& ruta, bool aLaPapelera) {
     op.fFlags = FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
     // FOF_ALLOWUNDO es lo único que separa la papelera del borrado definitivo.
     if (aLaPapelera) op.fFlags |= FOF_ALLOWUNDO;
+
+    const int r = ::SHFileOperationW(&op);
+    return r == 0 && !op.fAnyOperationsAborted;
+}
+
+// Mover, copiar y renombrar: la misma llamada con otro verbo y un destino.
+//
+// `FOF_ALLOWUNDO` va puesto a propósito: una macro puede mover cien archivos de
+// una vez, y quien la lanzó tiene que poder deshacerlo con Ctrl+Z desde el
+// Explorador como si lo hubiera hecho a mano.
+//
+// `FOF_RENAMEONCOLLISION`: si en el destino ya hay uno con ese nombre, Windows
+// le pone «(2)» en vez de pisarlo. Una macro que ordena descargas no puede
+// borrar el archivo que ya estaba ahí por tener el mismo nombre.
+bool operacionConDestino(UINT que, const QString& deDonde, const QString& aDonde) {
+    std::vector<wchar_t> origen = comoListaDelShell(deDonde);
+    std::vector<wchar_t> destino = comoListaDelShell(aDonde);
+
+    SHFILEOPSTRUCTW op{};
+    op.wFunc = que;
+    op.pFrom = origen.data();
+    op.pTo = destino.data();
+    op.fFlags = FOF_NOCONFIRMATION | FOF_NOCONFIRMMKDIR | FOF_NOERRORUI
+                | FOF_SILENT | FOF_ALLOWUNDO | FOF_RENAMEONCOLLISION;
 
     const int r = ::SHFileOperationW(&op);
     return r == 0 && !op.fAnyOperationsAborted;
@@ -204,6 +233,56 @@ bool Acciones::borrarDelDisco(const QString& ruta) {
     const QFileInfo info(ruta);
     return info.isDir() ? QDir(ruta).removeRecursively() : QFile::remove(ruta);
 #endif
+}
+
+bool Acciones::mover(const QString& deDonde, const QString& aQueCarpeta) {
+    if (deDonde.isEmpty() || aQueCarpeta.isEmpty()) return false;
+    if (!QFileInfo::exists(deDonde)) return false;
+    if (!crearCarpeta(aQueCarpeta)) return false;
+#ifdef Q_OS_WIN
+    return operacionConDestino(FO_MOVE, deDonde, aQueCarpeta);
+#else
+    const QString a = QDir(aQueCarpeta).filePath(QFileInfo(deDonde).fileName());
+    return QFile::rename(deDonde, a);
+#endif
+}
+
+bool Acciones::copiar(const QString& deDonde, const QString& aQueCarpeta) {
+    if (deDonde.isEmpty() || aQueCarpeta.isEmpty()) return false;
+    if (!QFileInfo::exists(deDonde)) return false;
+    if (!crearCarpeta(aQueCarpeta)) return false;
+#ifdef Q_OS_WIN
+    return operacionConDestino(FO_COPY, deDonde, aQueCarpeta);
+#else
+    const QString a = QDir(aQueCarpeta).filePath(QFileInfo(deDonde).fileName());
+    return QFile::copy(deDonde, a);
+#endif
+}
+
+bool Acciones::renombrar(const QString& ruta, const QString& nombreNuevo) {
+    if (ruta.isEmpty() || nombreNuevo.isEmpty()) return false;
+    if (!QFileInfo::exists(ruta)) return false;
+
+    // Un nombre, no una ruta. Una macro no saca algo de su carpeta con un
+    // renombrado: para eso está `mover`, que se ve en la macro que es mover.
+    if (nombreNuevo.contains(QLatin1Char('\\')) || nombreNuevo.contains(QLatin1Char('/')))
+        return false;
+
+    const QString aDonde =
+        QDir(QFileInfo(ruta).absolutePath()).filePath(nombreNuevo);
+    if (QFileInfo::exists(aDonde)) return false;
+#ifdef Q_OS_WIN
+    return operacionConDestino(FO_RENAME, ruta, aDonde);
+#else
+    return QFile::rename(ruta, aDonde);
+#endif
+}
+
+bool Acciones::crearCarpeta(const QString& ruta) {
+    if (ruta.isEmpty()) return false;
+    if (QFileInfo(ruta).isDir()) return true;   // ya estaba: no es un fallo
+    if (QFileInfo::exists(ruta)) return false;  // hay un archivo con ese nombre
+    return QDir().mkpath(ruta);
 }
 
 QList<AppQueAbre> Acciones::aplicacionesQueAbren(const QString& ruta) {

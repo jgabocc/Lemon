@@ -96,11 +96,28 @@ here is the justification and also the bill.
 
 ### What it costs
 
-- About 30 C files, with no build system of its own: they compile inside `core`
-  and that is that. MIT licence.
-- About 250 KB in the executable.
+- **32 C files** —sixty counting headers—, with no build system of its own. MIT
+  licence, in `third_party/lua/LICENSE`.
+- **215 KB**: that is what the whole of `lemon-macro.exe` takes up, Lua inside.
 - Nobody but Lemon sees it. The user does not read "Lua" anywhere in the
   interface, just as they do not read "SQLite" or "FTS5".
+
+> **Amendment, 22/08/2026.** This document said "they compile inside `core` and
+> that is that". **That is not what was done, and the change is for the better:
+> only `lemon-macro.exe` links it.**
+>
+> The window does not need an interpreter —the macro runs in another process— and
+> what is linked ends up getting used: leaving Lua inside `lemon-core` opens the
+> door to someone one day evaluating a macro on the window's thread without
+> anyone noticing. It is the same argument that took `Qt6::Network` out of
+> `lemon-core`.
+>
+> And it goes further: **`lemon-macro.exe` does not link `lemon-core` either**. It
+> does not have the index open, it does not know where the settings live, it has
+> nothing to touch anything with. That is what makes "the process has no hands"
+> (§4) true in the linker and not only in the intention.
+>
+> Measured: Lua adds **0 bytes** to `lemon.exe`.
 
 ### Why that one and not another
 
@@ -237,12 +254,45 @@ There is no deleting without the recycle bin. The command line has it with
 
 ```lua
 lemon.say(text)                     -- in the window's footer     alias: decir
+lemon.message(text, ms)             -- a Lemon message            alias: mensaje
 lemon.progress(done, total, what)   -- the bar that already exists
                                                                   alias: avanzando
 lemon.ask(text, options)            -- returns what was chosen, or nil
                                                                   alias: preguntar
 lemon.pick_file(filter)                                           alias: elegir_archivo
 ```
+
+**`say` and `message` are not the same, and the difference matters.**
+
+`say` leaves a line in the footer. It is for reporting as you go: "moving the
+third of twenty". It lasts until something else writes there, and a macro that
+touches files makes the list refresh and the footer get rewritten. For what is
+happening that is fine; for the result, it is not.
+
+`message` is **the Lemon message** (`ESTADO.en.md` §2): the window appears with
+its animation, the bar says the phrase in place of the box you type in, and it
+goes away with the same animation in reverse. It is for **the result**, which is
+what has to be read.
+
+- The second argument is in milliseconds. **`0`, which is the default, means it
+  stays until it is dismissed** with a key or a click. A second is fine for
+  "copied", which is something you have just done and already know; it is not
+  fine for a macro's result, which has to be read.
+- **With the window closed it does not open it**, and it returns `false`. Rule 4
+  governs: a macro running while you do something else (§11.3) does not drag you
+  back.
+
+### Asking with the window closed
+
+`ask` and `pick_file` **stop the macro waiting for an answer**, and a macro
+survives the window being closed (§11.3). One that runs with no window and asks
+cannot wait forever.
+
+> **With the window closed, `ask` and `pick_file` return `nil` at once**, which
+> is exactly the same as if the dialog had been closed. There is no new case to
+> learn: a macro that handles "nobody answered" already handles this.
+>
+> Opening the window to ask would be interrupting, and that is rule 4.
 
 ### Favourites and aliases — permission: **favorites**
 
@@ -351,6 +401,11 @@ its own icon. Enter runs it.
 the top, what it is saying below, the bars from `lemon.progress` drawn as real
 bars, Escape to cut it.
 
+**When it finishes** — whatever the macro says with `lemon.message` comes out as a
+Lemon message and **stays until you dismiss it**. That is what makes the result
+readable: the footer gets rewritten by the first refresh of the list, and a macro
+that moves files causes one.
+
 **When typing** — a macro with an alias is launched by typing its alias, like any
 favourite.
 
@@ -375,7 +430,7 @@ to the next.
 | | what | accepted when |
 |---|---|---|
 | ~~**2.1**~~ **Done** | The interpreter in its process, with no verbs at all. It reads a macro, runs it, reports over NDJSON, lets itself be cut. | ~~A macro that only adds numbers gives its result in the window. An infinite loop is cut with Escape and Lemon does not notice.~~ Both, as interface cases. `PROGRESS.en.md`. |
-| **2.2** | The reading and acting verbs. The pipe there and back. | The sort-the-downloads example works from beginning to end. |
+| ~~**2.2**~~ **Done** | The reading and acting verbs. The pipe there and back. | ~~The sort-the-downloads example works from beginning to end.~~ As an interface case, with real files. `PROGRESS.en.md`. |
 | **2.3** | The permissions: declaring them, asking for them, saving them, enforcing them. | A macro without delete permission that calls `trash` is cut with a message that makes sense. |
 | **2.4** | Saving them, seeing them among the favourites, launching them with an alias. | A macro is created, given an alias, the alias is typed and it runs. |
 | **2.5** | The settings tab and the editor. | A macro is created, tried, edited and deleted without leaving Lemon. |

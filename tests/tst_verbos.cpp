@@ -1,0 +1,338 @@
+// Los verbos: lo que una macro puede pedir.
+//
+// La regla que gobierna la subfase 2.2 es **el intérprete pide; Lemon hace**
+// (`MACROS.md` §4). Aquí se comprueba el lado del intérprete —que empaqueta
+// bien, que los alias llevan al mismo sitio, que lo que vuelve es una tabla
+// usable y que **ningún verbo hace nada por su cuenta**— con un cartero de
+// mentira que apunta lo que le piden y contesta lo que se le diga.
+//
+// Sin levantar un proceso y sin tocar un solo archivo: lo que hace Lemon con la
+// petición se prueba aparte, en `PruebaAcciones` —que mueve archivos de verdad—
+// y en los casos de `lemon test`, que corren el ejemplo de §1 de punta a punta.
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QtTest>
+
+#include "Interprete.h"
+#include "Verbos.h"
+#include "prueba.h"
+
+using namespace lemon;
+
+namespace {
+
+struct CarteroDeMentira {
+    QString ultimoVerbo;
+    QJsonObject ultimosArgumentos;
+    int cuantasVeces = 0;
+    QJsonValue queContestar;
+    QString queFallo;   // si no está vacío, el verbo falla con esto
+
+    Interprete::Cartero comoFuncion() {
+        return [this](const QString& verbo, const QJsonObject& args,
+                      QJsonValue* valor, QString* porque) {
+            ultimoVerbo = verbo;
+            ultimosArgumentos = args;
+            ++cuantasVeces;
+            if (!queFallo.isEmpty()) {
+                *porque = queFallo;
+                return false;
+            }
+            *valor = queContestar;
+            return true;
+        };
+    }
+};
+
+// Todo lo que la tabla `lemon` tendría que tener: cada verbo por su nombre
+// canónico y por su alias.
+QStringList loQueDebeHaber() {
+    QStringList l;
+    for (const DefinicionVerbo& d : catalogoDeVerbos()) {
+        l.append(QString::fromLatin1(d.nombre));
+        l.append(QString::fromLatin1(d.alias));
+    }
+    l.sort();
+    return l;
+}
+
+}  // namespace
+
+class PruebaVerbos : public QObject {
+    Q_OBJECT
+
+private slots:
+    void sinCarteroNoHayTablaLemon();
+    void laTablaLemonEsExactamenteElCatalogo();
+    void yElCanarioLoCaza();
+    void cadaVerboEmpaquetaSusArgumentos();
+    void losAliasEnEspanolLlevanAlCanonico();
+    void loQueDevuelveUnVerboEsUnaTablaUsable();
+    void unVerboQueFallaSePuedeAtrapar();
+    void unVerboConMalosArgumentosNiSiquieraSale();
+    void ningunVerboHaceNadaPorSuCuenta();
+    void cadaVerboDeclaraSuPermiso();
+};
+
+// Sin cartero no hay verbos: es exactamente lo que era la subfase 2.1.
+void PruebaVerbos::sinCarteroNoHayTablaLemon() {
+    Interprete i;
+    QVERIFY(i.vale());
+    QVERIFY(!i.globales().contains(QStringLiteral("lemon")));
+
+    CarteroDeMentira cartero;
+    i.establecerCartero(cartero.comoFuncion());
+    QVERIFY(i.globales().contains(QStringLiteral("lemon")));
+}
+
+// El mismo criterio que con los globales: **el conjunto entero**, no nombre a
+// nombre. Un verbo de más en la tabla es una puerta que nadie decidió abrir.
+void PruebaVerbos::laTablaLemonEsExactamenteElCatalogo() {
+    Interprete i;
+    CarteroDeMentira cartero;
+    i.establecerCartero(cartero.comoFuncion());
+
+    // Se le pregunta a la tabla ya montada, que es lo único que dice lo que de
+    // verdad quedó dentro.
+    const Interprete::Resultado r = i.correr(QStringLiteral(
+        "local n = {} for k in pairs(lemon) do n[#n+1] = k end "
+        "table.sort(n) return table.concat(n, ',')"));
+    QVERIFY2(r.bien, qPrintable(r.porque));
+
+    QStringList hay = r.valor.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    hay.sort();
+    const QStringList debe = loQueDebeHaber();
+
+    QStringList deMas;
+    for (const QString& n : hay)
+        if (!debe.contains(n)) deMas.append(n);
+    QVERIFY2(deMas.isEmpty(),
+             qPrintable(QStringLiteral("la tabla lemon tiene lo que nadie puso: %1")
+                            .arg(deMas.join(QStringLiteral(", ")))));
+    QCOMPARE(hay, debe);
+
+    // `run` no está: es la salida de emergencia y llega en 2.8 (`MACROS.md` §11).
+    QVERIFY(!hay.contains(QStringLiteral("run")));
+    QVERIFY(!hay.contains(QStringLiteral("ejecutar")));
+    // Ni `api`, que es la fase de APIs.
+    QVERIFY(!hay.contains(QStringLiteral("api")));
+}
+
+// Una prueba de seguridad que nunca se ha visto fallar no es una prueba.
+void PruebaVerbos::yElCanarioLoCaza() {
+    const QStringList debe = loQueDebeHaber();
+
+    QStringList hayConUnoDeMas = debe;
+    hayConUnoDeMas.append(QStringLiteral("puertaTrasera"));
+
+    QStringList deMas;
+    for (const QString& n : hayConUnoDeMas)
+        if (!debe.contains(n)) deMas.append(n);
+    QCOMPARE(deMas, QStringList{QStringLiteral("puertaTrasera")});
+}
+
+void PruebaVerbos::cadaVerboEmpaquetaSusArgumentos() {
+    Interprete i;
+    CarteroDeMentira cartero;
+    i.establecerCartero(cartero.comoFuncion());
+    cartero.queContestar = QJsonValue(true);
+
+    const Interprete::Resultado r =
+        i.correr(QStringLiteral("return lemon.move('D:/a/uno.txt', 'D:/b')"));
+    QVERIFY2(r.bien, qPrintable(r.porque));
+    QCOMPARE(cartero.ultimoVerbo, QStringLiteral("move"));
+    QCOMPARE(cartero.ultimosArgumentos.value(QStringLiteral("1")).toString(),
+             QStringLiteral("D:/a/uno.txt"));
+    QCOMPARE(cartero.ultimosArgumentos.value(QStringLiteral("2")).toString(),
+             QStringLiteral("D:/b"));
+
+    // Una tabla viaja como objeto: es lo que usa
+    // `lemon.search(texto, { folder = ... })`, que es el ejemplo de §1.
+    i.correr(QStringLiteral("lemon.search('*.pdf', { folder = 'D:/x', limit = 5 })"));
+    QCOMPARE(cartero.ultimoVerbo, QStringLiteral("search"));
+    const QJsonObject opciones =
+        cartero.ultimosArgumentos.value(QStringLiteral("2")).toObject();
+    QCOMPARE(opciones.value(QStringLiteral("folder")).toString(), QStringLiteral("D:/x"));
+    QCOMPARE(opciones.value(QStringLiteral("limit")).toInt(), 5);
+
+    // Y un número sigue siendo un número, no su texto.
+    i.correr(QStringLiteral("lemon.progress(3, 7, 'yendo')"));
+    QCOMPARE(cartero.ultimosArgumentos.value(QStringLiteral("1")).toInt(), 3);
+    QCOMPARE(cartero.ultimosArgumentos.value(QStringLiteral("2")).toInt(), 7);
+}
+
+// Los nombres en español valen y van a seguir valiendo, pero **lo que viaja por
+// la tubería es siempre el canónico**: una macro escrita en Madrid tiene que
+// correr en Berlín, y del otro lado nadie tiene que saber que existían.
+void PruebaVerbos::losAliasEnEspanolLlevanAlCanonico() {
+    Interprete i;
+    CarteroDeMentira cartero;
+    i.establecerCartero(cartero.comoFuncion());
+    cartero.queContestar = QJsonValue(true);
+
+    int probados = 0;
+    for (const DefinicionVerbo& d : catalogoDeVerbos()) {
+        if (d.minimo > 1) continue;   // con uno basta para ver por dónde sale
+        const QString conElAlias =
+            d.minimo == 0
+                ? QStringLiteral("lemon.%1()").arg(QLatin1String(d.alias))
+                : QStringLiteral("lemon.%1('x')").arg(QLatin1String(d.alias));
+        const Interprete::Resultado r = i.correr(conElAlias);
+        QVERIFY2(r.bien, qPrintable(QStringLiteral("%1: %2")
+                                        .arg(QLatin1String(d.alias), r.porque)));
+        QCOMPARE(cartero.ultimoVerbo, QString::fromLatin1(d.nombre));
+        ++probados;
+    }
+    QVERIFY2(probados >= 8, "casi ningun verbo se probo por su alias");
+}
+
+// Lo que devuelve tiene que ser **una tabla de Lua usable**, no una cadena que
+// la macro tenga que analizar. El ejemplo de §1 escribe `cosa.extension` sin
+// mirar nada.
+void PruebaVerbos::loQueDevuelveUnVerboEsUnaTablaUsable() {
+    Interprete i;
+    CarteroDeMentira cartero;
+    i.establecerCartero(cartero.comoFuncion());
+
+    QJsonArray lista;
+    for (const char* nombre : {"foto.jpg", "informe.pdf"}) {
+        QJsonObject o;
+        o.insert(QStringLiteral("path"),
+                 QStringLiteral("D:/d/") + QLatin1String(nombre));
+        o.insert(QStringLiteral("name"), QLatin1String(nombre));
+        o.insert(QStringLiteral("extension"),
+                 QString::fromLatin1(nombre).section(QLatin1Char('.'), -1));
+        o.insert(QStringLiteral("size"), 1234);
+        lista.append(o);
+    }
+    cartero.queContestar = lista;
+
+    // Contarla, recorrerla e ir por sus campos. Si esto funciona, es una tabla.
+    const Interprete::Resultado cuantos =
+        i.correr(QStringLiteral("return #lemon.search('*')"));
+    QVERIFY2(cuantos.bien, qPrintable(cuantos.porque));
+    QCOMPARE(cuantos.valor, QStringLiteral("2"));
+
+    const Interprete::Resultado campos = i.correr(QStringLiteral(
+        "local t = lemon.search('*') local r = '' "
+        "for _, c in ipairs(t) do r = r .. c.name .. '|' .. c.extension .. ';' end "
+        "return r"));
+    QVERIFY2(campos.bien, qPrintable(campos.porque));
+    QCOMPARE(campos.valor, QStringLiteral("foto.jpg|jpg;informe.pdf|pdf;"));
+
+    // Y un entero vuelve como entero, sin un «.0» colgando: `cosa.size` se
+    // enseña tal cual en una macro.
+    const Interprete::Resultado tamano =
+        i.correr(QStringLiteral("return tostring(lemon.search('*')[1].size)"));
+    QCOMPARE(tamano.valor, QStringLiteral("1234"));
+
+    // Un verbo que no devuelve nada da `nil`, no una cadena vacía: es lo que
+    // contesta `details` de algo que no está, y la macro lo distingue.
+    cartero.queContestar = QJsonValue();
+    const Interprete::Resultado nada =
+        i.correr(QStringLiteral("return type(lemon.details('D:/x'))"));
+    QCOMPARE(nada.valor, QStringLiteral("nil"));
+}
+
+// Un verbo que falla es un error de Lua, y la macro puede atraparlo y decidir.
+void PruebaVerbos::unVerboQueFallaSePuedeAtrapar() {
+    Interprete i;
+    CarteroDeMentira cartero;
+    i.establecerCartero(cartero.comoFuncion());
+    cartero.queFallo = QStringLiteral("no hay nada en D:/no-existe");
+
+    const Interprete::Resultado sinAtrapar =
+        i.correr(QStringLiteral("return lemon.details('D:/no-existe')"));
+    QVERIFY(!sinAtrapar.bien);
+    QVERIFY2(sinAtrapar.porque.contains(QStringLiteral("D:/no-existe")),
+             qPrintable(sinAtrapar.porque));
+
+    const Interprete::Resultado atrapado = i.correr(QStringLiteral(
+        "local bien = pcall(function() return lemon.details('D:/x') end) "
+        "if bien then return 'paso' end return 'atrapado'"));
+    QVERIFY2(atrapado.bien, qPrintable(atrapado.porque));
+    QCOMPARE(atrapado.valor, QStringLiteral("atrapado"));
+}
+
+// Con los argumentos mal, la petición **no sale del proceso**. Lemon no tiene
+// que defenderse de lo que ya se ve desde dentro.
+void PruebaVerbos::unVerboConMalosArgumentosNiSiquieraSale() {
+    Interprete i;
+    CarteroDeMentira cartero;
+    i.establecerCartero(cartero.comoFuncion());
+    cartero.queContestar = QJsonValue(true);
+
+    const int antes = cartero.cuantasVeces;
+
+    const Interprete::Resultado faltan = i.correr(QStringLiteral("return lemon.move()"));
+    QVERIFY(!faltan.bien);
+    QVERIFY2(faltan.porque.contains(QStringLiteral("move")), qPrintable(faltan.porque));
+
+    const Interprete::Resultado sobran =
+        i.correr(QStringLiteral("return lemon.exists('a', 'b', 'c')"));
+    QVERIFY(!sobran.bien);
+
+    QCOMPARE(cartero.cuantasVeces, antes);
+}
+
+// La regla de la subfase, comprobada: **ningún verbo hace nada por su cuenta**.
+//
+// Con un cartero que siempre dice que no, **todos** tienen que fallar. Si alguno
+// funcionara, es que estaba haciendo el trabajo aquí dentro en vez de pedirlo.
+void PruebaVerbos::ningunVerboHaceNadaPorSuCuenta() {
+    Interprete i;
+    CarteroDeMentira cartero;
+    cartero.queFallo = QStringLiteral("no");
+    i.establecerCartero(cartero.comoFuncion());
+
+    for (const DefinicionVerbo& d : catalogoDeVerbos()) {
+        QStringList args;
+        for (int n = 0; n < d.minimo; ++n) args.append(QStringLiteral("'x'"));
+        const Interprete::Resultado r =
+            i.correr(QStringLiteral("return lemon.%1(%2)")
+                         .arg(QLatin1String(d.nombre), args.join(QLatin1Char(','))));
+        QVERIFY2(!r.bien, qPrintable(QStringLiteral("«%1» hizo algo sin preguntar")
+                                         .arg(QLatin1String(d.nombre))));
+    }
+    // Y todos preguntaron: ninguno se qued\u00f3 corto por el camino.
+    QCOMPARE(cartero.cuantasVeces, int(catalogoDeVerbos().size()));
+}
+
+// Los permisos no se comprueban hasta la 2.3, pero **cada verbo ya declara el
+// suyo**: así 2.3 solo tiene que añadir la comprobación, no reescribir cómo
+// pasan las peticiones.
+void PruebaVerbos::cadaVerboDeclaraSuPermiso() {
+    for (const DefinicionVerbo& d : catalogoDeVerbos()) {
+        // `Ninguno` es una respuesta válida —hablar con quien la ejecuta no
+        // alcanza nada— pero solo para los que hablan.
+        const QString nombre = QString::fromLatin1(d.nombre);
+        const bool soloHabla = nombre == QLatin1String("say")
+                               || nombre == QLatin1String("message")
+                               || nombre == QLatin1String("progress")
+                               || nombre == QLatin1String("ask")
+                               || nombre == QLatin1String("pick_file");
+        if (soloHabla) {
+            QCOMPARE(d.permiso, Permiso::Ninguno);
+            continue;
+        }
+        QVERIFY2(d.permiso != Permiso::Ninguno,
+                 qPrintable(QStringLiteral("«%1» no dice a qué permiso pertenece")
+                                .arg(nombre)));
+        // Y el nombre del permiso es estable: de él depende que una macro
+        // arranque, así que no puede depender del idioma.
+        Permiso p = Permiso::Ninguno;
+        QVERIFY(permisoDesdeNombre(nombreDePermiso(d.permiso), &p));
+        QCOMPARE(p, d.permiso);
+    }
+
+    // Los ocho de §6 existen todos, aunque `run` y `net` todavía no tengan verbo.
+    for (const char* n : {"read", "open", "move", "trash", "favorites", "clipboard",
+                          "run", "net"}) {
+        Permiso p = Permiso::Ninguno;
+        QVERIFY2(permisoDesdeNombre(QString::fromLatin1(n), &p), n);
+    }
+}
+
+LEMON_PRUEBA(PruebaVerbos);
+
+#include "tst_verbos.moc"

@@ -7,11 +7,21 @@
 
 name: Un bucle infinito se corta con Escape y Lemon sigue vivo
 steps:
+  - lang: en
   - macro-start: while true do end
   - assert: mode is "searching"
   - key: Escape
-  - wait: footer
-  - assert: footer contains "Macro"
-  - type: "5*5"
-  - wait: list/row[name="25"]
-  - assert: list/row[name="25"] exists
+  # «Macro» a secas no vale: sale igual en «Running the macro…».
+  # Lo que solo puede decir el pie si de verdad se corto es «cut».
+  # `wait` con una condicion: la macro contesta desde otro proceso, y el pie
+  # cambia unos milisegundos despues de pulsar Escape. Comprobarlo en el acto
+  # seria comprobar el estado de antes.
+  - wait: footer contains "Macro cut"
+  # Y Lemon sigue vivo: corre otra macro.
+  #
+  # La primera version escribia `5*5` y esperaba una fila llamada «25». Fallaba,
+  # y no por lo que probaba: un caso anterior ya habia hecho esa misma cuenta, y
+  # lo que salia era su fila de «Recent», llamada «5*5 = 25». Comprobar que
+  # Lemon sigue vivo con algo que otro caso pudo dejar puesto no comprueba nada.
+  - macro: 6*7
+  - wait: footer contains "42"

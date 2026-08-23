@@ -11,10 +11,13 @@
 // eso**: no tiene manos. Meter aquí el puente sería empezar a darle alguna.
 #pragma once
 
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QObject>
 #include <QProcess>
 #include <QString>
 
+#include <functional>
 #include <memory>
 
 namespace lemon {
@@ -23,6 +26,15 @@ class PuenteDeMacro : public QObject {
     Q_OBJECT
 
 public:
+    // Quien atiende lo que la macro pide. Devuelve false si el verbo falló.
+    //
+    // Se enchufa desde fuera porque el puente **no sabe hacer** ninguno de los
+    // verbos: solo los lleva y los trae. Lo que los hace es
+    // `AplicacionLemon::atenderVerboDeMacro`, que es quien tiene el índice.
+    using Atendedor = std::function<bool(const QString& verbo,
+                                         const QJsonObject& args,
+                                         QJsonValue* valor, QString* porque)>;
+
     explicit PuenteDeMacro(QObject* padre = nullptr);
     ~PuenteDeMacro() override;
 
@@ -47,6 +59,8 @@ public:
     // El tope, en segundos. Treinta minutos de fábrica.
     void establecerTope(int segundos) { m_topeSegundos = segundos; }
 
+    void establecerAtendedor(Atendedor a) { m_atendedor = std::move(a); }
+
 signals:
     // La macro terminó bien. `valor` puede venir vacío: una macro que hizo su
     // trabajo y no tenía nada que decir.
@@ -60,6 +74,7 @@ signals:
 private:
     void alLlegarDatos();
     void procesarLinea(const QByteArray& cruda);
+    void atenderLoQuePide(const QJsonObject& peticion);
     void alTerminarElProceso(int codigo, QProcess::ExitStatus estado);
 
     std::unique_ptr<QProcess> m_proceso;
@@ -70,6 +85,7 @@ private:
     // alguna corriendo?» contestaba que sí y rechazaba la siguiente.
     bool m_acabo = false;
     int m_topeSegundos = 30 * 60;
+    Atendedor m_atendedor;
 };
 
 }  // namespace lemon

@@ -287,6 +287,7 @@ CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
                    || p.verbo == QLatin1String("clipboard")
                    || p.verbo == QLatin1String("macro")
                    || p.verbo == QLatin1String("macro-start")
+                   || p.verbo == QLatin1String("fake-downloads")
                    || p.verbo == QLatin1String("lang")) {
             // Los que necesitan el resto de Lemon, no solo la ventana. El
             // guion no los sabe hacer: los hace quien lo llama.

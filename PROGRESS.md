@@ -1603,3 +1603,158 @@ el foco casi siempre— y nunca llegaba allí. Los dos caminos miran ahora lo mi
 
 Los dos los cazó el caso de interfaz, no yo leyendo código.
 
+---
+
+## Fase 2.2 — Los verbos y la tubería
+
+El ejemplo de `MACROS.md` §1 —ordenar las descargas— funciona de principio a fin,
+con archivos de verdad, como caso de `lemon test`.
+
+### La regla que gobierna todo lo demás
+
+**El intérprete pide; Lemon hace.** Ningún verbo toca el disco desde el proceso
+de la macro: empaqueta lo que le pasaron, lo manda por la tubería, y espera.
+`lemon-macro.exe` sigue sin enlazar `lemon-core`.
+
+La forma de comprobarlo no es leer el código: es un cartero que **siempre dice
+que no**, y entonces **todos** los verbos tienen que fallar. Si alguno
+funcionara, es que estaba haciendo el trabajo dentro del proceso de la macro.
+
+### Lo que este encargo no cubía, y había que decidir
+
+**Tres verbos no existían en ninguna parte.** `MACROS.md` dice que un verbo es
+otra puerta a lo que Lemon ya sabe hacer, y que si hace falta lógica nueva hay
+que parar y preguntar. `mover`, `copiar un archivo` y `renombrar` **no están en
+`lemon-core` ni en la consola**: Lemon abre, enseña, copia rutas y tira a la
+papelera, pero nunca ha movido nada.
+
+No se escribieron dentro del verbo. Están en `Acciones`, que es donde vive todo
+lo que Lemon hace con lo que encuentras, y **van por el shell de Windows** como
+el resto de esa clase. Eso no es un detalle: da choques de nombre, permisos,
+discos distintos y **deshacer con Ctrl+Z desde el Explorador**. Una macro puede
+mover cien archivos de una vez y quien la lanzó tiene que poder deshacerlo.
+
+Con `FOF_RENAMEONCOLLISION`: si en el destino ya hay uno con ese nombre, Windows
+le pone «(2)». **Una macro que ordena descargas no puede borrar el archivo que ya
+estaba ahí** por tener el mismo nombre, y hay una prueba que lo comprueba
+leyendo el contenido de los dos.
+
+**Y una contradicción entre §5 y §6.** §5 agrupa `copy_path` y `copy` bajo
+«actuar — permiso: open», y §6 declara un permiso `clipboard` que dice,
+literalmente, «copiar al portapapeles». Manda §6: es la tabla que ve el usuario
+en la pantalla que los concede, y que «esta macro puede copiar al portapapeles»
+se conceda aparte de «esta macro puede abrir cosas» es lo que uno esperaría —por
+el portapapeles pasan contraseñas—.
+
+### `lemon.message`, que salió de una conversación
+
+`say` deja una línea en el pie, y **el primer refresco de la lista se la lleva por
+delante**. Una macro que mueve archivos provoca ese refresco ella misma: el
+resultado llegaba a estar en el pie y desaparecía antes de que nadie lo leyera.
+Lo vi al escribir el caso de aceptación, que compraba el pie y veía la cuenta de
+resultados en su lugar.
+
+`lemon.message` usa **el mensaje de Lemon que ya existía** (`avisarYDesaparecer`):
+la ventana aparece con su animación, la barra dice la frase, y se va con la misma
+animación al revés. Un verbo más, cero lógica nueva.
+
+Con dos decisiones encima:
+
+- **De fábrica se queda hasta que lo descartes**, con una tecla o un clic. Un
+  segundo vale para «copiado»; no vale para un resultado que hay que leer.
+- **Con la ventana cerrada no la abre.** `avisarYDesaparecer` la abriría —es lo
+  correcto cuando lo pide una persona— pero aquí lo pide una macro que puede
+  estar corriendo mientras haces otra cosa, y la regla 4 manda.
+
+### `ask` con la ventana cerrada
+
+Escrito en `MACROS.md` §5: **devuelve `nil` en el acto**, lo mismo que si se
+hubiera cerrado el diálogo. No hay un caso nuevo que aprender —una macro que
+maneja «no me contestaron» ya maneja esto— y abrir la ventana para preguntar
+sería interrumpir.
+
+### Tres fallos que cazó el caso de interfaz, no yo leyendo código
+
+1. **Lanzar una macro escondía Lemon.** `lemon-macro.exe` es un programa de
+   consola, y al lanzarlo Windows le abre una ventana de consola que se pone
+   delante. La ventana de Lemon perdía la activación, y perder la activación es
+   la señal de «el usuario se fue a otra cosa»: **Lemon se escondía solo cada vez
+   que alguien lanzaba una macro.** Ya existía `queNoSalgaConsola` para el
+   indexador; faltaba usarla.
+
+2. **Cortar una macro bloqueaba la ventana dos segundos.** `cortar()` hacía
+   `waitForFinished(2000)`, que es exactamente lo que la regla 3 dice que no se
+   hace. Ahora manda el corte y vuelve; si en dos segundos no ha muerto, lo mata
+   un temporizador.
+
+3. **`assert` comprobaba el estado de antes.** La macro contesta desde otro
+   proceso y el pie cambia unos milisegundos después de pulsar Escape. De ahí
+   salió que **`wait` acepte ahora una condición** —`wait: footer contains "Macro
+   cut"`— y no solo un selector. Es lo que «esperar sin dormir» quiere decir
+   cuando lo que se espera no es que algo aparezca sino que **diga otra cosa**.
+
+Y dos de mí mismo, que las pruebas me corrigieron:
+
+- Mi aserción decía `footer contains "Macro"`, y «Macro» sale igual en «Running
+  the macro…»: **el caso pasaba sin haberse cortado nada.**
+- Mi caso esperaba que se movieran seis archivos de siete. **La macro contestó
+  cinco y tenía razón**: los cajones del ejemplo son imágenes, documentos y
+  comprimidos, y ni `leeme.txt` ni `sin-extension` van a ninguno.
+
+Y una tercera: un caso escribía `5*5` y esperaba una fila llamada «25». Fallaba
+en la suite entera y pasaba solo, porque **otro caso ya había hecho esa cuenta** y
+lo que salía era su fila de «Recent», llamada «5*5 = 25». Comprobar que Lemon
+sigue vivo con algo que otro caso pudo dejar puesto no comprueba nada.
+
+### Medido
+
+| | |
+|---|---|
+| el ejemplo de §1, de punta a punta | **712 ms** |
+| verbos | **21**, cada uno con su alias y su permiso declarado |
+| verbos que hacen algo sin preguntar | **0**, y hay quien lo vigila |
+| casos de interfaz | **13**, uno nuevo |
+| pruebas | **455 verdes** |
+
+### La curva de latencia, y lo que dice
+
+Medida con 100 000, 400 000 y 700 000 entradas sintéticas:
+
+| entradas | cargar | buscar «a» (mediana de 9) |
+|---|---|---|
+| 100 000 | 223 ms | **3,47 ms** |
+| 400 000 | 970 ms | **9,38 ms** |
+| 700 000 | 1 633 ms | **15,49 ms** |
+
+**Crece por debajo de lineal**: multiplicar por siete las entradas multiplica el
+tiempo por 4,5, porque hay un coste fijo por consulta que no depende del tamaño.
+A ese ritmo los 30 ms de `Lemon.md` §4 se alcanzarían sobre **1 356 000
+entradas**.
+
+> **Y ese número es optimista, que es lo que de verdad había que averiguar.**
+>
+> Sobre el disco de verdad de este equipo —**704 710 entradas**— la mediana de
+> buscar «e» sale entre **29,5 y 30,4 ms** según lo cargado que esté el equipo.
+> Las rutas reales cuestan casi el doble que las sintéticas: son más largas, más
+> variadas y se reparten peor.
+>
+> O sea que el techo real no está en 1,36 millones: **está aquí**. Este equipo
+> está justo encima de la línea de §4 para la consulta más cara que existe, la de
+> una sola letra que casa con todo. Unas veces pasa y otras no, que es peor que
+> fallar siempre: no es ruido, es el límite.
+>
+> **El 30 no se toca: es la promesa.** Lo que hace falta es una fase de
+> rendimiento, no un umbral más alto. Y hace falta ya, no cuando el disco crezca:
+> ya está aquí.
+
+Y la prueba del disco real pasó de **media de cinco** a **mediana de nueve más el
+peor caso** contra un tope del doble. La media escondía las dos cosas a la vez:
+una muestra mala rozaba el límite, y una regresión en una de cada cinco búsquedas
+se diluía entre las otras cuatro.
+
+### Lo que no se pudo automatizar
+
+**`ask` con la ventana delante.** Abre un diálogo modal, y un diálogo modal para
+el bucle de eventos: la herramienta de pruebas se quedaría esperando un clic que
+nadie va a dar. Con la ventana cerrada sí está automatizado —devuelve `nil`—.
+Queda en `VERIFY-WINDOWS.md`, con los pasos.

@@ -346,6 +346,20 @@ sirve). Si alguna vez parpadea o llega tarde, apunta cuántas de las veinte.
    viejo ya no. Ponle uno que ya use otro programa: Lemon tiene que decir en su
    pie que no pudo cogerlo, y quedarse con el que tenía.
 
+**Una macro que pregunta, con la ventana delante.** `lemon.ask` abre un
+diálogo modal, y un diálogo modal para el bucle de eventos: `lemon test` se
+quedaría esperando un clic que nadie va a dar. Con la ventana **cerrada** sí está
+automatizado —devuelve `nil` en el acto—; con la ventana delante hay que mirarlo.
+
+1. Con Lemon abierto: `lemon macro run --source "return lemon.ask('¿Seguimos?', {'si','no'})"`.
+   Sale el diálogo con las dos opciones. Elige una: la macro devuelve esa.
+2. Repite y **cierra el diálogo sin elegir**. La macro devuelve `nil` y no se
+   queda colgada.
+3. Lo mismo con `lemon.pick_file()`.
+4. Y con la ventana escondida —`lemon hide` antes—: no sale ningún diálogo, la
+   macro sigue y devuelve `nil`. **La ventana no se abre sola**, que es la
+   regla 4.
+
 **La densidad por monitor.** Con dos monitores a escalas distintas —100 % y
 150 %, por ejemplo—:
 

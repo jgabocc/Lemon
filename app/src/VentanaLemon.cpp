@@ -840,6 +840,15 @@ void VentanaLemon::avisarYDesaparecer(const QString& texto, int cuantoMs) {
         update();
     }
 
+    // Cero: se queda hasta que lo descarten.
+    //
+    // Un aviso de un segundo vale para «copiado», que es lo que uno acaba de
+    // hacer y ya sabe. No vale para el resultado de una macro, que es algo que
+    // hay que **leer**: si desaparece solo, quien la lanzó se queda sin saber
+    // que hizo.
+    if (m_relojDelAviso) m_relojDelAviso->stop();
+    if (cuantoMs <= 0) return;
+
     if (!m_relojDelAviso) {
         m_relojDelAviso = new QTimer(this);
         m_relojDelAviso->setSingleShot(true);
@@ -849,6 +858,15 @@ void VentanaLemon::avisarYDesaparecer(const QString& texto, int cuantoMs) {
         });
     }
     m_relojDelAviso->start(qMax(200, cuantoMs));
+}
+
+// Con una tecla o un clic. Es lo que hace que un aviso que se queda no sea una
+// ventana atascada.
+bool VentanaLemon::descartarElAviso() {
+    if (m_modo != Modo::Aviso) return false;
+    if (m_relojDelAviso) m_relojDelAviso->stop();
+    irseComoVino();
+    return true;
 }
 
 // Cerrarse con la misma animacion de abrir, del reves.
@@ -948,6 +966,14 @@ void VentanaLemon::keyPressEvent(QKeyEvent* e) {
         m_config->salir();
         return;
     }
+    // Un aviso puesto se descarta con **cualquier** tecla, no solo con Escape:
+    // quien acaba de leerlo pulsa lo que sea para seguir.
+    if (m_modo == Modo::Aviso) {
+        e->accept();
+        descartarElAviso();
+        return;
+    }
+
     if (e->key() == Qt::Key_Escape) {
         e->accept();
         if (seLoLlevoLaMacro()) return;

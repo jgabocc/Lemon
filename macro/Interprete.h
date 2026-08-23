@@ -6,8 +6,9 @@
 // llegar a donde no la dejamos porque **no existe el camino**, no porque lo
 // vigilemos.
 //
-// Aquí no hay ni un verbo todavía: eso es la subfase 2.2. Lo que hay es el
-// encierro, la cuenta atrás y la forma de cortar.
+// Los verbos salen del catálogo (`Verbos.h`) y **ninguno hace nada**: cada uno
+// empaqueta lo que le pasaron y se lo da al cartero. El intérprete pide; Lemon
+// hace (`MACROS.md` §4).
 //
 // ── EN ──────────────────────────────────────────────────────────────────────
 // The macro interpreter, shut in.
@@ -18,13 +19,18 @@
 // cannot get to where we did not let it because **the path does not exist**, not
 // because we are watching it.
 //
-// There is not one verb here yet: that is subphase 2.2. What there is, is the
-// shutting in, the countdown and the way to cut it.
+// The verbs come from the catalogue (`Verbos.h`) and **none of them does
+// anything**: each one packs up what it was given and hands it to the postman.
+// The interpreter asks; Lemon does (`MACROS.en.md` §4).
 #pragma once
 
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QString>
 #include <QStringList>
+
 #include <atomic>
+#include <functional>
 
 struct lua_State;
 
@@ -32,6 +38,19 @@ namespace lemon {
 
 class Interprete {
 public:
+    // Lo que lleva una peticion al otro lado y trae la respuesta.
+    //
+    // **El interprete pide; Lemon hace** (`MACROS.md` §4). Ningun verbo toca el
+    // disco desde aqui: manda la peticion por la tuberia, Lemon la ejecuta y
+    // contesta. Que esto sea una funcion que se enchufa desde fuera es lo que
+    // permite probar los verbos sin levantar un proceso, y lo que deja claro que
+    // el interprete no sabe hacer nada por si mismo.
+    //
+    // Devuelve false si el verbo fallo; entonces `porque` dice por que, y la
+    // macro lo recibe como un error de Lua que puede atrapar con `pcall`.
+    using Cartero = std::function<bool(const QString& verbo,
+                                       const QJsonObject& argumentos,
+                                       QJsonValue* valor, QString* porque)>;
     // Cómo acabó una macro.
     struct Resultado {
         bool bien = false;
@@ -68,6 +87,11 @@ public:
     // Desde otro hilo, mientras corre. Es lo que hace Escape.
     void pedirQuePare();
 
+    // Quien lleva las peticiones al otro lado. Sin cartero, la tabla `lemon`
+    // no se monta: un interprete sin nadie al otro lado no tiene verbos, que es
+    // exactamente lo que era la subfase 2.1.
+    void establecerCartero(Cartero c);
+
     // El tope. Treinta minutos de fábrica (`MACROS.md` §11.3): un bucle
     // infinito con la ventana cerrada es un proceso que se queda ahí para
     // siempre.
@@ -81,12 +105,19 @@ public:
     // por su nombre, y se retira.
     void meterUnGlobalDeMasParaElCanario(const QString& nombre);
 
+    // Lo llama cada verbo. Publico porque la cerradura de Lua es una
+    // funcion libre: no hay clase por la que colarse.
+    bool pedirAlOtroLado(const QString& verbo, const QJsonObject& argumentos,
+                         QJsonValue* valor, QString* porque);
+
 private:
     friend void seMiraSiHayQueParar(lua_State*, void*);
 
     void encerrar();
+    void montarLaTablaLemon();
 
     lua_State* m_L = nullptr;
+    Cartero m_cartero;
     std::atomic<bool> m_parar{false};
     std::atomic<bool> m_seAgoto{false};
     qint64 m_cuandoEmpezo = 0;

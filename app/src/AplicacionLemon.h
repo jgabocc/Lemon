@@ -224,7 +224,24 @@ public:
     // Corta la macro que esté corriendo. Devuelve si había alguna.
     bool cortarLaMacro();
 
+    // Lo que una macro pide, hecho aquí. **El intérprete pide; Lemon hace**
+    // (`MACROS.md` §4). Vive en `VerbosDeMacro.cpp`.
+    bool atenderVerboDeMacro(const QString& verbo, const QJsonObject& args,
+                             QJsonValue* valor, QString* porque);
+    // La regla 5: una macro no alcanza lo que el índice no alcanza.
+    bool laMacroNoLlegaAhi(const QString& ruta, QString* porque) const;
+
+signals:
+    // El progreso de una macro, a la barra que ya existe. No se dibuja nada
+    // nuevo: es el mismo camino que las barras de la fase 9.
+    void avanceDeMacro(int hechos, int total, const QString& que);
+
 private:
+    // `ask` y `pick_file`. Devuelve false si no hubo respuesta -se cerró el
+    // diálogo, o no había ventana-, y entonces la macro recibe `nil`.
+    bool preguntarDesdeLaMacro(const QString& verbo, const QJsonObject& args,
+                               QString* elegido);
+
     // Por dónde va el usuario recorriendo el historial con las flechas.
     int m_dondeDelHistorial = -1;
     QString m_loQueEstabaEscribiendo;

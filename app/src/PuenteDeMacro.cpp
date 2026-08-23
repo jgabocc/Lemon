@@ -5,8 +5,11 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
+#include <QTimer>
 
 #include "lemon/Textos.h"
+#include "lemon/plataforma/IntegracionWindows.h"
 
 namespace lemon {
 
@@ -65,6 +68,18 @@ bool PuenteDeMacro::correr(const QString& fuente) {
     m_acabo = false;
 
     m_proceso = std::make_unique<QProcess>();
+
+    // Sin consola, y no es cosmetica.
+    //
+    // `lemon-macro.exe` es un programa de consola -habla por su entrada y su
+    // salida-, y al lanzarlo Windows le abre una ventana de consola que **se
+    // pone delante**. La ventana de Lemon pierde la activacion, y perder la
+    // activacion es la senal de que el usuario se fue a otra cosa: Lemon se
+    // escondia solo cada vez que alguien lanzaba una macro.
+    //
+    // Lo cazó el caso de interfaz que corta un bucle infinito y despues intenta
+    // seguir buscando: la fila estaba en la ventana y la ventana no se veia.
+    integracion::queNoSalgaConsola(m_proceso.get());
     m_proceso->setProgram(exe);
     m_proceso->setArguments({QStringLiteral("--tope"),
                              QString::number(m_topeSegundos)});
@@ -99,10 +114,23 @@ void PuenteDeMacro::cortar() {
     orden.insert(QStringLiteral("do"), QStringLiteral("stop"));
     m_proceso->write(QJsonDocument(orden).toJson(QJsonDocument::Compact) + '\n');
 
-    // Si en dos segundos no ha vuelto, se le mata. El gancho mira cada mil
-    // instrucciones, así que dos segundos son de sobra para cualquier macro que
-    // siga siendo Lua; si no vuelve es que está atascada en otra cosa.
-    if (!m_proceso->waitForFinished(2000)) m_proceso->kill();
+    // **Y se vuelve en el acto. No se espera aquí.**
+    //
+    // La primera versión hacía `waitForFinished(2000)`, y eso es bloquear el
+    // hilo de la ventana hasta dos segundos: justo lo que dice la regla 3 que
+    // no se hace. Se notó enseguida —Windows le quitaba la activación a la
+    // ventana mientras tanto y Lemon se escondía solo— y lo cazó el caso de
+    // interfaz que comprueba que después de cortar se puede seguir buscando.
+    //
+    // El proceso se entera por su entrada y se muere solo; `finished` avisa.
+    // Si no vuelve en dos segundos es que está atascado en otra cosa, y
+    // entonces se le mata —desde un temporizador, sin parar nada.
+    QPointer<PuenteDeMacro> yo = this;
+    QTimer::singleShot(2000, this, [yo] {
+        if (yo && yo->m_proceso
+            && yo->m_proceso->state() != QProcess::NotRunning)
+            yo->m_proceso->kill();
+    });
 }
 
 void PuenteDeMacro::alLlegarDatos() {
@@ -120,6 +148,13 @@ void PuenteDeMacro::alLlegarDatos() {
 void PuenteDeMacro::procesarLinea(const QByteArray& cruda) {
     const QJsonObject o = QJsonDocument::fromJson(cruda).object();
     if (o.isEmpty()) return;
+
+    // Una peticion: la macro quiere algo. Es lo que hace que esto sea una
+    // tuberia de ida y vuelta y no un altavoz.
+    if (o.contains(QStringLiteral("ask"))) {
+        atenderLoQuePide(o);
+        return;
+    }
 
     const qint64 ms = qint64(o.value(QStringLiteral("ms")).toDouble());
 
@@ -143,6 +178,32 @@ void PuenteDeMacro::procesarLinea(const QByteArray& cruda) {
         emit fallo(o.value(QStringLiteral("why")).toString(),
                    o.value(QStringLiteral("line")).toInt(), ms);
     }
+}
+
+// El intérprete pide; Lemon hace. Aqui solo se lleva y se trae.
+void PuenteDeMacro::atenderLoQuePide(const QJsonObject& peticion) {
+    QJsonObject respuesta;
+    respuesta.insert(QStringLiteral("reply"),
+                     peticion.value(QStringLiteral("ask")));
+
+    if (!m_atendedor) {
+        respuesta.insert(QStringLiteral("ok"), false);
+        respuesta.insert(QStringLiteral("why"), T(Txt::macro_noHayProceso));
+    } else {
+        QJsonValue valor;
+        QString porque;
+        const bool bien =
+            m_atendedor(peticion.value(QStringLiteral("verb")).toString(),
+                        peticion.value(QStringLiteral("args")).toObject(), &valor,
+                        &porque);
+        respuesta.insert(QStringLiteral("ok"), bien);
+        if (bien) respuesta.insert(QStringLiteral("value"), valor);
+        else respuesta.insert(QStringLiteral("why"), porque);
+    }
+
+    if (m_proceso && m_proceso->state() != QProcess::NotRunning)
+        m_proceso->write(QJsonDocument(respuesta).toJson(QJsonDocument::Compact)
+                         + '\n');
 }
 
 void PuenteDeMacro::alTerminarElProceso(int codigo, QProcess::ExitStatus estado) {

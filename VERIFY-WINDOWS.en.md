@@ -350,6 +350,20 @@ of the twenty.
    not. Give it one another program already uses: Lemon has to say in its footer
    that it could not take it, and keep the one it had.
 
+**A macro that asks, with the window in front.** `lemon.ask` opens a modal
+dialog, and a modal dialog stops the event loop: `lemon test` would sit waiting
+for a click nobody is going to give. With the window **closed** it is automated
+—it returns `nil` at once—; with the window in front you have to look at it.
+
+1. With Lemon open: `lemon macro run --source "return lemon.ask('Carry on?', {'yes','no'})"`.
+   The dialog comes up with the two options. Pick one: the macro returns it.
+2. Repeat and **close the dialog without picking**. The macro returns `nil` and
+   does not hang.
+3. The same with `lemon.pick_file()`.
+4. And with the window hidden —`lemon hide` first—: no dialog comes up, the macro
+   carries on and returns `nil`. **The window does not open by itself**, which is
+   rule 4.
+
 **Density per monitor.** With two monitors at different scales —100 % and 150 %,
 for example—:
 

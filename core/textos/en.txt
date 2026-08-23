@@ -605,3 +605,18 @@ macro.falloEnLinea = Line {n}: {porque}
 macro.yaHayUna = There is already a macro running. Escape cuts it.
 ayuda.macro = Runs a macro
 ayuda.source = The macro code, as it is
+
+# ── what a macro asks for ───────────────────────────────────
+macro.noEsUnVerbo = «{que}» is not something a macro can ask for.
+macro.fueraDeAlcance = That folder is outside what Lemon looks at: {ruta}
+macro.noEsta = There is nothing at {ruta}
+macro.noEsUnaCarpeta = «{que}» is not one of the folders Lemon can name.
+macro.sinIndice = Lemon does not have the index ready yet.
+macro.noHayDestino = «{que}» is not a place where anything opens.
+macro.noSePudoAbrir = Could not open {ruta}
+macro.noSePudoMover = Could not move {ruta}
+macro.noSePudoCrear = Could not create {ruta}
+macro.noSePudoRenombrar = Could not rename {ruta}
+macro.noSePudoTirar = Could not send {ruta} to the recycle bin
+macro.pregunta = The macro is asking
+macro.eligeArchivo = Pick a file for the macro

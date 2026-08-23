@@ -36,6 +36,7 @@ QString canonico(const QString& trozo) {
         {QStringLiteral("detalles"), QStringLiteral("details")},
         {QStringLiteral("configuracion"), QStringLiteral("settings")},
         {QStringLiteral("comandos"), QStringLiteral("commands")},
+        {QStringLiteral("mensaje"), QStringLiteral("message")},
     };
     return kAlias.value(trozo.toLower(), trozo);
 }
@@ -148,6 +149,18 @@ bool Escenario::resolver(const QString& selector, Objetivo* fuera,
 
     const QString limpio = selector.trimmed();
     if (limpio.isEmpty()) return fallar(QStringLiteral("selector vacío"));
+
+    // `message` tampoco es un widget: el modo aviso esconde el campo y el panel
+    // y lo único que hay es una frase. Sin esto, un caso no puede comprobar lo
+    // que dice un mensaje de Lemon, que es uno de los seis modos de la ventana.
+    if (limpio == QLatin1String("message") || limpio == QLatin1String("mensaje")) {
+        Objetivo o;
+        o.widget = m_ventana;
+        o.texto = m_ventana->textoDelAviso();
+        o.visible = m_ventana->isVisible() && m_ventana->estaAvisando();
+        if (fuera) *fuera = o;
+        return true;
+    }
 
     // `mode` no es un widget: es en qué modo está la ventana. Se resuelve como
     // un objetivo más para que `assert` y `read` no tengan que saber nada.
@@ -348,6 +361,42 @@ bool Escenario::rodar(const QString& selector, int cuanto, QString* porque) {
 bool Escenario::esperar(const QString& selector, int topeMs, QString* porque) {
     QElapsedTimer reloj;
     reloj.start();
+
+    // Esperar a una **condicion**, no solo a que algo aparezca.
+    //
+    // `wait: footer contains "Macro cut"` es lo que hace falta cuando lo que se
+    // espera no es que una pieza salga, sino que **diga otra cosa**: una macro
+    // que se corta contesta desde otro proceso, y el pie cambia unos
+    // milisegundos despues de pulsar Escape. Comprobarlo en el acto es
+    // comprobar el estado de antes.
+    //
+    // Se reconoce por su segunda palabra: si es un verbo de comprobar, esto es
+    // una condicion. Mirar solo si hay un espacio no valdria -un selector puede
+    // llevarlos dentro de los corchetes, como `list/row[name="1200/800 = 1,5"]`-
+    // y una expresion regular para distinguirlos seria adivinar.
+    const QStringList trozos =
+        selector.trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    static const QStringList kVerbosDeComprobar = {
+        QStringLiteral("contains"),  QStringLiteral("is"),
+        QStringLiteral("exists"),    QStringLiteral("selected"),
+        QStringLiteral("visible"),   QStringLiteral("not-visible"),
+        QStringLiteral("contiene"),  QStringLiteral("es"),
+        QStringLiteral("existe"),    QStringLiteral("elegido"),
+        QStringLiteral("oculto"),
+    };
+    if (trozos.size() >= 2 && kVerbosDeComprobar.contains(trozos.at(1).toLower())) {
+        QString ultimo;
+        while (reloj.elapsed() < topeMs) {
+            ultimo.clear();
+            if (comprobar(selector, &ultimo)) return true;
+            dejarCorrer(10);
+        }
+        if (porque)
+            *porque = QStringLiteral("se esperó %1 ms a que «%2», y no: %3")
+                          .arg(topeMs)
+                          .arg(selector, ultimo);
+        return false;
+    }
 
     QString ultimo;
     // Sin dormir a ciegas: se mira el estado, se dejan correr los eventos, y se

@@ -116,7 +116,18 @@ public:
     //
     // Es lo que se usa para «Captura guardada» o «Copiado», y lo que se usará
     // para cualquier otra cosa que Lemon tenga que decir.
+    // Un mensaje de Lemon: la ventana aparece con su animación, la barra dice
+    // una frase en lugar del hueco de escribir, y se va con la misma
+    // animación al revés. Sin panel y sin robar el foco.
+    //
+    // **`cuantoMs = 0` significa que se queda hasta que lo descarten**, con
+    // una tecla o un clic. Un segundo basta para «copiado» y no basta para
+    // leer el resultado de una macro, que es lo que pidió que existiera.
     void avisarYDesaparecer(const QString& texto, int cuantoMs = 1000);
+    bool estaAvisando() const { return m_modo == Modo::Aviso; }
+    QString textoDelAviso() const { return m_aviso; }
+    // Quitar el aviso que esté puesto. Devuelve si había alguno.
+    bool descartarElAviso();
 
     // La ruedita del pie, mientras Lemon mira el disco.
     void establecerMirandoElDisco(bool mirando, const QString& queCuenta = QString());

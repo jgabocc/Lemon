@@ -15,6 +15,8 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <algorithm>
+
 #include "lemon/Buscador.h"
 #include "lemon/Escaner.h"
 #include "lemon/Exclusiones.h"
@@ -258,16 +260,39 @@ void PruebaIndiceGrande::escanearElDiscoDeVerdad() {
         c.limite = 20;
         b.buscar(c);  // una para calentar
 
-        reloj.restart();
-        constexpr int kVeces = 5;
+        // Mediana de nueve, y aparte el peor caso.
+        //
+        // La media de cinco escondía las dos cosas a la vez: una muestra mala
+        // —el equipo compilando, o el propio Lemon leyendo contenidos de fondo—
+        // subía la media lo justo para rozar el límite, y una regresión de verdad
+        // en una de cada cinco búsquedas se diluia entre las otras cuatro.
+        //
+        // La **mediana** defiende la promesa de `Lemon.md` §4: escribir se
+        // siente instantáneo. El **peor caso** contra un tope más holgado caza la
+        // regresión que la mediana escondería. El 30 no se toca.
+        constexpr int kVeces = 9;
+        QList<double> muestras;
         Resultados r;
-        for (int n = 0; n < kVeces; ++n) r = b.buscar(c);
-        const double ms = double(reloj.elapsed()) / kVeces;
+        for (int n = 0; n < kVeces; ++n) {
+            reloj.restart();
+            r = b.buscar(c);
+            muestras.append(double(reloj.nsecsElapsed()) / 1e6);
+        }
+        std::sort(muestras.begin(), muestras.end());
+        const double mediana = muestras.at(kVeces / 2);
+        const double peor = muestras.last();
 
-        qInfo("  \"%s\": %.1f ms, %d resultados", texto, ms, r.total());
-        QVERIFY2(ms < 30.0,
-                 qPrintable(QStringLiteral("%1 ms buscando \"%2\"")
-                                .arg(ms, 0, 'f', 1)
+        qInfo("  \"%s\": mediana %.1f ms, peor %.1f ms, %d resultados", texto,
+              mediana, peor, r.total());
+        QVERIFY2(mediana < 30.0,
+                 qPrintable(QStringLiteral("mediana de %1 ms buscando \"%2\"")
+                                .arg(mediana, 0, 'f', 1)
+                                .arg(QLatin1String(texto))));
+        // El doble. No es un límite de producto: es la señal de que algo cambió
+        // de forma, no de que el equipo estuviera ocupado un instante.
+        QVERIFY2(peor < 60.0,
+                 qPrintable(QStringLiteral("peor caso de %1 ms buscando \"%2\"")
+                                .arg(peor, 0, 'f', 1)
                                 .arg(QLatin1String(texto))));
     }
 

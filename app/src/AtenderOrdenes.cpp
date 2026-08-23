@@ -15,6 +15,11 @@
 #include <QSysInfo>
 #include <QTimer>
 
+#include <QFileDialog>
+#include <QInputDialog>
+#include <QJsonArray>
+#include <QLineEdit>
+
 #include "Acciones.h"
 #include "AplicacionLemon.h"
 #include "Escenario.h"
@@ -826,6 +831,35 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                                           : QDir(junto).filePath(valor);
                 return sembrarParaPruebas(donde, porque);
             }
+            if (verbo == QLatin1String("fake-downloads")) {
+                // Una carpeta de descargas de mentira, con archivos de verdad.
+                //
+                // El ejemplo de §1 mueve archivos, y probarlo de mentira no
+                // prueba nada: lo que tiene que quedar comprobado es que los
+                // archivos **se mueven**. Se crea en la carpeta temporal y con
+                // un nombre fijo, para que el caso pueda nombrarla.
+                const QString donde =
+                    QDir(QDir::tempPath()).filePath(QStringLiteral("lemon-descargas"));
+                QDir(donde).removeRecursively();
+                if (!QDir().mkpath(donde)) {
+                    *porque = QStringLiteral("no se pudo crear %1").arg(donde);
+                    return false;
+                }
+                int cuantos = 0;
+                for (const char* nombre :
+                     {"foto.jpg", "otra.png", "informe.pdf", "hoja.xlsx",
+                      "cosas.zip", "leeme.txt", "sin-extension"}) {
+                    QFile f(QDir(donde).filePath(QString::fromLatin1(nombre)));
+                    if (!f.open(QIODevice::WriteOnly)) continue;
+                    f.write(QByteArray(64, 'x'));
+                    ++cuantos;
+                }
+                // Y al indice, que es donde `lemon.search` mira. Un verbo que
+                // busca en el disco en vez de en el indice seria otro verbo.
+                if (!sembrarParaPruebas(donde, porque)) return false;
+                *leido = QString::number(cuantos);
+                return cuantos == 7;
+            }
             if (verbo == QLatin1String("macro")
                 || verbo == QLatin1String("macro-start")) {
                 // Correr una macro de verdad, en su proceso de verdad. Con
@@ -856,6 +890,15 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                     *porque = r.texto;
                     return false;
                 }
+                // Y se vuelve a decir, que es lo que hace el paso siguiente
+                // determinista.
+                //
+                // Mientras la macro corre se atienden eventos, y cualquier
+                // refresco de la lista reescribe el pie: el resultado de la
+                // macro llega a estar ahi y se lo lleva por delante lo primero
+                // que pase. Un caso que comprueba lo que dice el pie tiene que
+                // comprobarlo despues de eso, no antes.
+                decirEnLaVentana(r.texto);
                 return true;
             }
             if (verbo == QLatin1String("clipboard")) {
@@ -1366,6 +1409,58 @@ void AplicacionLemon::asegurarElProcesoDeMacro() {
             [this](qint64) { decirEnLaVentana(T(Txt::macro_seAgoto)); });
     connect(m_macro.get(), &PuenteDeMacro::averia, this,
             [this](const QString& texto) { decirEnLaVentana(texto); });
+
+    // Y quien atiende lo que la macro pide. El puente solo lleva y trae; lo que
+    // hace el trabajo es esto, que es lo que tiene el indice.
+    m_macro->establecerAtendedor(
+        [this](const QString& verbo, const QJsonObject& args, QJsonValue* valor,
+               QString* porque) {
+            return atenderVerboDeMacro(verbo, args, valor, porque);
+        });
+}
+
+// `ask` y `pick_file`.
+//
+// **Con la ventana cerrada devuelven `nil`**, y eso lo decide quien llama: aqui
+// se llega solo cuando la ventana esta delante.
+bool AplicacionLemon::preguntarDesdeLaMacro(const QString& verbo,
+                                            const QJsonObject& args,
+                                            QString* elegido) {
+    if (!m_ventana) return false;
+
+    if (verbo == QLatin1String("pick_file")) {
+        const QString filtro = args.value(QStringLiteral("1")).toString();
+        const QString ruta = QFileDialog::getOpenFileName(
+            m_ventana.get(), T(Txt::macro_eligeArchivo), QString(),
+            filtro.isEmpty() ? QString() : filtro);
+        if (ruta.isEmpty()) return false;
+        *elegido = QDir::toNativeSeparators(ruta);
+        return true;
+    }
+
+    // `ask`: la pregunta y, si las hay, las opciones entre las que elegir.
+    const QString pregunta = args.value(QStringLiteral("1")).toString();
+    const QJsonValue opciones = args.value(QStringLiteral("2"));
+
+    if (opciones.isArray() && !opciones.toArray().isEmpty()) {
+        QStringList cuales;
+        for (const QJsonValue& v : opciones.toArray()) cuales.append(v.toString());
+        bool dijoQueSi = false;
+        const QString r = QInputDialog::getItem(m_ventana.get(),
+                                                T(Txt::macro_pregunta), pregunta,
+                                                cuales, 0, false, &dijoQueSi);
+        if (!dijoQueSi) return false;
+        *elegido = r;
+        return true;
+    }
+
+    bool dijoQueSi = false;
+    const QString r = QInputDialog::getText(m_ventana.get(), T(Txt::macro_pregunta),
+                                            pregunta, QLineEdit::Normal, QString(),
+                                            &dijoQueSi);
+    if (!dijoQueSi) return false;
+    *elegido = r;
+    return true;
 }
 
 bool AplicacionLemon::hayMacroCorriendo() const {

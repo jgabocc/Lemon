@@ -1,8 +1,10 @@
 #include "Interprete.h"
 
 #include <QElapsedTimer>
+#include <QJsonArray>
 #include <QRegularExpression>
 
+#include "Verbos.h"
 #include "lua.hpp"
 
 namespace lemon {
@@ -74,6 +76,144 @@ Interprete* elDueno(lua_State* L) {
     return *static_cast<Interprete**>(lua_getextraspace(L));
 }
 
+// ── de Lua a JSON y al reves ────────────────────────────────────
+//
+// Lo que un verbo devuelve tiene que ser **una tabla de Lua usable**, no una
+// cadena que la macro tenga que analizar. `lemon.search` devuelve una lista de
+// tablas con `path`, `name`, `extension`, `size`; el ejemplo de §1 lo da por
+// hecho y escribe `cosa.extension` sin mas.
+
+void deJsonALua(lua_State* L, const QJsonValue& v);
+
+void deJsonALua(lua_State* L, const QJsonValue& v) {
+    switch (v.type()) {
+        case QJsonValue::Bool:
+            lua_pushboolean(L, v.toBool() ? 1 : 0);
+            return;
+        case QJsonValue::Double: {
+            const double d = v.toDouble();
+            // Un entero se devuelve como entero: `#lista` y `cosa.size` no
+            // deberian salir con un `.0` colgando.
+            if (d == qint64(d)) lua_pushinteger(L, lua_Integer(qint64(d)));
+            else lua_pushnumber(L, d);
+            return;
+        }
+        case QJsonValue::String: {
+            const QByteArray u = v.toString().toUtf8();
+            lua_pushlstring(L, u.constData(), size_t(u.size()));
+            return;
+        }
+        case QJsonValue::Array: {
+            const QJsonArray a = v.toArray();
+            lua_createtable(L, a.size(), 0);
+            int n = 1;
+            for (const QJsonValue& x : a) {
+                deJsonALua(L, x);
+                lua_rawseti(L, -2, n++);   // Lua cuenta desde 1
+            }
+            return;
+        }
+        case QJsonValue::Object: {
+            const QJsonObject o = v.toObject();
+            lua_createtable(L, 0, o.size());
+            for (auto it = o.begin(); it != o.end(); ++it) {
+                const QByteArray k = it.key().toUtf8();
+                deJsonALua(L, it.value());
+                lua_setfield(L, -2, k.constData());
+            }
+            return;
+        }
+        default:
+            lua_pushnil(L);
+            return;
+    }
+}
+
+QJsonValue deLuaAJson(lua_State* L, int donde, int hondura = 0) {
+    // Una tabla que se apunta a si misma daria vueltas para siempre. Diez
+    // niveles son mas de los que ningun argumento razonable necesita.
+    if (hondura > 10) return QJsonValue();
+
+    switch (lua_type(L, donde)) {
+        case LUA_TNIL:
+            return QJsonValue();
+        case LUA_TBOOLEAN:
+            return QJsonValue(lua_toboolean(L, donde) != 0);
+        case LUA_TNUMBER:
+            if (lua_isinteger(L, donde))
+                return QJsonValue(double(lua_tointeger(L, donde)));
+            return QJsonValue(lua_tonumber(L, donde));
+        case LUA_TSTRING: {
+            size_t largo = 0;
+            const char* t = lua_tolstring(L, donde, &largo);
+            return QJsonValue(QString::fromUtf8(t, int(largo)));
+        }
+        case LUA_TTABLE: {
+            const int abs = lua_absindex(L, donde);
+            // Si tiene parte de lista, se manda como lista; si no, como objeto.
+            const lua_Integer cuantos = luaL_len(L, abs);
+            if (cuantos > 0) {
+                QJsonArray a;
+                for (lua_Integer n = 1; n <= cuantos; ++n) {
+                    lua_rawgeti(L, abs, n);
+                    a.append(deLuaAJson(L, -1, hondura + 1));
+                    lua_pop(L, 1);
+                }
+                return a;
+            }
+            QJsonObject o;
+            lua_pushnil(L);
+            while (lua_next(L, abs) != 0) {
+                if (lua_type(L, -2) == LUA_TSTRING)
+                    o.insert(QString::fromUtf8(lua_tostring(L, -2)),
+                             deLuaAJson(L, -1, hondura + 1));
+                lua_pop(L, 1);
+            }
+            return o;
+        }
+        default:
+            // Funciones, hilos y punteros no viajan. Un verbo que reciba uno se
+            // encuentra un nulo y Lemon dira que le falta un argumento.
+            return QJsonValue();
+    }
+}
+
+// La cerradura que hay detras de cada verbo.
+//
+// Todas son la misma: empaqueta lo que le pasaron, se lo da al cartero, y
+// devuelve lo que conteste. Ninguna **hace** nada, y esa es la regla que
+// gobierna toda la subfase: el interprete pide, Lemon hace.
+int llamarAlVerbo(lua_State* L) {
+    Interprete* yo = elDueno(L);
+    const char* nombre = lua_tostring(L, lua_upvalueindex(1));
+    if (!yo || !nombre) return luaL_error(L, "este verbo no lleva a ninguna parte");
+
+    const DefinicionVerbo* d = buscarVerbo(QString::fromLatin1(nombre));
+    if (!d) return luaL_error(L, "«%s» no es un verbo", nombre);
+
+    const int cuantos = lua_gettop(L);
+    if (cuantos < d->minimo)
+        return luaL_error(L, "a «%s» le faltan argumentos", d->nombre);
+    if (cuantos > d->maximo)
+        return luaL_error(L, "a «%s» le sobran argumentos", d->nombre);
+
+    QJsonObject argumentos;
+    for (int n = 1; n <= cuantos; ++n)
+        argumentos.insert(QString::number(n), deLuaAJson(L, n));
+
+    QJsonValue valor;
+    QString porque;
+    const bool bien = yo->pedirAlOtroLado(QString::fromLatin1(d->nombre),
+                                          argumentos, &valor, &porque);
+    if (!bien) {
+        const QByteArray u = porque.toUtf8();
+        return luaL_error(L, "%s", u.constData());
+    }
+
+    deJsonALua(L, valor);
+    return 1;
+}
+
 }  // namespace
 
 // El gancho: cada mil instrucciones mira si alguien pidió parar o si se acabó
@@ -102,6 +242,44 @@ Interprete::Interprete() {
     if (!m_L) return;
     *static_cast<Interprete**>(lua_getextraspace(m_L)) = this;
     encerrar();
+}
+
+void Interprete::establecerCartero(Cartero c) {
+    m_cartero = std::move(c);
+    montarLaTablaLemon();
+}
+
+bool Interprete::pedirAlOtroLado(const QString& verbo,
+                                 const QJsonObject& argumentos, QJsonValue* valor,
+                                 QString* porque) {
+    if (!m_cartero) {
+        if (porque) *porque = QStringLiteral("no hay nadie al otro lado");
+        return false;
+    }
+    return m_cartero(verbo, argumentos, valor, porque);
+}
+
+// La tabla `lemon`: lo unico que la macro puede tocar.
+//
+// Sale del catalogo, no de una lista escrita aqui: un verbo nuevo en
+// `Verbos.cpp` aparece solo, con su alias en espanol, y la prueba que compara el
+// conjunto entero se entera sin que nadie la toque.
+void Interprete::montarLaTablaLemon() {
+    if (!m_L) return;
+
+    lua_createtable(m_L, 0, int(catalogoDeVerbos().size()) * 2);
+    for (const DefinicionVerbo& d : catalogoDeVerbos()) {
+        // El nombre canonico va en la cerradura: es lo que viaja por la
+        // tuberia, escriba la macro el ingles o el alias.
+        lua_pushstring(m_L, d.nombre);
+        lua_pushcclosure(m_L, llamarAlVerbo, 1);
+        lua_setfield(m_L, -2, d.nombre);
+
+        lua_pushstring(m_L, d.nombre);
+        lua_pushcclosure(m_L, llamarAlVerbo, 1);
+        lua_setfield(m_L, -2, d.alias);
+    }
+    lua_setglobal(m_L, "lemon");
 }
 
 Interprete::~Interprete() {

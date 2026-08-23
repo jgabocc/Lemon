@@ -52,6 +52,30 @@ public:
     // A la papelera: se puede recuperar desde ahí.
     static bool aLaPapelera(const QString& ruta);
 
+    // ── mover cosas ───────────────────────────────────────
+    //
+    // Estas tres no existían hasta la fase 2.2, y no se escribieron dentro del
+    // verbo que las necesitaba: un verbo de macro es **otra puerta a lo que
+    // Lemon ya sabe hacer**, no un sitio donde meter lógica nueva.
+    //
+    // Van por el shell, como todo lo demás de aquí, y no con `QFile::rename`.
+    // Es lo que hace que se comporten igual que el Explorador: choques de
+    // nombre, permisos, discos distintos y deshacer con Ctrl+Z. Escribirlas a
+    // mano con la API de archivos habría sido más corto y peor.
+    //
+    // El destino de `mover` y `copiar` es **la carpeta** donde va a quedar, no
+    // la ruta final: es lo que espera quien escribe una macro que ordena
+    // descargas. Si la carpeta no existe, se crea.
+    static bool mover(const QString& deDonde, const QString& aQueCarpeta);
+    static bool copiar(const QString& deDonde, const QString& aQueCarpeta);
+    // Cambiarle el nombre sin sacarlo de su carpeta. `nombreNuevo` es un
+    // nombre, no una ruta: una macro no mueve algo con un renombrado.
+    static bool renombrar(const QString& ruta, const QString& nombreNuevo);
+    // Crear una carpeta en una ruta concreta, con todo lo que falte por el
+    // camino. No es `crearCarpetaNueva`, que inventa el nombre y abre el
+    // Explorador: eso es lo del menú del clic derecho.
+    static bool crearCarpeta(const QString& ruta);
+
     // Del disco, para siempre. No se puede deshacer.
     static bool borrarDelDisco(const QString& ruta);
 

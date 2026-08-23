@@ -94,11 +94,27 @@ aquí va la justificación y también la factura.
 
 ### Lo que cuesta
 
-- Unos 30 archivos de C, sin sistema de compilación propio: se compilan dentro de
-  `core` y ya está. Licencia MIT.
-- Unos 250 KB en el ejecutable.
+- **32 archivos de C** —sesenta contando cabeceras—, sin sistema de compilación
+  propio. Licencia MIT, en `third_party/lua/LICENSE`.
+- **215 KB**: eso es lo que ocupa `lemon-macro.exe` entero, Lua dentro.
 - Nadie más que Lemon lo ve. El usuario no lee «Lua» en ningún sitio de la
   interfaz, igual que no lee «SQLite» ni «FTS5».
+
+> **Enmienda, 22/08/2026.** Este documento decía «se compilan dentro de `core` y
+> ya está». **No es lo que se hizo, y el cambio es a mejor: solo lo enlaza
+> `lemon-macro.exe`.**
+>
+> La ventana no necesita un intérprete —la macro corre en otro proceso— y lo que
+> está enlazado se acaba usando: dejar Lua dentro de `lemon-core` es abrir la
+> puerta a que algún día alguien evalue una macro en el hilo de la ventana sin que
+> nadie se entere. Es el mismo argumento que sacó `Qt6::Network` de `lemon-core`.
+>
+> Y va más lejos: **`lemon-macro.exe` tampoco enlaza `lemon-core`**. No tiene el
+> índice abierto, no sabe dónde vive la configuración, no tiene con qué tocar nada.
+> Es lo que hace que «el proceso no tiene manos» (§4) sea cierto en el enlazador y
+> no solo en la intención.
+>
+> Medido: Lua añade **0 bytes** a `lemon.exe`.
 
 ### Por qué ese y no otro
 
@@ -234,11 +250,42 @@ hay alguien escribiendo; una macro puede correr sola.
 
 ```lua
 lemon.say(text)                     -- en el pie de la ventana   alias: decir
+lemon.message(text, ms)             -- un mensaje de Lemon       alias: mensaje
 lemon.progress(done, total, what)   -- la barra que ya existe    alias: avanzando
 lemon.ask(text, options)            -- devuelve lo elegido, o nil
                                                                  alias: preguntar
 lemon.pick_file(filter)                                          alias: elegir_archivo
 ```
+
+**`say` y `message` no son lo mismo, y la diferencia importa.**
+
+`say` deja una línea en el pie. Es para ir contando: «moviendo el tercero de
+veinte». Dura hasta que algo más escriba ahí, y una macro que toca archivos hace
+que la lista se refresque y el pie se reescriba. Para lo que va pasando está
+bien; para el resultado, no.
+
+`message` es **el mensaje de Lemon** (`ESTADO.md` §2): la ventana aparece con su
+animación, la barra dice la frase en lugar del hueco de escribir, y se va con la
+misma animación al revés. Es para **el resultado**, que es lo que hay que leer.
+
+- El segundo argumento son milisegundos. **`0`, que es lo de fábrica, significa
+  que se queda hasta que lo descarten** con una tecla o un clic. Un segundo vale
+  para «copiado», que es algo que uno acaba de hacer y ya sabe; no vale para el
+  resultado de una macro, que hay que leerlo.
+- **Con la ventana cerrada no la abre**, y devuelve `false`. La regla 4 manda: una
+  macro que corre mientras haces otra cosa (§11.3) no te trae de vuelta.
+
+### Preguntar con la ventana cerrada
+
+`ask` y `pick_file` **paran la macro esperando respuesta**, y una macro sobrevive
+a que se cierre la ventana (§11.3). Una que corre sin ventana y pregunta no puede
+quedarse esperando para siempre.
+
+> **Con la ventana cerrada, `ask` y `pick_file` devuelven `nil` en el acto**, que
+> es exactamente lo mismo que si se hubiera cerrado el diálogo. No hay un caso
+> nuevo que aprender: una macro que maneja «no me contestaron» ya maneja esto.
+>
+> Abrir la ventana para preguntar sería interrumpir, y eso es la regla 4.
 
 ### Favoritos y alias — permiso: **favorites**
 
@@ -345,8 +392,13 @@ Nada nuevo que aprender. Todo cae en piezas que ya existen.
 icono propio. Enter la ejecuta.
 
 **Mientras corre** — la sesión de comandos, tal cual está: el nombre de la macro
-arriba, lo que va diciendo debajo, las barras de `lemon.avanzando` dibujadas como
+arriba, lo que va diciendo debajo, las barras de `lemon.progress` dibujadas como
 barras de verdad, Escape para cortar.
+
+**Al terminar** — lo que la macro diga con `lemon.message` sale como un mensaje de
+Lemon y **se queda hasta que lo descartes**. Es lo que hace que el resultado se
+pueda leer: el pie lo reescribe el primer refresco de la lista, y una macro que
+mueve archivos provoca uno.
 
 **Al escribir** — una macro con alias se lanza escribiendo su alias, como cualquier
 favorito.
@@ -372,7 +424,7 @@ la siguiente.
 | | qué | acepta cuando |
 |---|---|---|
 | ~~**2.1**~~ **Hecha** | El intérprete en su proceso, sin ningún verbo. Lee una macro, la ejecuta, cuenta por NDJSON, se deja cortar. | ~~Una macro que solo suma números da su resultado en la ventana. Un bucle infinito se corta con Escape y Lemon no se entera.~~ Los dos, como casos de interfaz. `PROGRESS.md`. |
-| **2.2** | Los verbos de leer y de actuar. La tubería de ida y vuelta. | El ejemplo de ordenar las descargas funciona de principio a fin. |
+| ~~**2.2**~~ **Hecha** | Los verbos de leer y de actuar. La tubería de ida y vuelta. | ~~El ejemplo de ordenar las descargas funciona de principio a fin.~~ Como caso de interfaz, con archivos de verdad. `PROGRESS.md`. |
 | **2.3** | Los permisos: declararlos, pedirlos, guardarlos, hacerlos cumplir. | Una macro sin permiso de borrar que llama a `a_la_papelera` se corta con un mensaje que se entiende. |
 | **2.4** | Guardarlas, verlas entre los favoritos, lanzarlas con alias. | Se crea una macro, se le pone alias, se escribe el alias y corre. |
 | **2.5** | La pestaña de configuración y el editor. | Se crea, se prueba, se edita y se borra una macro sin salir de Lemon. |

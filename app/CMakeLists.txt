@@ -20,6 +20,7 @@ add_library(lemon-app STATIC
   src/Escenario.h       src/Escenario.cpp
   src/GuionDePruebas.h  src/GuionDePruebas.cpp
   src/PuenteDeMacro.h   src/PuenteDeMacro.cpp
+  src/VerbosDeMacro.cpp
   src/ReporteDePruebas.h src/ReporteDePruebas.cpp
   src/ListaResultados.h src/ListaResultados.cpp
   src/BarraPestanas.h   src/BarraPestanas.cpp
@@ -40,7 +41,10 @@ add_library(lemon-app STATIC
   resources/lemon.qrc
 )
 target_include_directories(lemon-app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(lemon-app PUBLIC lemon-core Qt6::Widgets Qt6::Svg
+# `lemon-verbos` es el catalogo de lo que una macro puede pedir. Es una tabla y
+# nada mas: no trae Lua consigo, que sigue viviendo solo en el proceso de la
+# macro. Ver `macro/CMakeLists.txt`.
+target_link_libraries(lemon-app PUBLIC lemon-core lemon-verbos Qt6::Widgets Qt6::Svg
                       Qt6::Multimedia Qt6::Concurrent Qt6::Network PRIVATE lemon-avisos)
 target_compile_definitions(lemon-app PUBLIC LEMON_VERSION="${PROJECT_VERSION}")
 

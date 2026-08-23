@@ -851,6 +851,22 @@ void AplicacionLemon::alPedirComando(const QString& texto) {
 // entonces el siguiente empezaria pulsando teclas contra una ventana escondida:
 // todos sus `wait` se agotarian sin que nada de eso fuera culpa suya.
 void AplicacionLemon::dejarLaVentanaComoEstaba() {
+    // Lo primero: que no quede una macro del caso anterior. Un caso que
+    // hereda un proceso corriendo no empieza limpio, y el siguiente se
+    // encuentra un «ya hay una macro corriendo» que no es suyo.
+    //
+    // Aqui si se espera, y es la unica excepcion a no bloquear: entre dos casos
+    // no hay nadie mirando la ventana, y arrancar el siguiente con el anterior
+    // todavia muriendose es lo que hace una suite que falla un dia si y otro
+    // tambien.
+    if (m_macro && m_macro->hayAlgoCorriendo()) {
+        m_macro->cortar();
+        QElapsedTimer reloj;
+        reloj.start();
+        while (m_macro->hayAlgoCorriendo() && reloj.elapsed() < 3000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+
     if (!m_ventana) return;
     m_ventana->volverAEmpezar();
     m_ventana->mostrar();

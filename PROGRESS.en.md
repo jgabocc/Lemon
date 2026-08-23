@@ -1609,3 +1609,162 @@ almost always— and never reached it. Both paths now look at the same thing.
 
 Both were caught by the interface case, not by me reading code.
 
+---
+
+## Phase 2.2 — The verbs and the pipe
+
+The example in `MACROS.en.md` §1 —sorting the downloads— works from beginning to
+end, with real files, as a `lemon test` case.
+
+### The rule that governs everything else
+
+**The interpreter asks; Lemon does.** No verb touches the disk from the macro's
+process: it packs up what it was given, sends it over the pipe, and waits.
+`lemon-macro.exe` still does not link `lemon-core`.
+
+The way to check that is not to read the code: it is a postman that **always says
+no**, and then **every** verb has to fail. If one of them worked, it was doing
+the work inside the macro's process.
+
+### What this brief did not cover, and had to be decided
+
+**Three verbs did not exist anywhere.** `MACROS.en.md` says a verb is another
+door to what Lemon already knows how to do, and that if new logic is needed you
+stop and ask. `move`, `copy a file` and `rename` are **not in `lemon-core` and
+not in the console**: Lemon opens, shows, copies paths and sends to the recycle
+bin, but it has never moved anything.
+
+They were not written inside the verb. They are in `Acciones`, which is where
+everything Lemon does with what you find lives, and **they go through the Windows
+shell** like the rest of that class. That is not a detail: it gives name
+collisions, permissions, different disks and **undo with Ctrl+Z from Explorer**. A
+macro can move a hundred files at once and whoever launched it has to be able to
+undo that.
+
+With `FOF_RENAMEONCOLLISION`: if there is already one with that name at the
+destination, Windows appends "(2)". **A macro that sorts downloads cannot delete
+the file that was already there** because it has the same name, and there is a
+test that checks it by reading both files' contents.
+
+**And a contradiction between §5 and §6.** §5 groups `copy_path` and `copy` under
+"acting — permission: open", and §6 declares a `clipboard` permission that says,
+literally, "copying to the clipboard". §6 governs: it is the table the user sees
+on the screen that grants them, and "this macro can copy to the clipboard" being
+granted separately from "this macro can open things" is what anyone would expect
+—passwords go through the clipboard—.
+
+### `lemon.message`, which came out of a conversation
+
+`say` leaves a line in the footer, and **the first refresh of the list takes it
+away**. A macro that moves files causes that refresh itself: the result did reach
+the footer and disappeared before anyone could read it. I saw it while writing
+the acceptance case, which checked the footer and found the result count instead.
+
+`lemon.message` uses **the Lemon message that already existed**
+(`avisarYDesaparecer`): the window appears with its animation, the bar says the
+phrase, and it goes away with the same animation in reverse. One more verb, zero
+new logic.
+
+With two decisions on top:
+
+- **By default it stays until you dismiss it**, with a key or a click. A second
+  is fine for "copied"; it is not fine for a result that has to be read.
+- **With the window closed it does not open it.** `avisarYDesaparecer` would open
+  it —which is right when a person asks— but here a macro is asking, one that
+  may be running while you do something else, and rule 4 governs.
+
+### `ask` with the window closed
+
+Written into `MACROS.en.md` §5: **it returns `nil` at once**, the same as if the
+dialog had been closed. There is no new case to learn —a macro that handles
+"nobody answered" already handles this— and opening the window to ask would be
+interrupting.
+
+### Three faults the interface case caught, not me reading code
+
+1. **Launching a macro hid Lemon.** `lemon-macro.exe` is a console program, and
+   launching it makes Windows open a console window that comes to the front.
+   Lemon's window lost activation, and losing activation is the signal for "the
+   user went off to something else": **Lemon hid itself every time somebody
+   launched a macro.** `queNoSalgaConsola` already existed for the indexer; it
+   was just not being used.
+
+2. **Cutting a macro blocked the window for two seconds.** `cortar()` did
+   `waitForFinished(2000)`, which is exactly what rule 3 says is not done. Now it
+   sends the cut and returns; if it has not died in two seconds, a timer kills
+   it.
+
+3. **`assert` was checking the state from before.** The macro answers from
+   another process and the footer changes a few milliseconds after Escape is
+   pressed. Out of that came **`wait` now taking a condition** —`wait: footer
+   contains "Macro cut"`— and not only a selector. That is what "waiting without
+   sleeping" means when what you are waiting for is not something appearing but
+   something **saying otherwise**.
+
+And two of my own, which the tests corrected:
+
+- My assertion said `footer contains "Macro"`, and "Macro" appears just the same
+  in "Running the macro…": **the case passed without anything having been cut.**
+- My case expected six of seven files to move. **The macro answered five and it
+  was right**: the example's drawers are images, documents and archives, and
+  neither `leeme.txt` nor `sin-extension` goes into any of them.
+
+And a third: a case typed `5*5` and expected a row called "25". It failed in the
+whole suite and passed on its own, because **another case had already done that
+sum** and what came out was its "Recent" row, called "5*5 = 25". Checking that
+Lemon is still alive with something another case may have left behind checks
+nothing.
+
+### Measured
+
+| | |
+|---|---|
+| the §1 example, end to end | **712 ms** |
+| verbs | **21**, each with its alias and its permission declared |
+| verbs that do something without asking | **0**, and someone is watching |
+| interface cases | **13**, one new |
+| tests | **455 green** |
+
+### The latency curve, and what it says
+
+Measured with 100 000, 400 000 and 700 000 synthetic entries:
+
+| entries | loading | searching "a" (median of 9) |
+|---|---|---|
+| 100 000 | 223 ms | **3.47 ms** |
+| 400 000 | 970 ms | **9.38 ms** |
+| 700 000 | 1 633 ms | **15.49 ms** |
+
+**It grows below linear**: multiplying the entries by seven multiplies the time
+by 4.5, because there is a fixed cost per query that does not depend on the size.
+At that rate `Lemon.en.md` §4's 30 ms would be reached at about **1 356 000
+entries**.
+
+> **And that number is optimistic, which is the thing that really had to be found
+> out.**
+>
+> On this machine's real disk —**704 710 entries**— the median for searching "e"
+> comes out between **29.5 and 30.4 ms** depending on how loaded the machine is.
+> Real paths cost almost twice what synthetic ones do: they are longer, more
+> varied and spread out worse.
+>
+> So the real ceiling is not at 1.36 million: **it is here.** This machine is
+> right on §4's line for the most expensive query there is, the single letter
+> that matches everything. Sometimes it passes and sometimes it does not, which
+> is worse than always failing: it is not noise, it is the limit.
+>
+> **The 30 is not touched: it is the promise.** What is needed is a performance
+> phase, not a higher threshold. And it is needed now, not when the disk grows:
+> it is already here.
+
+And the real-disk test went from **the mean of five** to **the median of nine plus
+the worst case** against a cap of twice that. The mean hid both things at once: a
+bad sample grazed the limit, and a real regression in one search out of five was
+diluted among the other four.
+
+### What could not be automated
+
+**`ask` with the window in front.** It opens a modal dialog, and a modal dialog
+stops the event loop: the test tool would sit waiting for a click nobody is going
+to give. With the window closed it is automated —it returns `nil`—. It goes in
+`VERIFY-WINDOWS.md`, with the steps.
