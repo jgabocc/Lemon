@@ -23,6 +23,7 @@
 #include "lemon/plataforma/TemaSistema.h"
 #include "lemon/plataforma/Volumenes.h"
 #include "PuenteDeMacro.h"
+#include "Guardadas.h"
 #include "Permisos.h"
 
 namespace lemon {
@@ -249,6 +250,15 @@ public:
     // (`MACROS.md` §4). Vive en `VerbosDeMacro.cpp`.
     bool atenderVerboDeMacro(const QString& verbo, const QJsonObject& args,
                              QJsonValue* valor, QString* porque);
+    // Las macros marcadas con la estrella, en su propio grupo.
+    //
+    // Solo las marcadas: escribir «ordenar» tiene que seguir devolviendo
+    // archivos, y algo que **hace** cosas solo sale ahí si tú lo pusiste
+    // (`MACROS.md` §8).
+    void meterLasMacrosMarcadas(Resultados* r, const QString& texto) const;
+    // Ejecutar una macro desde la lista, con su confirmación si hace falta.
+    void alAbrirUnaMacro(const MacroEnLaLista& cual);
+
     // La regla 5: una macro no alcanza lo que el índice no alcanza.
     bool laMacroNoLlegaAhi(const QString& ruta, QString* porque) const;
 

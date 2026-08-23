@@ -14,7 +14,8 @@
 # Lo enlazan los dos lados: el interprete para montar la tabla `lemon`, y la
 # ventana para saber que le estan pidiendo. Que este suelto es lo que permite
 # que `lemon-app` lo conozca **sin traerse Lua consigo**.
-add_library(lemon-verbos STATIC Verbos.h Verbos.cpp Permisos.h Permisos.cpp)
+add_library(lemon-verbos STATIC Verbos.h Verbos.cpp Permisos.h Permisos.cpp
+                                Guardadas.h Guardadas.cpp)
 target_include_directories(lemon-verbos PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(lemon-verbos PUBLIC Qt6::Core PRIVATE lemon-avisos)
 

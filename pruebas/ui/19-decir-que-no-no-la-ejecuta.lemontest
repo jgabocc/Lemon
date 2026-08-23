@@ -1,0 +1,19 @@
+# Decir que no a la confirmacion significa que la macro **no corre**.
+#
+# Es la otra mitad de la anterior, y va aparte porque mezclar las dos en un caso
+# obliga a cambiar la respuesta a mitad y el estado de la ventana se enreda.
+
+name: Decir que no a la confirmacion no ejecuta la macro
+steps:
+  - permissions: allow
+  - macro-save: notirar||-- No tirar nada\n-- requires: read, trash\nlemon.message("no deberia correr") return "mal"
+  - macro-star: notirar
+  - type: "No tirar"
+  - wait: list/row[name="No tirar nada"]
+  - click: list/row[name="No tirar nada"]
+  # Y ahora se dice que no.
+  - permissions: deny
+  - key: Enter
+  # Sigue habiendo lista y no hay mensaje: no corrio.
+  - assert: list visible
+  - assert: mode is "searching"

@@ -127,7 +127,16 @@ public:
     bool estaAvisando() const { return m_modo == Modo::Aviso; }
     QString textoDelAviso() const { return m_aviso; }
     // Quitar el aviso que esté puesto. Devuelve si había alguno.
+    //
+    // Se va con su animación, que es lo correcto cuando lo descarta una
+    // persona: se abrió con una curva y se va con la misma al revés.
     bool descartarElAviso();
+    // Y olvidarlo **de golpe**, sin animación y sin esconder la ventana.
+    //
+    // Es lo que hace falta al dejar la ventana como estaba entre dos casos de
+    // prueba: la animación esconde la ventana **después**, cuando termina, y
+    // el caso siguiente se la encontraba escondida sin que nadie la cerrara.
+    void olvidarElAviso();
 
     // La ruedita del pie, mientras Lemon mira el disco.
     void establecerMirandoElDisco(bool mirando, const QString& queCuenta = QString());
@@ -293,6 +302,12 @@ private:
 
     QString m_aviso;            // lo que dice la barra en el modo aviso
     QTimer* m_relojDelAviso = nullptr;
+    // ¿Fue el aviso el que abrió la ventana?
+    //
+    // De eso depende adónde se vuelve al descartarlo: si la ventana ya estaba
+    // abierta, quien lee el aviso sigue trabajando y se vuelve a buscar. Si la
+    // abrió el aviso —«copiado»—, se va como vino.
+    bool m_avisoAbrioLaVentana = false;
 
     BotonBarra* m_engranaje = nullptr;
     BotonBarra* m_salirSesion = nullptr;  // la cruz de volver de los comandos

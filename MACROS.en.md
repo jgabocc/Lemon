@@ -395,7 +395,33 @@ they are derived from nothing and cannot be lost when the index is rebuilt.
 Nothing new to learn. It all falls into pieces that already exist.
 
 **In the results** — a macro comes out as one more favourite, with its name and
-its own icon. Enter runs it.
+its own icon, in **a group of its own with a heading and a counter**: the groups
+are kept strictly apart and a macro is not an application, nor a folder, nor a
+file.
+
+> **Decided (2.4): only the ones you have starred show up.**
+>
+> Whether every macro should appear when searching was left open. It should not:
+> typing "sort" has to keep returning files, and something that **does** things
+> only appears there if you put it there. It is also the literal reading of this
+> section —it comes out as one more favourite— and the one that surprises
+> nobody.
+>
+> The rest are not lost: they are launched **by their alias**, from the Macros tab
+> in the settings, or from the console. Starring a macro is saying "I use this one
+> so much I want it to hand", which is exactly what the star means for everything
+> else.
+
+**Enter on a macro is not Enter on a file.** Opening a `.txt` you did not mean to
+is annoying; running a macro that deletes things is not. The footer already says
+at all times what Enter will do, and that solves half of it. The other half:
+
+- A macro with **delete** permission or with **`run`** is told apart at a glance
+  in the row, with the same symbol that marks it in the macro list.
+- And it **asks for confirmation before running**, with the button that does
+  **not** run selected to begin with, as in phase 6's permanent deletion.
+- A macro with no dangerous permissions **asks nothing**. If everything asked,
+  nobody would read any confirmation.
 
 **While it runs** — the command session, exactly as it is: the macro's name at
 the top, what it is saying below, the bars from `lemon.progress` drawn as real
@@ -432,7 +458,7 @@ to the next.
 | ~~**2.1**~~ **Done** | The interpreter in its process, with no verbs at all. It reads a macro, runs it, reports over NDJSON, lets itself be cut. | ~~A macro that only adds numbers gives its result in the window. An infinite loop is cut with Escape and Lemon does not notice.~~ Both, as interface cases. `PROGRESS.en.md`. |
 | ~~**2.2**~~ **Done** | The reading and acting verbs. The pipe there and back. | ~~The sort-the-downloads example works from beginning to end.~~ As an interface case, with real files. `PROGRESS.en.md`. |
 | ~~**2.3**~~ **Done** | The permissions: declaring them, asking for them, saving them, enforcing them. | ~~A macro without delete permission that calls `trash` is cut with a message that makes sense.~~ As an interface case. `PROGRESS.en.md`. |
-| **2.4** | Saving them, seeing them among the favourites, launching them with an alias. | A macro is created, given an alias, the alias is typed and it runs. |
+| ~~**2.4**~~ **Done** | Saving them, seeing them among the favourites, launching them with an alias. | ~~A macro is created, given an alias, the alias is typed and it runs.~~ As an interface case. `PROGRESS.en.md`. |
 | **2.5** | The settings tab and the editor. | A macro is created, tried, edited and deleted without leaving Lemon. |
 | **2.6** | `lemon macro` on the command line, with `--json`. | Everything from the window can be done from a console. |
 | **2.7** | Four or five example macros that ship, turned off. | Someone who installs Lemon can read one, understand it and change it. |

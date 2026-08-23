@@ -1,0 +1,23 @@
+# El criterio de aceptacion de la 2.4: se crea una macro, se le pone alias, se
+# escribe el alias y corre.
+#
+# Y lo decidido en `MACROS.md` §8: **solo salen las marcadas**. Una macro
+# guardada y sin estrella no aparece al buscar.
+
+name: Una macro marcada sale entre los resultados y su alias la lanza
+steps:
+  - permissions: allow
+  # Guardada, con alias, y todavia sin marcar.
+  - macro-save: saludo|hola|-- Decir hola\n-- requires: read\nlemon.message("hola") return "dicho"
+  - type: "hola"
+  - assert: list/row[name="Decir hola"] not-exists
+  # Marcada: ahora si.
+  - macro-star: saludo
+  - type: "hola"
+  - wait: list/row[name="Decir hola"]
+  - click: list/row[name="Decir hola"]
+  # El pie dice que Enter **ejecuta**, no que abre.
+  - assert: footer contains "Decir hola"
+  # Y sin permisos peligrosos, Enter no pregunta nada: corre y ya.
+  - key: Enter
+  - wait: message contains "hola"

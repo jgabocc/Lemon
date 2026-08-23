@@ -1,6 +1,7 @@
 #include "Escenario.h"
 
 #include <QApplication>
+#include <QPlainTextEdit>
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QKeySequence>
@@ -156,8 +157,11 @@ bool Escenario::resolver(const QString& selector, Objetivo* fuera,
     if (limpio == QLatin1String("message") || limpio == QLatin1String("mensaje")) {
         Objetivo o;
         o.widget = m_ventana;
-        o.texto = m_ventana->textoDelAviso();
+        // **Solo si se esta ensenando.** Un mensaje que ya se fue no dice
+        // nada, y leer el de antes hace que un caso compruebe el estado del
+        // caso anterior. Paso: uno esperaba «corrio» y encontraba «hola».
         o.visible = m_ventana->isVisible() && m_ventana->estaAvisando();
+        o.texto = o.visible ? m_ventana->textoDelAviso() : QString();
         if (fuera) *fuera = o;
         return true;
     }
@@ -331,6 +335,14 @@ bool Escenario::escribir(const QString& texto, QString* porque) {
     Q_UNUSED(porque);
     QWidget* donde = dondeVaLaTecla();
 
+    // **Se escribe encima de lo que hubiera.**
+    //
+    // Sin esto, un caso que escribe dos veces acaba con las dos cosas pegadas
+    // -«hola» y «hola» dan «holahola»- y busca algo que no existe. Quien
+    // escribe un caso espera que `type` sea lo que se escribe, no lo que se
+    // anade: para anadir esta el paso anterior.
+    if (auto* campo = qobject_cast<QPlainTextEdit*>(donde)) campo->clear();
+
     // Letra a letra, como al teclear: un campo que reacciona a cada tecla
     // -y el de Lemon lo hace- tiene que ver las mismas que veria de verdad.
     //
@@ -382,7 +394,8 @@ bool Escenario::esperar(const QString& selector, int topeMs, QString* porque) {
         QStringLiteral("visible"),   QStringLiteral("not-visible"),
         QStringLiteral("contiene"),  QStringLiteral("es"),
         QStringLiteral("existe"),    QStringLiteral("elegido"),
-        QStringLiteral("oculto"),
+        QStringLiteral("oculto"),   QStringLiteral("not-exists"),
+        QStringLiteral("no-existe"),
     };
     if (trozos.size() >= 2 && kVerbosDeComprobar.contains(trozos.at(1).toLower())) {
         QString ultimo;
@@ -435,17 +448,37 @@ bool Escenario::comprobar(const QString& condicion, QString* porque) {
         return false;
     };
 
-    static const QRegularExpression forma(
-        QStringLiteral("^(\\S+)\\s+(\\S+)(?:\\s+\"(.*)\")?\\s*$"));
-    const QRegularExpressionMatch m = forma.match(condicion.trimmed());
+    // El selector acaba en el primer espacio **fuera de los corchetes**.
+    //
+    // Una expresion regular con \\S+ parte `list/row[name="Decir hola"]`
+    // por la mitad y deja media condicion sin sentido. Un nombre de archivo
+    // puede llevar espacios, y una fila se senala por su nombre.
+    const QString limpia = condicion.trimmed();
+    int dentro = 0, corte = -1;
+    for (int n = 0; n < limpia.size(); ++n) {
+        const QChar c = limpia.at(n);
+        if (c == QLatin1Char('[')) ++dentro;
+        else if (c == QLatin1Char(']')) --dentro;
+        else if (c.isSpace() && dentro <= 0) { corte = n; break; }
+    }
+    if (corte < 0)
+        return fallar(QStringLiteral("«%1» no se entiende: se escribe "
+                                     "«<selector> contains \"…\"»")
+                          .arg(condicion));
+
+    const QString selector = limpia.left(corte);
+    const QString resto = limpia.mid(corte).trimmed();
+
+    static const QRegularExpression laParte(
+        QStringLiteral("^(\\S+)(?:\\s+\"(.*)\")?\\s*$"));
+    const QRegularExpressionMatch m = laParte.match(resto);
     if (!m.hasMatch())
         return fallar(QStringLiteral("«%1» no se entiende: se escribe "
                                      "«<selector> contains \"…\"»")
                           .arg(condicion));
 
-    const QString selector = m.captured(1);
-    QString verbo = m.captured(2).toLower();
-    const QString valor = m.captured(3);
+    QString verbo = m.captured(1).toLower();
+    const QString valor = m.captured(2);
 
     static const QHash<QString, QString> kAlias = {
         {QStringLiteral("contiene"), QStringLiteral("contains")},
@@ -454,6 +487,7 @@ bool Escenario::comprobar(const QString& condicion, QString* porque) {
         {QStringLiteral("elegido"), QStringLiteral("selected")},
         {QStringLiteral("visible"), QStringLiteral("visible")},
         {QStringLiteral("oculto"), QStringLiteral("not-visible")},
+        {QStringLiteral("no-existe"), QStringLiteral("not-exists")},
     };
     verbo = kAlias.value(verbo, verbo);
 
@@ -464,6 +498,12 @@ bool Escenario::comprobar(const QString& condicion, QString* porque) {
     if (verbo == QLatin1String("exists")) {
         if (hay) return true;
         return fallar(noEsta);
+    }
+    // Que algo **no** este es una condicion como otra, y a veces es la unica
+    // que dice lo que hay que decir: una macro sin marcar no puede salir.
+    if (verbo == QLatin1String("not-exists")) {
+        if (!hay) return true;
+        return fallar(QStringLiteral("«%1» esta, y no tenia que estar").arg(selector));
     }
     if (!hay) return fallar(noEsta);
 

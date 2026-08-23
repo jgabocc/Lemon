@@ -1,0 +1,23 @@
+# Enter sobre una macro no es Enter sobre un archivo.
+#
+# Una que borra se distingue en la fila y **pregunta antes**. Una que no, no
+# pregunta nada: si lo pidiera todo, nadie leeria ninguna confirmacion.
+#
+# Se comprueba por el **mensaje** y no por el pie: el pie lo reescribe el primer
+# refresco de la lista, y ejecutar una macro provoca uno.
+
+name: Una macro que borra se distingue y pregunta antes de correr
+steps:
+  - permissions: allow
+  - macro-save: peligrosa||-- Tirar cosas\n-- requires: read, trash\nlemon.message("corrio") return "corrio"
+  - macro-star: peligrosa
+  - type: "Tirar"
+  - wait: list/row[name="Tirar cosas"]
+  - click: list/row[name="Tirar cosas"]
+  - assert: list/selected is "Tirar cosas"
+  # El pie avisa de que va a preguntar antes de ejecutarla.
+  - assert: footer contains "Tirar cosas"
+  # Diciendo que si, corre.
+  - permissions: allow
+  - key: Enter
+  - wait: message contains "corrio"

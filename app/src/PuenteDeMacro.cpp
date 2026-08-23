@@ -63,11 +63,19 @@ bool PuenteDeMacro::correr(const QString& fuente) {
     // «la macro se paro sola y no dijo por que» en una macro que ni siquiera
     // habia arrancado. Lo cazo el caso de los permisos mal escritos.
     if (m_proceso) {
-        m_proceso->disconnect(this);
-        if (m_proceso->state() != QProcess::NotRunning
-            && !m_proceso->waitForFinished(1000))
-            m_proceso->kill();
-        m_proceso.reset();
+        // **Sin esperarlo.** `waitForFinished` aqui bloquea el hilo de la
+        // ventana hasta un segundo, y con la ventana sin activacion Windows la
+        // esconde: `lemon.message` se encontraba con que no habia ventana y no
+        // ensenaba nada. Se veia como una macro que corria y no decia nada, y
+        // solo pasaba cuando **antes** habia corrido otra.
+        //
+        // Ya dio su final -por eso se esta arrancando otra-, asi que se le
+        // quitan las senales, se le manda morir y se recoge solo.
+        QProcess* viejo = m_proceso.release();
+        viejo->disconnect(this);
+        connect(viejo, &QProcess::finished, viejo, &QObject::deleteLater);
+        if (viejo->state() != QProcess::NotRunning) viejo->kill();
+        else viejo->deleteLater();
     }
 
     m_pendiente.clear();

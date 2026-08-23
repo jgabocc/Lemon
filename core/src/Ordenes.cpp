@@ -172,13 +172,17 @@ QList<DefinicionOrden> construirCatalogo() {
     // De la subfase 2.1 solo está lo que hay: correr una macro escrita a mano y
     // cortarla. Correrlas **por su nombre** es la 2.4, cuando existan guardadas.
     c.append({QStringLiteral("macro"), T(Txt::ayuda_macro),
-              QStringLiteral("lemon macro run --source <lua> | stop | status"), 1, 1,
+              QStringLiteral("lemon macro run <name>|--source <lua> | save | list"
+                             " | star | unstar | rm | stop | status"),
+              1, 2,
               {conValor(QStringLiteral("source"), T(Txt::ayuda_source),
                         QStringLiteral("lua")),
+               conValor(QStringLiteral("alias"), T(Txt::ayuda_alias),
+                        QStringLiteral("alias")),
                enJson()},
-              {QStringLiteral("lemon macro run --source \"2+2\""),
-               QStringLiteral("lemon macro status --json"),
-               QStringLiteral("lemon macro stop")}});
+              {QStringLiteral("lemon macro list --json"),
+               QStringLiteral("lemon macro run ordenar-las-descargas"),
+               QStringLiteral("lemon macro star ordenar-las-descargas")}});
 
     // ── comandos ────────────────────────────────────────────────────────
     c.append({QStringLiteral("run"), T(Txt::ayuda_run),

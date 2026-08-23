@@ -470,7 +470,13 @@ void VentanaLemon::actualizarPie() {
     if (m_lista->laWebEstaElegida()) {
         queHaceEnter = T(Txt::atajo_web);
     } else if (const Resultado* r = m_lista->elegido()) {
-        if (r->esAplicacion)
+        // Una macro no se abre: se **ejecuta**, y el pie lo dice con esa
+        // palabra. Y si va a preguntar antes, tambien lo dice: quien pulsa
+        // Enter no tiene por que descubrirlo cuando ya lo pulso.
+        if (r->esMacro())
+            queHaceEnter = (r->macro.avisa ? F(Txt::pie_macroOjo) : F(Txt::pie_macro))
+                               .con(QStringLiteral("que"), r->macro.nombre);
+        else if (r->esAplicacion)
             queHaceEnter = F(Txt::atajo_abre).con(QStringLiteral("que"), r->app.nombre);
         else if (r->entrada.esCarpeta())
             queHaceEnter = T(Txt::atajo_abreCarpeta);
@@ -507,13 +513,24 @@ void VentanaLemon::limpiarConsulta() {
 
 Pestana VentanaLemon::pestanaActiva() const { return m_pestanas->activa(); }
 
+// Un mensaje puesto **manda sobre la lista**.
+//
+// La lista se refresca sola por muchas razones -el vigilante ve moverse un
+// archivo, una macro acaba de mover cien- y cada refresco reescribia el pie y
+// devolvia la ventana al modo de buscar. Un mensaje que dice «me quedo hasta que
+// me descartes» no puede caerse porque otra cosa pinte una lista detras.
+//
+// La lista se actualiza igual: cuando se descarte el mensaje, debajo esta lo
+// ultimo, no lo de hace un rato.
 void VentanaLemon::mostrarResultadosSinPerderLoElegido(const Resultados& resultados) {
     m_lista->mostrarConservandoLoElegido(resultados, consulta().trimmed());
+    if (m_modo == Modo::Aviso) return;
     trasMostrarResultados(resultados);
 }
 
 void VentanaLemon::mostrarResultados(const Resultados& resultados) {
     m_lista->mostrar(resultados, consulta().trimmed());
+    if (m_modo == Modo::Aviso) return;
     trasMostrarResultados(resultados);
 }
 
@@ -831,6 +848,7 @@ void VentanaLemon::avisarYDesaparecer(const QString& texto, int cuantoMs) {
     if (texto.isEmpty()) return;
 
     m_aviso = texto;
+    m_avisoAbrioLaVentana = !isVisible();
     establecerModo(Modo::Aviso);
 
     if (!isVisible()) {
@@ -862,6 +880,12 @@ void VentanaLemon::avisarYDesaparecer(const QString& texto, int cuantoMs) {
 
 // Con una tecla o un clic. Es lo que hace que un aviso que se queda no sea una
 // ventana atascada.
+void VentanaLemon::olvidarElAviso() {
+    if (m_relojDelAviso) m_relojDelAviso->stop();
+    m_aviso.clear();
+    if (m_modo == Modo::Aviso) establecerModo(Modo::Buscando);
+}
+
 bool VentanaLemon::descartarElAviso() {
     if (m_modo != Modo::Aviso) return false;
     if (m_relojDelAviso) m_relojDelAviso->stop();
@@ -875,6 +899,26 @@ bool VentanaLemon::descartarElAviso() {
 // no hace falta nada nuevo: es la misma animacion andando hacia atras.
 void VentanaLemon::irseComoVino() {
     if (!isVisible()) return;
+
+    // **Si la ventana ya estaba abierta, no se cierra: se vuelve a buscar.**
+    //
+    // Un aviso de «copiado» aparece, lo dice y se va con Lemon detrás: la
+    // ventana la abrió él. Pero el resultado de una macro sale con la ventana ya
+    // abierta y con alguien delante trabajando; descartarlo cerraba Lemon
+    // entero, y lo siguiente que hiciera esa persona no encontraba ventana.
+    //
+    // Se vio ejecutando dos macros seguidas: la segunda no llegaba a
+    // enseñarse porque Lemon se había ido al leer la primera.
+    if (!m_avisoAbrioLaVentana) {
+        if (m_relojDelAviso) m_relojDelAviso->stop();
+        m_aviso.clear();
+        establecerModo(Modo::Buscando);
+        // Y el foco vuelve a la barra. Mientras el aviso estaba puesto la barra
+        // no se veia, asi que el foco se habia ido: sin esto se lee el
+        // resultado y despues no se puede escribir.
+        if (m_campo) m_campo->setFocus(Qt::OtherFocusReason);
+        return;
+    }
 
     if (movimiento::movimientoReducido() || !m_animApertura) {
         establecerModo(Modo::Buscando);

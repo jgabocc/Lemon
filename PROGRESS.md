@@ -1921,3 +1921,92 @@ vale en los dos sentidos: si la macro corriera, el paso falla y lo dice.
 
 Los dos aparecieron al escribir el caso de los permisos mal escritos, que es el
 primero que corre dos macros seguidas.
+
+---
+
+## Fase 2.4 — La macro entre los resultados
+
+Se guarda una macro, se le pone alias, se escribe el alias y corre.
+
+### La decisión que había que cerrar antes de escribir nada
+
+`MACROS.md` §8 decía que una macro «sale como un favorito más» y no cerraba si
+eso significaba **todas** o **solo las marcadas**. Decidido y escrito en §8 antes
+de implementar: **solo las que has marcado con la estrella**.
+
+Escribir «ordenar» tiene que seguir devolviendo archivos, y algo que **hace**
+cosas solo aparece ahí si tú lo pusiste. Las demás no se pierden: se lanzan por
+su alias, desde la pestaña Macros o desde la consola.
+
+### Se apoya en lo que ya había, y en un sitio no pudo
+
+La estrella de una macro es **la misma estrella de todo lo demás**: se marca la
+ruta de su archivo `.lua` en `tuyo.db`. Así hereda el orden manual, la pestaña
+Favoritos y el que sobreviva a desinstalar, sin una lista aparte de «macros
+favoritas» que pueda desfasarse.
+
+*Donde no se pudo:* **las macros no salen del índice, y no pueden salir.** Viven
+en la carpeta de Lemon, que está fuera del índice de fábrica por la primera regla
+que no se negocia. El primer intento las filtraba de los resultados de la
+búsqueda y no aparecía ninguna; se meten leídas de su carpeta, después de buscar.
+
+### Enter sobre una macro no es Enter sobre un archivo
+
+- El pie dice **«ejecuta»**, no «abre», y si va a preguntar también lo dice: quien
+  pulsa Enter no tiene por qué descubrirlo cuando ya lo pulso.
+- Una macro con permiso de **borrar** o con **`run`** se distingue en la fila.
+- Y pide confirmación, con el botón que **no** ejecuta elegido de entrada.
+- **Una macro sin permisos peligrosos no pide nada.** Si lo pidiera todo, nadie
+  leería ninguna confirmación.
+
+### Cuatro fallos encontrados por el camino, todos de los que ve un usuario
+
+1. **Construir el diálogo de confirmación escondía Lemon.** Se montaba el
+   `QMessageBox` antes de decidir si hacía falta enseñarlo, y montarlo con la
+   ventana de padre ya le quita la activación —que es la señal de «el usuario se
+   fue a otra cosa»—. Enter sobre una macro peligrosa y **Lemon desaparecía**.
+   Ahora solo se monta si se va a enseñar. Lo vi midiendo por qué un caso decía
+   que la macro no había corrido: había corrido, y la ventana se había ido.
+
+2. **Un refresco de la lista tumbaba el mensaje.** Un mensaje que dice «me quedo
+   hasta que me descartes» se caía porque el vigilante pintara una lista detrás
+   —y una macro que mueve archivos provoca ese refresco ella misma—. Ahora un
+   aviso puesto manda sobre la lista; la lista se actualiza igual, debajo.
+
+3. **Descartar el mensaje de una macro cerraba Lemon entero.** El aviso se iba
+   «como vino», y venir incluía abrir la ventana. Para un «copiado» es correcto:
+   la ventana la abrió él. Para el resultado de una macro no: sale con la ventana
+   ya abierta y con alguien delante trabajando. Ahora se recuerda **quién abrió
+   la ventana** y se vuelve a buscar en vez de cerrar.
+
+4. **Y al volver, el foco no volvía a la barra.** Mientras el aviso estaba puesto
+   la barra no se veía, así que el foco se había ido: se leía el resultado y
+   después no se podía escribir.
+
+Los cuatro salieron de **una sola pregunta**: «¿qué pasa si ejecuto dos macros
+seguidas?». Ninguno se ve con una sola.
+
+### Y tres de la herramienta de pruebas
+
+- **`type` escribía encima de lo que hubiera**, no. Un caso que escribe dos veces
+  acababa con «holahola» y buscaba algo que no existe.
+- **`assert` partía mal un selector con espacios**: `list/row[name="Decir hola"]`
+  se rompía por la mitad. Ahora el selector acaba en el primer espacio **fuera de
+  los corchetes**.
+- Y una condición nueva, `not-exists`, que es la única forma de comprobar lo
+  decidido en §8: una macro sin marcar **no** sale.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias | **470 verdes** |
+| casos de interfaz | **19**, tres nuevos |
+| macro guardada, marcada, lanzada por alias | **296 ms** |
+| dos macros seguidas con Enter | **667 ms** |
+
+### Lo que queda abierto
+
+**El caso 18 pasa solo y falla dentro de la suite.** Es estado que se arrastra
+entre casos, y va en su propio encargo junto con el aislamiento de `lemon test`:
+no se toca la herramienta de pruebas en el mismo commit que la fase.

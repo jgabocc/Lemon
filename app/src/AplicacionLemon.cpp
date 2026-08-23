@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QProcess>
 #include <QtConcurrent>
 #include <QTimer>
@@ -29,6 +30,7 @@
 #include "ServidorOrdenes.h"
 #include "VistaComandos.h"
 #include "lemon/Aplicaciones.h"
+#include "lemon/Entrada.h"
 #include "lemon/Exclusiones.h"
 #include "lemon/ProgresoDeTexto.h"
 #include "lemon/Vigilante.h"
@@ -851,6 +853,10 @@ void AplicacionLemon::alPedirComando(const QString& texto) {
 // entonces el siguiente empezaria pulsando teclas contra una ventana escondida:
 // todos sus `wait` se agotarian sin que nada de eso fuera culpa suya.
 void AplicacionLemon::dejarLaVentanaComoEstaba() {
+    // Y sin el mensaje del caso anterior: se queda hasta que lo descarten, que
+    // es lo que tiene que hacer con una persona delante y no entre dos casos.
+    if (m_ventana) m_ventana->olvidarElAviso();
+
     // Lo primero: que no quede una macro del caso anterior. Un caso que
     // hereda un proceso corriendo no empieza limpio, y el siguiente se
     // encuentra un «ya hay una macro corriendo» que no es suyo.
@@ -1260,7 +1266,10 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
             break;
     }
 
-    const Resultados r = m_buscador->buscar(c);
+    Resultados r = m_buscador->buscar(c);
+    // Y las macros marcadas, en su grupo. Van despues de buscar y no dentro del
+    // buscador: `lemon-core` no sabe que existen las macros, y no tiene por que.
+    meterLasMacrosMarcadas(&r, c.texto.trimmed());
     // Una cuenta resuelta se apunta: al abrir Lemon sin escribir nada, lo
     // último que se calculó sigue ahí.
     if (r.hayCuenta)
@@ -1277,7 +1286,106 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
     if (c.contenido) buscarElContenidoAparte(c.texto.trimmed());
 }
 
+// Las macros marcadas con la estrella, en su propio grupo.
+//
+// **No salen del índice, y no pueden salir**: viven en la carpeta de Lemon, que
+// está fuera del índice de fábrica por la primera regla que no se negocia. Así
+// que se meten aquí, leídas de su carpeta.
+//
+// Que sean solo las marcadas es lo decidido en `MACROS.md` §8: escribir
+// «ordenar» tiene que seguir devolviendo archivos, y algo que **hace** cosas
+// solo sale ahí si tú lo pusiste. La estrella se guarda igual que la de todo lo
+// demás —por la ruta de su archivo, en `tuyo.db`— así que no hay una lista
+// aparte de «macros favoritas» que pueda desfasarse.
+void AplicacionLemon::meterLasMacrosMarcadas(Resultados* r,
+                                             const QString& texto) const {
+    if (!r || r->modoPatron) return;   // en modo comodín se buscan archivos
+
+    const QString buscado = plegar(texto.trimmed());
+
+    Grupo suyo;
+    suyo.clase = ClaseGrupo::Macros;
+    for (const Macro& m : Guardadas::todas()) {
+        if (!m_indice.esFavorito(m.ruta)) continue;
+
+        const QString alias = m_indice.aliasDe(m.ruta).value(0);
+        // Sin texto salen todas las marcadas, como los favoritos. Con texto,
+        // las que casen por nombre o por alias.
+        if (!buscado.isEmpty() && !plegar(m.nombre).contains(buscado)
+            && !plegar(alias).contains(buscado))
+            continue;
+
+        Resultado x;
+        x.clase = ClaseGrupo::Macros;
+        x.favorito = true;
+        x.alias = alias;
+        x.macro.id = m.id;
+        x.macro.nombre = m.nombre;
+        x.macro.ruta = m.ruta;
+        x.macro.avisa = m.esDeLasQuePreguntan();
+        suyo.filas.append(x);
+    }
+
+    // Delante de todo: si escribiste el alias de una macro, es lo que querías.
+    if (!suyo.filas.isEmpty()) r->grupos.prepend(suyo);
+}
+
+// Enter sobre una macro no es Enter sobre un archivo.
+//
+// Abrir un `.txt` que no querias es molesto; ejecutar una macro que borra cosas,
+// no. Las que borran o llegan a Windows piden confirmacion, con el boton que
+// **no** ejecuta elegido de entrada. Las demas no piden nada: si lo pidiera
+// todo, nadie leeria ninguna.
+void AplicacionLemon::alAbrirUnaMacro(const MacroEnLaLista& cual) {
+    const Macro m = Guardadas::porId(cual.id);
+    if (!m.vale()) {
+        decirEnLaVentana(F(Txt::macro_noEsta).con(QStringLiteral("ruta"), cual.ruta));
+        return;
+    }
+
+    // **El dialogo solo se monta si se va a ensenar.**
+    //
+    // Construir un `QMessageBox` con la ventana de padre ya le quita la
+    // activacion, y perder la activacion es la senal de que el usuario se fue a
+    // otra cosa: Lemon se escondia solo. Se veia como una macro que no corria,
+    // y lo que pasaba es que la ventana se habia ido.
+    if (m.esDeLasQuePreguntan() && m_queContestar == QueContestar::Negar) return;
+
+    if (m.esDeLasQuePreguntan() && m_queContestar == QueContestar::Preguntar) {
+        QMessageBox caja(m_ventana.get());
+        caja.setWindowTitle(QStringLiteral("Lemon"));
+        caja.setText(F(Txt::macro_seguroTitulo).con(QStringLiteral("que"), m.nombre));
+        QStringList lineas;
+        for (Permiso p : permisosEnOrden())
+            if (m.pide.permisos.contains(p))
+                lineas.append(QStringLiteral("\u2022  ") + queSignifica(p));
+        caja.setInformativeText(lineas.join(QStringLiteral("\n")));
+        caja.setIcon(QMessageBox::Warning);
+        QPushButton* si = caja.addButton(T(Txt::macro_ejecutar),
+                                         QMessageBox::AcceptRole);
+        QPushButton* no = caja.addButton(T(Txt::macro_noGracias),
+                                         QMessageBox::RejectRole);
+        // El que **no** ejecuta es el elegido de entrada.
+        caja.setDefaultButton(no);
+        caja.exec();
+        if (caja.clickedButton() != si) return;
+    }
+
+    Peticion p;
+    p.nombre = QStringLiteral("macro");
+    p.argumentos = {QStringLiteral("run")};
+    p.opciones.insert(QStringLiteral("source"), m.fuente);
+    const Respuesta res = atenderMacros(p);
+    decirEnLaVentana(res.texto);
+}
+
 void AplicacionLemon::alAbrir(const Resultado& r) {
+    // Una macro se ejecuta, y eso no es abrir un archivo.
+    if (r.esMacro()) {
+        alAbrirUnaMacro(r.macro);
+        return;
+    }
+
     // Un destino no se abre: se abre *en* él lo que se estaba mirando.
     if (r.esDestino()) {
         alElegirDestino(r.destino, /*siempre=*/false);

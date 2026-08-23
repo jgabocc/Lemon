@@ -833,6 +833,40 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                                           : QDir(junto).filePath(valor);
                 return sembrarParaPruebas(donde, porque);
             }
+            if (verbo == QLatin1String("macro-save")
+                || verbo == QLatin1String("macro-star")) {
+                // Guardar y marcar una macro desde un caso.
+                //
+                // `macro-save: <id>|<alias>|<fuente>`: las barras separan las
+                // tres cosas, porque un paso es una linea y hacen falta todas.
+                // El alias puede ir vacio.
+                Peticion p;
+                p.nombre = QStringLiteral("macro");
+                if (verbo == QLatin1String("macro-star")) {
+                    p.argumentos = {QStringLiteral("star"), valor.trimmed()};
+                } else {
+                    const int uno = valor.indexOf(QLatin1Char('|'));
+                    const int dos = uno < 0 ? -1
+                                            : valor.indexOf(QLatin1Char('|'), uno + 1);
+                    if (uno < 0 || dos < 0) {
+                        *porque = QStringLiteral("macro-save: <id>|<alias>|<lua>");
+                        return false;
+                    }
+                    p.argumentos = {QStringLiteral("save"),
+                                    valor.left(uno).trimmed()};
+                    const QString elAlias = valor.mid(uno + 1, dos - uno - 1).trimmed();
+                    if (!elAlias.isEmpty())
+                        p.opciones.insert(QStringLiteral("alias"), elAlias);
+                    p.opciones.insert(QStringLiteral("source"), valor.mid(dos + 1));
+                }
+                const Respuesta r = atenderMacros(p);
+                *leido = r.texto;
+                if (r.codigo != salida::bien) {
+                    *porque = r.texto;
+                    return false;
+                }
+                return true;
+            }
             if (verbo == QLatin1String("permissions")) {
                 // Que contestar a la pantalla de permisos, sin ensenarla.
                 const QString que = valor.trimmed().toLower();
@@ -1636,6 +1670,82 @@ Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
                                              : T(Txt::macro_cortada));
     }
 
+    // ── las guardadas ────────────────────────────────────────
+    //
+    // Lo justo para que la 2.4 se pueda usar: sin una forma de crear una macro
+    // no hay nada que marcar. La consola entera es la 2.6.
+    if (que == QLatin1String("list")) {
+        QJsonArray lista;
+        QStringList lineas;
+        for (const Macro& m : Guardadas::todas()) {
+            QJsonObject o;
+            o.insert(QStringLiteral("id"), m.id);
+            o.insert(QStringLiteral("name"), m.nombre);
+            o.insert(QStringLiteral("starred"), m_indice.esFavorito(m.ruta));
+            const QString alias = m_indice.aliasDe(m.ruta).value(0);
+            if (!alias.isEmpty()) o.insert(QStringLiteral("alias"), alias);
+            QJsonArray permisos;
+            for (Permiso p : permisosEnOrden())
+                if (m.pide.permisos.contains(p))
+                    permisos.append(nombreDePermiso(p));
+            o.insert(QStringLiteral("permissions"), permisos);
+            lista.append(o);
+            lineas.append(QStringLiteral("%1  %2%3")
+                              .arg(m.id, m.nombre,
+                                   m_indice.esFavorito(m.ruta)
+                                       ? QStringLiteral("  \u2605")
+                                       : QString()));
+        }
+        return Respuesta::ok(lineas.join(QStringLiteral("\n")), lista);
+    }
+
+    if (que == QLatin1String("save")) {
+        const QString fuente = orden.valor(QStringLiteral("source"));
+        if (fuente.trimmed().isEmpty())
+            return Respuesta::error(
+                F(Txt::cli_seUsa).con(
+                    QStringLiteral("como"),
+                    QStringLiteral("lemon macro save [id] --source <lua>")),
+                salida::malEscrito);
+
+        QString malos;
+        const Macro m = Guardadas::guardar(orden.argumentos.value(1), fuente, &malos);
+        if (!m.vale())
+            return Respuesta::error(
+                F(Txt::macro_noSeReconoce).con(QStringLiteral("cuales"), malos),
+                salida::malEscrito);
+
+        const QString alias = orden.valor(QStringLiteral("alias"));
+        if (!alias.isEmpty()) m_indice.ponerAlias(alias, m.ruta);
+
+        QJsonObject datos;
+        datos.insert(QStringLiteral("id"), m.id);
+        datos.insert(QStringLiteral("name"), m.nombre);
+        datos.insert(QStringLiteral("path"), m.ruta);
+        return Respuesta::ok(m.id, datos);
+    }
+
+    if (que == QLatin1String("star") || que == QLatin1String("unstar")
+        || que == QLatin1String("rm")) {
+        const Macro m = Guardadas::porId(orden.argumentos.value(1));
+        if (!m.vale())
+            return Respuesta::error(
+                F(Txt::macro_noEsta).con(QStringLiteral("ruta"),
+                                         orden.argumentos.value(1)),
+                salida::noEsta);
+
+        if (que == QLatin1String("rm")) {
+            m_indice.quitarFavorito(m.ruta);
+            Guardadas::borrar(m.id);
+        } else if (que == QLatin1String("star")) {
+            m_indice.anadirFavorito(m.ruta);
+        } else {
+            m_indice.quitarFavorito(m.ruta);
+        }
+        volverABuscar(true);
+        return Respuesta::ok(m.id);
+    }
+
     if (que != QLatin1String("run"))
         return Respuesta::error(
             F(Txt::cli_seUsa).con(
@@ -1643,11 +1753,22 @@ Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
                 QStringLiteral("lemon macro run --source <lua> | stop | status")),
             salida::malEscrito);
 
-    const QString fuente = orden.valor(QStringLiteral("source"));
+    // `run` acepta el codigo a pelo o **el nombre de una guardada**, que es
+    // como se lanza de verdad.
+    QString fuente = orden.valor(QStringLiteral("source"));
+    if (fuente.trimmed().isEmpty() && !orden.argumentos.value(1).isEmpty()) {
+        const Macro m = Guardadas::porId(orden.argumentos.value(1));
+        if (!m.vale())
+            return Respuesta::error(
+                F(Txt::macro_noEsta).con(QStringLiteral("ruta"),
+                                         orden.argumentos.value(1)),
+                salida::noEsta);
+        fuente = m.fuente;
+    }
     if (fuente.trimmed().isEmpty())
         return Respuesta::error(
             F(Txt::cli_seUsa).con(QStringLiteral("como"),
-                                  QStringLiteral("lemon macro run --source <lua>")),
+                                  QStringLiteral("lemon macro run <name>")),
             salida::malEscrito);
 
     asegurarElProcesoDeMacro();

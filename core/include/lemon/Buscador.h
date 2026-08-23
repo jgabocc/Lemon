@@ -53,6 +53,7 @@ enum class ClaseGrupo {
     Herramientas, // lo que se puede instalar, al escribir "instalar"
     Portapapeles, // lo que has copiado, con Ctrl+Alt+V
     Destinos,     // dónde abrir lo elegido, con Ctrl+Enter
+    Macros,       // las macros que has marcado con la estrella
 };
 
 // Cómo casó el texto buscado, que es lo que ordena los resultados.
@@ -103,6 +104,20 @@ struct Consulta {
     Orden orden = Orden::Relevancia;
 };
 
+// Una macro entre los resultados.
+//
+// Lo mínimo para pintarla y para saber si hay que avisar antes de ejecutarla.
+// Lo demás —la fuente, los permisos— vive en `lemon-verbos`, que `lemon-core`
+// no enlaza: aquí solo hace falta lo que se ve.
+struct MacroEnLaLista {
+    QString id;
+    QString nombre;
+    QString ruta;      // su archivo, que es lo que se marca como favorito
+    // ¿Borra cosas o llega a Windows? Entonces se distingue en la fila y
+    // pregunta antes de correr.
+    bool avisa = false;
+};
+
 struct Resultado {
     ClaseGrupo clase = ClaseGrupo::Archivos;
     Entrada entrada;      // en carpetas y archivos
@@ -138,16 +153,21 @@ struct Resultado {
     // Y si es un sitio donde abrir algo, cuál.
     Destino destino;
 
+    // Y si es una macro, cuál.
+    MacroEnLaLista macro;
+
     bool esCuenta() const { return clase == ClaseGrupo::Cuenta; }
     bool esActividad() const { return clase == ClaseGrupo::Actividad; }
     bool esHerramienta() const { return clase == ClaseGrupo::Herramientas; }
     bool esCopiado() const { return clase == ClaseGrupo::Portapapeles; }
     bool esDestino() const { return clase == ClaseGrupo::Destinos; }
+    bool esMacro() const { return clase == ClaseGrupo::Macros; }
     bool esComandoDeAntes() const {
         return esActividad() && claseActividad == ClaseActividad::Comando;
     }
 
     QString nombre() const {
+        if (esMacro()) return macro.nombre;
         if (esDestino()) return destino.nombre;
         if (esCopiado()) return copiado.comoSeLee();
         if (esHerramienta()) return herramienta.nombre;
@@ -155,6 +175,7 @@ struct Resultado {
         return esAplicacion ? app.nombre : entrada.nombre;
     }
     QString ruta() const {
+        if (esMacro()) return macro.ruta;
         if (esDestino()) return destino.lanzador;
         if (esCopiado()) return QString();   // no está en ningún sitio del disco
         if (esHerramienta()) return herramienta.id;

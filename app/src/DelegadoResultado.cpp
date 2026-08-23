@@ -330,7 +330,16 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
 
     // El tamaño, o la versión si es una aplicación.
     QString arriba, abajo;
-    if (r.esDestino()) {
+    if (r.esMacro()) {
+        // Una macro que borra cosas o que llega a Windows **se distingue a
+        // simple vista**. Enter sobre un archivo abre algo; Enter aqui ejecuta,
+        // y la fila tiene que decirlo sin que nadie lea la documentacion.
+        //
+        // Es el mismo simbolo que la marca en la lista de macros (`MACROS.md`
+        // §5): uno solo, para que signifique una cosa.
+        abajo = r.macro.avisa ? QStringLiteral("⚠  ") + T(Txt::resultado_macroOjo)
+                              : T(Txt::resultado_macro);
+    } else if (r.esDestino()) {
         // A la derecha de un destino no hay tamaño ni fecha que enseñar. Lo
         // único que importa es si es el que manda para este tipo de archivo, y
         // eso ya lo dice la estrella.

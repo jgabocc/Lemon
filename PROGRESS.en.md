@@ -1935,3 +1935,96 @@ impossible. And it works both ways: if the macro ran, the step fails and says so
 
 Both turned up while writing the misspelled-permissions case, which is the first
 one that runs two macros in a row.
+
+---
+
+## Phase 2.4 — The macro among the results
+
+A macro is saved, given an alias, the alias is typed and it runs.
+
+### The decision that had to be closed before writing anything
+
+`MACROS.en.md` §8 said a macro "comes out as one more favourite" and did not
+settle whether that meant **all of them** or **only the starred ones**. Decided
+and written into §8 before implementing: **only the ones you have starred**.
+
+Typing "sort" has to keep returning files, and something that **does** things
+only appears there if you put it there. The rest are not lost: they are launched
+by their alias, from the Macros tab or from the console.
+
+### It leans on what was already there, and in one place it could not
+
+A macro's star is **the same star as everything else**: its `.lua` file's path is
+marked in `tuyo.db`. That way it inherits the manual order, the Favourites tab
+and surviving an uninstall, with no separate list of "favourite macros" that
+could drift.
+
+*Where it could not:* **macros do not come out of the index, and they cannot.**
+They live in Lemon's folder, which is out of the index by default because of the
+first rule that is not up for negotiation. The first attempt filtered them out of
+the search results and none appeared; they are injected, read from their folder,
+after the search.
+
+### Enter on a macro is not Enter on a file
+
+- The footer says **"runs"**, not "opens", and if it is going to ask it says that
+  too: whoever presses Enter should not find out after pressing it.
+- A macro with **delete** permission or with **`run`** is told apart in the row.
+- And it asks for confirmation, with the button that does **not** run selected to
+  begin with.
+- **A macro with no dangerous permissions asks nothing.** If everything asked,
+  nobody would read any confirmation.
+
+### Four faults found along the way, all of them the kind a user sees
+
+1. **Building the confirmation dialog hid Lemon.** The `QMessageBox` was built
+   before deciding whether it needed showing, and building it with the window as
+   parent already takes its activation away —which is the signal for "the user
+   went off to something else"—. Enter on a dangerous macro and **Lemon
+   vanished**. Now it is only built if it is going to be shown. I saw it while
+   measuring why a case said the macro had not run: it had run, and the window
+   had gone.
+
+2. **A list refresh knocked the message down.** A message that says "I stay until
+   you dismiss me" fell over because the watcher painted a list behind it —and a
+   macro that moves files causes that refresh itself—. Now a standing notice
+   governs over the list; the list still updates, underneath.
+
+3. **Dismissing a macro's message closed Lemon entirely.** The notice went away
+   "the way it came", and coming included opening the window. For a "copied"
+   notice that is right: the notice opened the window. For a macro's result it is
+   not: it comes up with the window already open and somebody working in front of
+   it. Now it remembers **who opened the window** and goes back to searching
+   instead of closing.
+
+4. **And on the way back, the focus did not return to the bar.** While the notice
+   was up the bar was not visible, so the focus had gone: you read the result and
+   then could not type.
+
+All four came out of **one question**: "what happens if I run two macros in a
+row?". None of them shows up with only one.
+
+### And three from the test tool
+
+- **`type` did not type over what was there.** A case that typed twice ended up
+  with "hellohello" and looked for something that does not exist.
+- **`assert` split a selector with spaces wrongly**: `list/row[name="Decir hola"]`
+  broke in half. Now the selector ends at the first space **outside the
+  brackets**.
+- And a new condition, `not-exists`, which is the only way to check what §8
+  decided: an unstarred macro does **not** show up.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests | **470 green** |
+| interface cases | **19**, three new |
+| macro saved, starred, launched by alias | **296 ms** |
+| two macros in a row with Enter | **667 ms** |
+
+### What is left open
+
+**Case 18 passes on its own and fails inside the suite.** That is state carried
+between cases, and it goes in its own brief along with `lemon test`'s isolation:
+the test tool is not touched in the same commit as the phase.

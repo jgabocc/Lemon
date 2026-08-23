@@ -389,7 +389,32 @@ nada y no pueden perderse al rehacer el índice.
 Nada nuevo que aprender. Todo cae en piezas que ya existen.
 
 **En los resultados** — una macro sale como un favorito más, con su nombre y su
-icono propio. Enter la ejecuta.
+icono propio, en **su propio grupo con cabecera y contador**: los grupos están
+separados a rajatabla y una macro no es una aplicación, ni una carpeta, ni un
+archivo.
+
+> **Decidido (2.4): solo salen las que has marcado con la estrella.**
+>
+> Estaba abierto si toda macro debía aparecer al buscar. No: escribir «ordenar»
+> tiene que seguir devolviendo archivos, y algo que **hace** cosas solo aparece
+> ahí si tú lo pusiste. Es además la lectura literal de esta sección —sale como
+> un favorito más— y la que no sorprende a nadie.
+>
+> Las demás no se pierden: se lanzan **por su alias**, desde la pestaña Macros de
+> la configuración, o desde la consola. Marcar una macro es decir «esta la uso
+> tanto que la quiero a mano», que es exactamente lo que significa la estrella
+> para todo lo demás.
+
+**Enter sobre una macro no es Enter sobre un archivo.** Abrir un `.txt` que no
+querías es molesto; ejecutar una macro que borra cosas, no. El pie ya dice en todo
+momento qué hará Enter, y ahí se resuelve la mitad. La otra mitad:
+
+- Una macro con permiso de **borrar** o con **`run`** se distingue a simple vista
+  en la fila, con el mismo símbolo que la marca en la lista de macros.
+- Y **pide confirmación antes de ejecutarse**, con el botón que **no** ejecuta
+  elegido de entrada, como en el borrado definitivo de la fase 6.
+- Una macro sin permisos peligrosos **no pide nada**. Si lo pidiera todo, nadie
+  leería ninguna confirmación.
 
 **Mientras corre** — la sesión de comandos, tal cual está: el nombre de la macro
 arriba, lo que va diciendo debajo, las barras de `lemon.progress` dibujadas como
@@ -426,7 +451,7 @@ la siguiente.
 | ~~**2.1**~~ **Hecha** | El intérprete en su proceso, sin ningún verbo. Lee una macro, la ejecuta, cuenta por NDJSON, se deja cortar. | ~~Una macro que solo suma números da su resultado en la ventana. Un bucle infinito se corta con Escape y Lemon no se entera.~~ Los dos, como casos de interfaz. `PROGRESS.md`. |
 | ~~**2.2**~~ **Hecha** | Los verbos de leer y de actuar. La tubería de ida y vuelta. | ~~El ejemplo de ordenar las descargas funciona de principio a fin.~~ Como caso de interfaz, con archivos de verdad. `PROGRESS.md`. |
 | ~~**2.3**~~ **Hecha** | Los permisos: declararlos, pedirlos, guardarlos, hacerlos cumplir. | ~~Una macro sin permiso de borrar que llama a `trash` se corta con un mensaje que se entiende.~~ Como caso de interfaz. `PROGRESS.md`. |
-| **2.4** | Guardarlas, verlas entre los favoritos, lanzarlas con alias. | Se crea una macro, se le pone alias, se escribe el alias y corre. |
+| ~~**2.4**~~ **Hecha** | Guardarlas, verlas entre los favoritos, lanzarlas con alias. | ~~Se crea una macro, se le pone alias, se escribe el alias y corre.~~ Como caso de interfaz. `PROGRESS.md`. |
 | **2.5** | La pestaña de configuración y el editor. | Se crea, se prueba, se edita y se borra una macro sin salir de Lemon. |
 | **2.6** | `lemon macro` en la línea de órdenes, con `--json`. | Todo lo de la ventana se puede hacer desde una consola. |
 | **2.7** | Cuatro o cinco macros de ejemplo que vienen puestas, apagadas. | Alguien que instala Lemon puede leer una, entenderla y cambiarla. |
