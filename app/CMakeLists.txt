@@ -21,6 +21,10 @@ add_library(lemon-app STATIC
   src/GuionDePruebas.h  src/GuionDePruebas.cpp
   src/PuenteDeMacro.h   src/PuenteDeMacro.cpp
   src/VerbosDeMacro.cpp
+  src/QueHaceCadaVerbo.h src/QueHaceCadaVerbo.cpp
+  src/ResaltadorLua.h   src/ResaltadorLua.cpp
+  src/EditorDeMacro.h   src/EditorDeMacro.cpp
+  src/PanelDeMacros.h   src/PanelDeMacros.cpp
   src/ReporteDePruebas.h src/ReporteDePruebas.cpp
   src/ListaResultados.h src/ListaResultados.cpp
   src/BarraPestanas.h   src/BarraPestanas.cpp

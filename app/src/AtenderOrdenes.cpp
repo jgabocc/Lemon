@@ -30,6 +30,7 @@
 #include "ReporteDePruebas.h"
 #include "ModeloResultados.h"
 #include "VentanaLemon.h"
+#include "VistaConfiguracion.h"
 #include "lemon/Exclusiones.h"
 #include "lemon/PuentePowerShell.h"
 #include "lemon/plataforma/IntegracionWindows.h"
@@ -865,6 +866,20 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                     *porque = r.texto;
                     return false;
                 }
+                return true;
+            }
+            if (verbo == QLatin1String("tab")) {
+                // Abrir una pestana de la configuracion por su nombre.
+                //
+                // Sin esto un caso tendria que acertarle con el raton a un
+                // segmento, y una prueba que depende de donde cae un pixel deja
+                // de probar lo que dice probar en cuanto cambia el ancho.
+                if (!m_ventana || !m_ventana->configuracion()) {
+                    *porque = QStringLiteral("la configuracion no esta abierta");
+                    return false;
+                }
+                m_ventana->configuracion()->abrirPestana(valor.trimmed());
+                *leido = valor.trimmed();
                 return true;
             }
             if (verbo == QLatin1String("permissions")) {

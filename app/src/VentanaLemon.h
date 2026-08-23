@@ -228,6 +228,8 @@ signals:
     // Algo dejó de existir: hay que volver a buscar.
     void algoDesaparecio(const QString& ruta);
     void avisoPedido(const QString& texto);
+    // Probar una macro sin guardarla, desde el editor de la configuración.
+    void macroDePruebaPedida(const QString& fuente);
     // Enter con la sesión abierta o con el prefijo escrito.
     void comandoPedido(const QString& texto);
     // Escape dentro de la sesión: cortar lo que corre, o cerrarla.

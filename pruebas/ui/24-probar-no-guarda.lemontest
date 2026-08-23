@@ -1,0 +1,23 @@
+# **Probar no guarda.** Es lo que hace que se pueda escribir una macro sin dejar
+# a medias una que no funciona entre las que si.
+#
+# Y probar pasa por los mismos permisos que ejecutarla de verdad: un boton de
+# probar que se saltara la pantalla seria una puerta trasera.
+name: Probar una macro no la guarda
+steps:
+  - permissions: allow
+  - click: settings-button
+  - wait: settings
+  - tab: macros
+  # De entrada no hay ninguna.
+  - assert: macro-vacio exists
+  - click: macro-nueva
+  - wait: macro-editor
+  - type: "-- requires: read\nreturn 2+2"
+  - click: macro-probar
+  # Corre de verdad: el resultado sale en el pie.
+  - wait: footer contains "4"
+  # Y sigue sin haber ninguna guardada.
+  - click: macro-cancelar
+  - wait: macro-vacio
+  - assert: macro-vacio exists

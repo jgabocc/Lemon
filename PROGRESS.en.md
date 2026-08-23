@@ -2100,3 +2100,114 @@ Without the canary, broken isolation goes back to hiding by itself.
 | interface cases | **21**, two new, **0 failed** |
 | case 18, inside the suite | **passes** (330 ms) |
 | the whole suite, with 21 Lemon startups | **28 s** |
+
+---
+
+## Phase 2.5 — The editor
+
+A macro is created, tried, edited and deleted without leaving Lemon.
+
+This was not cut back. It is where somebody writes code inside a product they pay
+for, and an editor that paints the text in colours and nothing else is a text box
+with colours.
+
+### The highlighting: the grammar was copied, the engine is ours
+
+The rules come from the TextMate grammar for Lua that Visual Studio Code uses
+—`textmate/lua.tmbundle`, MIT licence—, **read as a specification, not
+executed**: its engine is Oniguruma over JavaScript inside Electron, and that
+would be an enormous dependency for a macro editor. They are applied with
+`QSyntaxHighlighter`, which Qt already had. Provenance and licence are recorded
+in `ResaltadorLua.h`'s header.
+
+What the grammar settles and hand-writing gets wrong:
+
+| | |
+|---|---|
+| long brackets **with levels** | `[[`, `[==[`, and a `]]` inside a `[==[` **closes nothing** |
+| block comments | they cross lines, and the state is inherited with its level |
+| numbers | `0xFF`, `1.5e-3`, and hexadecimals with a `p` exponent |
+
+The test does not ask "are there any formats?" —that is green with anything—: it
+asks for **the colour of one particular character**, and the cases chosen are
+exactly those three. The first run came back black: the test's document had no
+text layout and laid nothing out. It was measuring emptiness. With a
+`QPlainTextDocumentLayout` in place, it measures.
+
+**Only what actually exists gets highlighted.** `io.open` is not coloured,
+because `io` is not inside the interpreter: a highlighter that paints it teaches
+a lie. Same for `lemon.inventado`, which comes out unmarked even though `lemon`
+is there.
+
+### Completion is the explanation of the permission model
+
+Only the `lemon` table. Full Lua IntelliSense is a separate language server and
+was not needed: for the base language —`for`, `ipairs`, `string`, `table`— a
+fixed list is enough, and that list **does not contain what does not survive the
+sandbox**.
+
+What makes it worth having: **it filters by what the macro declared at the top**.
+With `-- requires: read`, `lemon.search` comes out clean and `lemon.move` comes
+out with `[needs move]` beside it. It is not hidden —hiding it would leave
+somebody thinking it does not exist—: it is marked.
+
+That mark is exactly what falls over without anybody noticing, because the list
+would still come out whole and looking fine. It has its own test with a canary:
+adding `move` to the declaration must make `move`'s mark disappear.
+
+### Errors, where they are
+
+`lemon-macro --revisar` reads the macro from its input, says whether it compiles
+and dies. **It runs not one line**: `luaL_loadbuffer` compiles and what it
+compiled is thrown away without calling `lua_pcall`, so checking a macro that
+wipes the disk is as harmless as reading it. It has a canary: a macro that sets a
+global is checked, and then the global is verified not to be there.
+
+It goes there and not into the window because **Lua lives only in that process**
+(`MACROS.en.md` §3), and that is not relaxed to make the editor underline sooner.
+
+| | |
+|---|---|
+| checking, with a fresh process every time | **16 ms median, 23 ms worst** |
+| wait after the last keystroke | 250 ms |
+
+### And the rest
+
+- **Line numbers**, with the error's line in red from the margin.
+- The **closing bracket**, highlighted along with the opening one.
+- **The permission line is understood as it is typed**: `-- requires:` is re-read
+  on every keystroke and the panel says, in plain words, what Lemon understood. A
+  misspelled permission is not discovered at save time.
+- **Trying does not save**, and trying goes through the same permission screen as
+  running: a try button that skipped it would be the back door §6 says cannot
+  exist.
+- The **Macros** tab, next to the five that were already there: the list, what
+  permissions each one has **in the row itself**, edit and remove.
+
+The PowerShell highlighter stayed where it was. Two languages, two highlighters.
+
+### Three test-tool faults, found while writing the cases
+
+1. **`type` could not break a line.** It sent the newline as if it were a letter,
+   with its character code, and a `QPlainTextEdit` swallowed it: a case typing
+   `-- requires: read` and `lemon.message(…)` ended up with everything inside the
+   comment, and the macro did nothing with nothing saying why. Now the newline is
+   a key.
+2. **Only three pieces could be checked.** The footer, the bar and the list.
+   Everything else existed and nobody knew what it said. Now any label, field or
+   button is checked by what it says.
+3. **There was no way to check that something stopped saying a thing.**
+   `not-contains`, and with it "it is fixed" is told apart from "it is the same".
+
+And one new piece: `tab: macros` opens a settings tab by name. Without it a case
+would have to hit a segment with the mouse, and a test that depends on where a
+pixel lands stops testing what it claims the moment the width changes.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests, with outbound traffic cut | **484 green, 0 red** (+14) |
+| interface cases | **25**, four new, **0 failed** |
+| `lemon-macro.exe`, Lua inside | **231 KB** (was 215; +16 for `revisar`) |
+| what Lua adds to `lemon.exe` | **0 bytes**, as before |

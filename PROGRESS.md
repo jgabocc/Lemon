@@ -2080,3 +2080,115 @@ Sin el canario, un aislamiento roto vuelve a esconderse solo.
 | casos de interfaz | **21**, dos nuevos, **0 con fallo** |
 | el caso 18, dentro de la suite | **pasa** (330 ms) |
 | la suite entera, con 21 arranques de Lemon | **28 s** |
+
+---
+
+## Fase 2.5 — El editor
+
+Se crea, se prueba, se edita y se borra una macro sin salir de Lemon.
+
+Esto no se recortó. Es donde alguien escribe código dentro de un producto por el
+que paga, y un editor que pinta el texto de colores y nada más es un cuadro de
+texto con colores.
+
+### El resaltado: la gramática se copió, el motor es nuestro
+
+Las reglas salen de la gramática TextMate de Lua que usa Visual Studio Code
+—`textmate/lua.tmbundle`, licencia MIT—, **leída como especificación, no
+ejecutada**: su motor es Oniguruma sobre JavaScript dentro de Electron, y eso
+sería una dependencia enorme para un editor de macros. Se aplican con
+`QSyntaxHighlighter`, que ya venía en Qt. La procedencia y la licencia están
+anotadas en la cabecera de `ResaltadorLua.h`.
+
+Lo que resuelve la gramática y no se acierta a mano:
+
+| | |
+|---|---|
+| corchetes largos **con nivel** | `[[`, `[==[`, y un `]]` dentro de un `[==[` **no cierra nada** |
+| comentarios de bloque | cruzan líneas, y el estado se hereda con su nivel |
+| números | `0xFF`, `1.5e-3`, y el hexadecimal con exponente `p` |
+
+La prueba no pregunta «¿hay formatos?» —eso está verde con cualquier cosa—: pide
+**el color de un carácter concreto**, y los casos elegidos son justo esos tres.
+La primera vez salió negra: el documento de la prueba no tenía disposición de
+texto y no colocaba nada. Medía el vacío. Con `QPlainTextDocumentLayout` puesto,
+mide.
+
+**Solo se resalta lo que de verdad existe.** `io.open` no se colorea, porque `io`
+no está dentro del intérprete: un resaltador que lo pinta enseña una mentira. Lo
+mismo con `lemon.inventado`, que sale sin marcar aunque `lemon` sí esté.
+
+### El autocompletado es la explicación del modelo de permisos
+
+Solo la tabla `lemon`. IntelliSense de Lua entero es un servidor de lenguaje
+aparte y no hacía falta: para el lenguaje base —`for`, `ipairs`, `string`,
+`table`— una lista fija basta, y en esa lista **no está lo que no sobrevive al
+encierro**.
+
+Lo que lo hace valer: **filtra por lo que la macro declaró arriba**. Con
+`-- requires: read`, `lemon.search` sale limpio y `lemon.move` sale con
+`[falta move]` al lado. No se esconde —esconderlo dejaría a alguien pensando que
+no existe—: se marca.
+
+Esa marca es exactamente lo que se cae sin que nadie lo note, porque la lista
+seguiría saliendo entera y con buena pinta. Tiene prueba propia con canario: al
+añadir `move` a la declaración, la marca de `move` tiene que desaparecer.
+
+### Los errores, donde están
+
+`lemon-macro --revisar` lee la macro por su entrada, dice si compila y se muere.
+**No ejecuta ni una línea**: `luaL_loadbuffer` compila y lo compilado se tira sin
+llamar a `lua_pcall`, así que revisar una macro que borra el disco es tan
+inofensivo como leerla. Tiene canario: se revisa una macro que pone una variable
+global y después se comprueba que la variable no está.
+
+Va ahí y no en la ventana porque **Lua vive solo en ese proceso** (`MACROS.md`
+§3), y eso no se relaja para que el editor subraye antes.
+
+| | |
+|---|---|
+| revisar, con proceso nuevo cada vez | **16 ms de mediana, 23 el peor** |
+| espera desde la última tecla | 250 ms |
+
+### Y el resto
+
+- **Números de línea**, con la del error en rojo desde el margen.
+- El **paréntesis que cierra**, resaltado a la vez que el que abre.
+- **La línea de permisos se entiende mientras se escribe**: `-- requires:` se
+  relee en cada tecla y la pantalla dice, en llano, qué ha entendido Lemon. Un
+  permiso mal escrito no se descubre al guardar.
+- **Probar no guarda**, y probar pasa por la misma pantalla de permisos que
+  ejecutar: un botón de probar que se la saltara sería la puerta trasera que §6
+  dice que no puede existir.
+- La pestaña **Macros**, junto a las cinco que ya había: la lista, qué permisos
+  tiene cada una **en la propia fila**, editar y quitar.
+
+El resaltador de PowerShell se quedó donde estaba. Son dos lenguajes y dos
+resaltadores.
+
+### Tres fallos de la herramienta de pruebas, encontrados escribiendo los casos
+
+1. **`type` no sabía saltar de línea.** Mandaba el salto como si fuera una letra,
+   con su código de carácter, y un `QPlainTextEdit` se lo comía: un caso que
+   escribía `-- requires: read` y `lemon.message(…)` acababa con todo dentro del
+   comentario, y la macro no hacía nada sin que nada dijera por qué. Ahora el
+   salto es una tecla.
+2. **Solo se podían comprobar tres piezas.** El pie, la barra y la lista. Todo lo
+   demás existía y nadie sabía qué ponía. Ahora cualquier etiqueta, campo o botón
+   se comprueba por lo que dice.
+3. **No se podía comprobar que algo dejara de decir una cosa.** `not-contains`, y
+   con eso «se arregló» se distingue de «sigue igual».
+
+Y una pieza nueva: `tab: macros` abre una pestaña de la configuración por su
+nombre. Sin ella, un caso tendría que acertarle con el ratón a un segmento, y una
+prueba que depende de dónde cae un píxel deja de probar lo que dice en cuanto
+cambia el ancho.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias, con la salida cortada | **484 verdes, 0 rojas** (+14) |
+| casos de interfaz | **25**, cuatro nuevos, **0 con fallo** |
+| `lemon-macro.exe`, Lua dentro | **231 KB** (eran 215; +16 por `revisar`) |
+| lo que Lua le añade a `lemon.exe` | **0 bytes**, como antes |

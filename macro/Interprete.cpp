@@ -333,6 +333,47 @@ void Interprete::meterUnGlobalDeMasParaElCanario(const QString& nombre) {
     lua_setglobal(m_L, nombre.toUtf8().constData());
 }
 
+Interprete::Resultado Interprete::revisar(const QString& fuente) {
+    Resultado r;
+    if (!m_L) {
+        r.porque = QStringLiteral("no se pudo montar el interprete");
+        return r;
+    }
+
+    const QByteArray codigo = fuente.toUtf8();
+
+    // Las dos formas, igual que `correr`: si no vale como programa, se prueba
+    // como expresion. Si no, `2+2` saldria marcado como error de sintaxis en un
+    // editor donde `2+2` es una macro valida.
+    bool compilo = luaL_loadbuffer(m_L, codigo.constData(), size_t(codigo.size()),
+                                   "=macro") == LUA_OK;
+    QString primerFallo;
+    if (!compilo) {
+        primerFallo = QString::fromUtf8(lua_tostring(m_L, -1));
+        lua_pop(m_L, 1);
+        const QByteArray comoExpresion = "return " + codigo;
+        compilo = luaL_loadbuffer(m_L, comoExpresion.constData(),
+                                  size_t(comoExpresion.size()), "=macro") == LUA_OK;
+    }
+
+    // Y se tira lo compilado. Aqui no se llama a `lua_pcall`.
+    lua_pop(m_L, 1);
+
+    r.bien = compilo;
+    if (compilo) return r;
+
+    // Se cuenta el fallo **como programa**, que es donde estan las lineas de
+    // verdad: el de la expresion siempre dice «linea 1».
+    r.porque = primerFallo;
+    static const QRegularExpression deLinea(QStringLiteral("^macro:(\\d+): "));
+    const QRegularExpressionMatch m = deLinea.match(r.porque);
+    if (m.hasMatch()) {
+        r.linea = m.captured(1).toInt();
+        r.porque = r.porque.mid(m.capturedLength());
+    }
+    return r;
+}
+
 Interprete::Resultado Interprete::correr(const QString& fuente) {
     Resultado r;
     if (!m_L) {

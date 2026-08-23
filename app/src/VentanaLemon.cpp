@@ -367,6 +367,8 @@ void VentanaLemon::prepararConfiguracion(Ajustes* ajustes) {
                 &VentanaLemon::revisionIndicePedida);
         connect(m_config, &VistaConfiguracion::avisoPedido, this,
                 &VentanaLemon::avisoPedido);
+        connect(m_config, &VistaConfiguracion::macroDePruebaPedida, this,
+                &VentanaLemon::macroDePruebaPedida);
     }
     recolocarContenido();
 }

@@ -182,6 +182,32 @@ int main(int argc, char** argv) {
     }
     interprete.establecerCartero(porLaTuberia);
 
+    // ── solo revisar ───────────────────────────────────────────
+    //
+    // `lemon-macro --revisar` lee la macro entera por su entrada, dice si
+    // compila y se muere. **No ejecuta nada**, asi que el editor puede llamarlo
+    // mientras alguien escribe sin que revisar una macro que borra el disco
+    // borre nada.
+    //
+    // Va aqui y no en la ventana porque Lua vive solo en este proceso
+    // (`MACROS.md` §3), y eso no se relaja para que el editor subraye antes.
+    for (int n = 1; n < argc; ++n) {
+        if (QString::fromLocal8Bit(argv[n]) != QLatin1String("--revisar")) continue;
+
+        std::string todo, linea;
+        while (std::getline(std::cin, linea)) {
+            todo += linea;
+            todo += '\n';
+        }
+        const lemon::Interprete::Resultado r =
+            interprete.revisar(QString::fromUtf8(todo.c_str()));
+        decir({{QStringLiteral("checked"), true},
+               {QStringLiteral("ok"), r.bien},
+               {QStringLiteral("why"), r.porque},
+               {QStringLiteral("line"), r.linea}});
+        return r.bien ? 0 : 3;
+    }
+
     // El tope, por si quien lanza quiere otro. De fábrica, treinta minutos.
     for (int n = 1; n + 1 < argc; ++n) {
         if (QString::fromLocal8Bit(argv[n]) == QLatin1String("--tope"))

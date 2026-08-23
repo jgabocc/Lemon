@@ -1,0 +1,25 @@
+# La pestana Macros: la lista, que permisos tiene cada una, editarla y quitarla.
+#
+# Se crea, se prueba, se edita y se borra una macro **sin salir de Lemon**: eso
+# es lo que acepta la 2.5, y sin el boton de quitar la unica forma de deshacerse
+# de una macro seria borrar un archivo a mano.
+name: Una macro guardada se edita y se quita desde la pestana
+steps:
+  - macro-save: saludo||-- Decir hola\n-- requires: read\nreturn "hola"
+  - click: settings-button
+  - wait: settings
+  - tab: macros
+  - wait: macro-fila-nombre
+  - assert: macro-fila-nombre contains "Decir hola"
+  # Los permisos se ven en la propia fila, sin entrar a editarla.
+  - assert: macro-fila-permisos contains "read"
+  # Editar la abre con su codigo dentro.
+  - click: macro-editar
+  - wait: macro-editor
+  - assert: macro-editor contains "hola"
+  - click: macro-cancelar
+  # Y quitarla la quita.
+  - wait: macro-quitar
+  - click: macro-quitar
+  - wait: macro-vacio
+  - assert: macro-vacio exists

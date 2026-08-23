@@ -1,0 +1,19 @@
+# Un permiso mal escrito no puede descubrirse al guardar.
+#
+# La linea `-- requires:` se relee en cada tecla y la pantalla dice que ha
+# entendido Lemon. Si esto no funcionara, una errata seguiria siendo una macro
+# que se corta a mitad sin que nadie entienda por que.
+name: El editor dice que permisos ha entendido mientras se escribe
+steps:
+  - click: settings-button
+  - wait: settings
+  - tab: macros
+  - wait: macro-nueva
+  - click: macro-nueva
+  - wait: macro-editor
+  # Uno mal escrito se ve en el acto, sin guardar nada.
+  - type: "-- requires: read, mober\nreturn 2+2"
+  - wait: macro-permisos contains "mober"
+  # Y bien escrito, se ve reconocido y en llano.
+  - type: "-- requires: move\nreturn 2+2"
+  - wait: macro-permisos not-contains "mober"

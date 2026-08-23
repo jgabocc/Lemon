@@ -1,0 +1,319 @@
+#include "PanelDeMacros.h"
+
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QStackedLayout>
+#include <QVBoxLayout>
+
+#include "EditorDeMacro.h"
+#include "Fuentes.h"
+#include "AplicacionLemon.h"   // queSignifica(Permiso)
+#include "QueHaceCadaVerbo.h"
+#include "lemon/Indice.h"
+#include "lemon/Textos.h"
+
+namespace lemon {
+namespace {
+
+// La macro que sale al pulsar «Nueva». No es un archivo vacío: una macro vacía
+// no enseña nada, y la primera que alguien ve es la que le explica el modelo.
+QString laDeEmpezar() {
+    return QStringLiteral(
+        "-- %1\n"
+        "-- requires: read\n"
+        "\n"
+        "local encontrados = lemon.search(\"*.pdf\")\n"
+        "lemon.message(#encontrados .. \" PDF\")\n")
+        .arg(T(Txt::editor_nueva));
+}
+
+}  // namespace
+
+PanelDeMacros::PanelDeMacros(Indice* indice, QWidget* padre)
+    : QWidget(padre), m_indice(indice) {
+    setObjectName(QStringLiteral("macros-panel"));
+    construir();
+    recargar();
+}
+
+QSize PanelDeMacros::sizeHint() const {
+    return {medida::panelAncho, editando() ? 520 : 240};
+}
+
+bool PanelDeMacros::editando() const {
+    return m_capas && m_capas->currentIndex() == 1;
+}
+
+void PanelDeMacros::construir() {
+    m_capas = new QStackedLayout(this);
+    m_capas->setContentsMargins(0, 0, 0, 0);
+
+    // ── la lista ────────────────────────────────────────────────────────────
+    m_hojaLista = new QWidget(this);
+    auto* vLista = new QVBoxLayout(m_hojaLista);
+    vLista->setContentsMargins(0, 0, 0, 0);
+    vLista->setSpacing(6);
+
+    m_filas = new QVBoxLayout;
+    m_filas->setContentsMargins(0, 0, 0, 0);
+    m_filas->setSpacing(4);
+    vLista->addLayout(m_filas);
+
+    auto* nueva = new QPushButton(T(Txt::editor_nueva), m_hojaLista);
+    nueva->setObjectName(QStringLiteral("macro-nueva"));
+    nueva->setCursor(Qt::PointingHandCursor);
+    connect(nueva, &QPushButton::clicked, this, [this] { abrirEditor(Macro{}); });
+    vLista->addWidget(nueva, 0, Qt::AlignLeading);
+
+    m_capas->addWidget(m_hojaLista);
+
+    // ── el editor ───────────────────────────────────────────────────────────
+    m_hojaEditor = new QWidget(this);
+    auto* vEd = new QVBoxLayout(m_hojaEditor);
+    vEd->setContentsMargins(0, 0, 0, 0);
+    vEd->setSpacing(8);
+
+    auto* arriba = new QHBoxLayout;
+    arriba->setSpacing(8);
+    m_nombre = new QLineEdit(m_hojaEditor);
+    m_nombre->setObjectName(QStringLiteral("macro-nombre"));
+    m_nombre->setPlaceholderText(T(Txt::editor_nombre));
+    m_alias = new QLineEdit(m_hojaEditor);
+    m_alias->setObjectName(QStringLiteral("macro-alias"));
+    m_alias->setPlaceholderText(T(Txt::editor_alias));
+    arriba->addWidget(m_nombre, 2);
+    arriba->addWidget(m_alias, 1);
+    vEd->addLayout(arriba);
+
+    m_editor = new EditorDeMacro(m_hojaEditor);
+    vEd->addWidget(m_editor, 1);
+
+    // La línea que dice qué ha entendido Lemon. Se actualiza mientras se
+    // escribe: un permiso mal escrito no puede descubrirse al guardar.
+    m_estadoPermisos = new QLabel(m_hojaEditor);
+    m_estadoPermisos->setObjectName(QStringLiteral("macro-permisos"));
+    m_estadoPermisos->setWordWrap(true);
+    vEd->addWidget(m_estadoPermisos);
+
+    m_estadoSintaxis = new QLabel(m_hojaEditor);
+    m_estadoSintaxis->setObjectName(QStringLiteral("macro-sintaxis"));
+    m_estadoSintaxis->setWordWrap(true);
+    vEd->addWidget(m_estadoSintaxis);
+
+    connect(m_editor, &EditorDeMacro::permisosCambiaron, this,
+            [this](const LoQuePide&) { repintarElEstado(); });
+    connect(m_editor, &EditorDeMacro::revisionHecha, this,
+            [this](int linea, const QString& porque) {
+                m_lineaMala = linea;
+                m_porqueMalo = porque;
+                repintarElEstado();
+            });
+
+    auto* abajo = new QHBoxLayout;
+    abajo->setSpacing(8);
+
+    auto* probar = new QPushButton(T(Txt::editor_probar), m_hojaEditor);
+    probar->setObjectName(QStringLiteral("macro-probar"));
+    probar->setCursor(Qt::PointingHandCursor);
+    connect(probar, &QPushButton::clicked, this,
+            [this] { emit probarPedido(m_editor->toPlainText()); });
+
+    auto* guardarlo = new QPushButton(T(Txt::editor_guardar), m_hojaEditor);
+    guardarlo->setObjectName(QStringLiteral("macro-guardar"));
+    guardarlo->setCursor(Qt::PointingHandCursor);
+    connect(guardarlo, &QPushButton::clicked, this, &PanelDeMacros::guardar);
+
+    auto* volver = new QPushButton(T(Txt::detalle_cancelar), m_hojaEditor);
+    volver->setObjectName(QStringLiteral("macro-cancelar"));
+    volver->setCursor(Qt::PointingHandCursor);
+    connect(volver, &QPushButton::clicked, this, &PanelDeMacros::cerrarEditor);
+
+    abajo->addWidget(probar);
+    abajo->addWidget(guardarlo);
+    abajo->addWidget(volver);
+    abajo->addStretch(1);
+    vEd->addLayout(abajo);
+
+    m_capas->addWidget(m_hojaEditor);
+    m_capas->setCurrentIndex(0);
+}
+
+void PanelDeMacros::aplicarTema(const Tema& t) {
+    m_tema = t;
+    if (m_editor) m_editor->aplicarTema(t);
+    if (m_estadoPermisos)
+        m_estadoPermisos->setFont(Fuentes::interfaz(12));
+    if (m_estadoSintaxis) m_estadoSintaxis->setFont(Fuentes::datos(12));
+    repintarLaLista();
+    repintarElEstado();
+}
+
+// ── la lista ────────────────────────────────────────────────────────────────
+
+void PanelDeMacros::recargar() {
+    m_macros = Guardadas::todas();
+    repintarLaLista();
+}
+
+void PanelDeMacros::repintarLaLista() {
+    if (!m_filas) return;
+
+    while (QLayoutItem* v = m_filas->takeAt(0)) {
+        if (v->widget()) v->widget()->deleteLater();
+        delete v;
+    }
+
+    if (m_macros.isEmpty()) {
+        auto* nada = new QLabel(T(Txt::editor_sinMacros), m_hojaLista);
+        nada->setObjectName(QStringLiteral("macro-vacio"));
+        nada->setFont(Fuentes::interfaz(12));
+        m_filas->addWidget(nada);
+        return;
+    }
+
+    for (const Macro& m : m_macros) {
+        auto* fila = new QWidget(m_hojaLista);
+        fila->setObjectName(QStringLiteral("macro-fila"));
+        fila->setProperty("macro", m.id);
+        auto* h = new QHBoxLayout(fila);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->setSpacing(8);
+
+        auto* nombre = new QLabel(m.nombre, fila);
+        nombre->setObjectName(QStringLiteral("macro-fila-nombre"));
+        nombre->setFont(Fuentes::interfaz(13));
+        h->addWidget(nombre, 1);
+
+        // Qué permisos tiene cada una, ahí mismo: es la pregunta que se hace
+        // quien mira la lista, y esconderla detrás de «editar» la deja sin
+        // responder.
+        QStringList cuales;
+        for (Permiso p : permisosEnOrden())
+            if (m.pide.permisos.contains(p)) cuales.append(nombreDePermiso(p));
+        auto* permisos = new QLabel(cuales.join(QStringLiteral(", ")), fila);
+        permisos->setObjectName(QStringLiteral("macro-fila-permisos"));
+        permisos->setFont(Fuentes::datos(11));
+        h->addWidget(permisos);
+
+        auto* editar = new QPushButton(T(Txt::editor_editar), fila);
+        editar->setObjectName(QStringLiteral("macro-editar"));
+        editar->setProperty("macro", m.id);
+        editar->setCursor(Qt::PointingHandCursor);
+        const QString id = m.id;
+        connect(editar, &QPushButton::clicked, this,
+                [this, id] { abrirEditor(Guardadas::porId(id)); });
+        h->addWidget(editar);
+
+        auto* quitarlo = new QPushButton(T(Txt::editor_quitar), fila);
+        quitarlo->setObjectName(QStringLiteral("macro-quitar"));
+        quitarlo->setProperty("macro", m.id);
+        quitarlo->setCursor(Qt::PointingHandCursor);
+        connect(quitarlo, &QPushButton::clicked, this, [this, id] { quitar(id); });
+        h->addWidget(quitarlo);
+
+        m_filas->addWidget(fila);
+    }
+}
+
+// ── el editor ───────────────────────────────────────────────────────────────
+
+void PanelDeMacros::abrirEditor(const Macro& cual) {
+    m_idEditando = cual.id;
+    m_nombre->setText(cual.nombre);
+    m_editor->setPlainText(cual.vale() ? cual.fuente : laDeEmpezar());
+    m_alias->setText(m_indice && cual.vale()
+                         ? m_indice->aliasDe(cual.ruta).value(0)
+                         : QString());
+    m_capas->setCurrentIndex(1);
+    updateGeometry();
+    m_editor->setFocus(Qt::OtherFocusReason);
+    repintarElEstado();
+}
+
+void PanelDeMacros::cerrarEditor() {
+    m_capas->setCurrentIndex(0);
+    m_idEditando.clear();
+    updateGeometry();
+}
+
+void PanelDeMacros::guardar() {
+    QString malos;
+    const Macro guardada = Guardadas::guardar(
+        m_idEditando.isEmpty() ? Guardadas::idDe(m_nombre->text())
+                               : m_idEditando,
+        m_editor->toPlainText(), &malos);
+
+    // Un permiso que no se reconoce **no se guarda**. Es la misma regla que
+    // hace cumplir la consola: un nombre mal escrito no puede pasar por «no
+    // pide ese permiso».
+    if (!guardada.vale()) {
+        repintarElEstado();
+        return;
+    }
+
+    if (m_indice) {
+        for (const QString& viejo : m_indice->aliasDe(guardada.ruta))
+            m_indice->quitarAlias(viejo);
+        if (!m_alias->text().trimmed().isEmpty())
+            m_indice->ponerAlias(m_alias->text().trimmed(), guardada.ruta);
+    }
+
+    recargar();
+    cerrarEditor();
+    emit cambiaron();
+}
+
+void PanelDeMacros::quitar(const QString& id) {
+    const Macro m = Guardadas::porId(id);
+    if (!m.vale()) return;
+    if (m_indice) m_indice->quitarFavorito(m.ruta);
+    Guardadas::borrar(id);
+    recargar();
+    emit cambiaron();
+}
+
+void PanelDeMacros::repintarElEstado() {
+    if (!m_editor || !m_estadoPermisos) return;
+
+    const LoQuePide& pide = m_editor->loQuePide();
+
+    QString texto;
+    QColor color = m_tema.textoSuave;
+    if (!pide.noSeReconocen.isEmpty()) {
+        texto = F(Txt::editor_noSeReconoce)
+                    .con(QStringLiteral("cuales"),
+                         pide.noSeReconocen.join(QStringLiteral(", ")));
+        color = m_tema.peligro;
+    } else if (pide.permisos.isEmpty()) {
+        texto = T(Txt::editor_pideNada);
+    } else {
+        QStringList cuales;
+        for (Permiso p : permisosEnOrden())
+            if (pide.permisos.contains(p)) cuales.append(queSignifica(p));
+        texto = F(Txt::editor_pide)
+                    .con(QStringLiteral("cuales"),
+                         cuales.join(QStringLiteral(" · ")));
+    }
+    m_estadoPermisos->setText(texto);
+    QPalette p = m_estadoPermisos->palette();
+    p.setColor(QPalette::WindowText, color);
+    m_estadoPermisos->setPalette(p);
+
+    // Y si compila. El texto es corto a proposito: el sitio donde se ve el
+    // error es la linea subrayada, no un parrafo al pie.
+    if (m_estadoSintaxis) {
+        const bool mal = m_lineaMala > 0;
+        m_estadoSintaxis->setText(
+            mal ? QString(F(Txt::editor_noCompila)
+                              .con(QStringLiteral("linea"), m_lineaMala)
+                              .con(QStringLiteral("porque"), m_porqueMalo))
+                : T(Txt::editor_compila));
+        QPalette q = m_estadoSintaxis->palette();
+        q.setColor(QPalette::WindowText, mal ? m_tema.peligro : m_tema.textoTenue);
+        m_estadoSintaxis->setPalette(q);
+    }
+}
+
+}  // namespace lemon

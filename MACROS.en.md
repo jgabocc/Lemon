@@ -459,7 +459,7 @@ to the next.
 | ~~**2.2**~~ **Done** | The reading and acting verbs. The pipe there and back. | ~~The sort-the-downloads example works from beginning to end.~~ As an interface case, with real files. `PROGRESS.en.md`. |
 | ~~**2.3**~~ **Done** | The permissions: declaring them, asking for them, saving them, enforcing them. | ~~A macro without delete permission that calls `trash` is cut with a message that makes sense.~~ As an interface case. `PROGRESS.en.md`. |
 | ~~**2.4**~~ **Done** | Saving them, seeing them among the favourites, launching them with an alias. | ~~A macro is created, given an alias, the alias is typed and it runs.~~ As an interface case. `PROGRESS.en.md`. |
-| **2.5** | The settings tab and the editor. | A macro is created, tried, edited and deleted without leaving Lemon. |
+| ~~**2.5**~~ **Done** | The settings tab and the editor. | ~~A macro is created, tried, edited and deleted without leaving Lemon.~~ Four interface cases. `PROGRESS.en.md`. |
 | **2.6** | `lemon macro` on the command line, with `--json`. | Everything from the window can be done from a console. |
 | **2.7** | Four or five example macros that ship, turned off. | Someone who installs Lemon can read one, understand it and change it. |
 

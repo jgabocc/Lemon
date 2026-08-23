@@ -1,6 +1,9 @@
 #include "Escenario.h"
 
 #include <QApplication>
+#include <QLineEdit>
+#include <QLabel>
+#include <QAbstractButton>
 #include <QPlainTextEdit>
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -257,6 +260,20 @@ bool Escenario::resolver(const QString& selector, Objetivo* fuera,
     } else if (auto* lista = qobject_cast<ListaResultados*>(w)) {
         o.fila = lista->filaActual();
         if (const Resultado* r = lista->elegido()) o.texto = r->nombre();
+    } else if (auto* etiqueta = qobject_cast<QLabel*>(w)) {
+        // Cualquier pieza que diga algo se puede comprobar por lo que dice.
+        //
+        // Sin esto, un caso solo puede preguntar por el pie, la barra y la
+        // lista, y todo lo demas -la linea de permisos del editor, el estado de
+        // la sintaxis- se queda sin poder comprobarse: existe, y nadie sabe que
+        // pone.
+        o.texto = etiqueta->text();
+    } else if (auto* caja = qobject_cast<QPlainTextEdit*>(w)) {
+        o.texto = caja->toPlainText();
+    } else if (auto* linea = qobject_cast<QLineEdit*>(w)) {
+        o.texto = linea->text();
+    } else if (auto* boton = qobject_cast<QAbstractButton*>(w)) {
+        o.texto = boton->text();
     }
 
     if (fuera) *fuera = o;
@@ -350,6 +367,17 @@ bool Escenario::escribir(const QString& texto, QString* porque) {
     // Qt mira el codigo antes que el texto, y con el desconocido no escribe
     // nada.
     for (const QChar c : texto) {
+        // El salto de linea es **una tecla**, no una letra.
+        //
+        // Con su codigo de caracter, un `QPlainTextEdit` no salta de linea: se
+        // come el salto y pega las dos lineas. Un caso que escribia
+        // «-- requires: read\\nlemon.message(...)» acababa con todo dentro del
+        // comentario, y la macro no hacia nada sin que nada dijera por que.
+        if (c == QLatin1Char('\n') || c == QLatin1Char('\r')) {
+            pulsarTecla(donde, Qt::Key_Return, Qt::NoModifier,
+                        QStringLiteral("\n"));
+            continue;
+        }
         const auto codigo = static_cast<Qt::Key>(c.toUpper().unicode());
         pulsarTecla(donde, codigo, Qt::NoModifier, QString(c));
     }
@@ -395,7 +423,8 @@ bool Escenario::esperar(const QString& selector, int topeMs, QString* porque) {
         QStringLiteral("contiene"),  QStringLiteral("es"),
         QStringLiteral("existe"),    QStringLiteral("elegido"),
         QStringLiteral("oculto"),   QStringLiteral("not-exists"),
-        QStringLiteral("no-existe"),
+        QStringLiteral("no-existe"),  QStringLiteral("not-contains"),
+        QStringLiteral("no-contiene"),
     };
     if (trozos.size() >= 2 && kVerbosDeComprobar.contains(trozos.at(1).toLower())) {
         QString ultimo;
@@ -488,6 +517,7 @@ bool Escenario::comprobar(const QString& condicion, QString* porque) {
         {QStringLiteral("visible"), QStringLiteral("visible")},
         {QStringLiteral("oculto"), QStringLiteral("not-visible")},
         {QStringLiteral("no-existe"), QStringLiteral("not-exists")},
+        {QStringLiteral("no-contiene"), QStringLiteral("not-contains")},
     };
     verbo = kAlias.value(verbo, verbo);
 
@@ -522,6 +552,13 @@ bool Escenario::comprobar(const QString& condicion, QString* porque) {
     if (verbo == QLatin1String("selected")) {
         if (o.elegido) return true;
         return fallar(QStringLiteral("«%1” no está elegido").arg(selector));
+    }
+    // Que algo **deje** de decir una cosa es tan comprobable como que la diga,
+    // y a veces es lo unico que distingue «se arreglo» de «sigue igual».
+    if (verbo == QLatin1String("not-contains")) {
+        if (!o.texto.contains(valor, Qt::CaseInsensitive)) return true;
+        return fallar(QStringLiteral("«%1» dice «%2», y no tenia que llevar «%3»")
+                          .arg(selector, o.texto, valor));
     }
     if (verbo == QLatin1String("contains")) {
         if (o.texto.contains(valor, Qt::CaseInsensitive)) return true;

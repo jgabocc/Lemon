@@ -42,6 +42,7 @@ add_executable(lemon-tests
   tst_verbos.cpp
   tst_mover.cpp
   tst_permisos.cpp
+  tst_editor.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app lemon-wiki-core lemon-macro-core Qt6::Test lemon-avisos)
 

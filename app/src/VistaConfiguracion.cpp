@@ -17,6 +17,7 @@
 
 #include "ControlesConfig.h"
 #include "Fuentes.h"
+#include "PanelDeMacros.h"
 #include "PiezasConfig.h"
 #include "lemon/Ajustes.h"
 #include "lemon/Destinos.h"
@@ -76,6 +77,14 @@ void VistaConfiguracion::empezarPestana(const QString& cual) { m_pestanaActual =
 
 void VistaConfiguracion::mostrarPestana(const QString& cual) {
     m_pestanaActual = cual;
+
+    // La lista de macros se relee al entrar en su pestaña.
+    //
+    // Se pueden guardar desde la consola con la configuración abierta, y una
+    // lista que se lee una vez al construir el panel enseña lo de hace media
+    // hora sin decir que está vieja.
+    if (cual == QLatin1String("macros") && m_macros) m_macros->recargar();
+
     for (const auto& par : m_dePestana) par.second->setVisible(par.first == cual);
     if (m_area && m_area->verticalScrollBar())
         m_area->verticalScrollBar()->setValue(0);
@@ -145,6 +154,7 @@ void VistaConfiguracion::construir() {
         {T(Txt::config_comandos), QStringLiteral("comandos")},
         {T(Txt::config_favoritos), QStringLiteral("favoritos")},
         {T(Txt::config_windows), QStringLiteral("windows")},
+        {T(Txt::config_macros), QStringLiteral("macros")},
     });
     connect(m_pestanas, &Segmentado::elegida, this,
             [this](const QString& v) { mostrarPestana(v); });
@@ -296,6 +306,21 @@ void VistaConfiguracion::construir() {
         const QStringList orden = m_favoritos->rutas();
         for (int i = 0; i < orden.size(); ++i) m_indice->moverFavorito(orden.at(i), i);
         emit ajusteCambiado(QStringLiteral("favoritos"), orden.size());
+    });
+
+    // ── Macros ──────────────────────────────────────────────────────────
+    //
+    // `MACROS.md` §8: la lista, qué permisos tiene cada una, editarla y
+    // quitarla. Y el editor dentro, que es donde alguien escribe código dentro
+    // de un producto por el que paga.
+    empezarPestana(QStringLiteral("macros"));
+    grupo(T(Txt::config_macros));
+    m_macros = new PanelDeMacros(m_indice, m_cuerpo);
+    anadir(m_macros);
+    connect(m_macros, &PanelDeMacros::probarPedido, this,
+            &VistaConfiguracion::macroDePruebaPedida);
+    connect(m_macros, &PanelDeMacros::cambiaron, this, [this] {
+        emit ajusteCambiado(QStringLiteral("macros"), m_macros->cuantas());
     });
 
     // ── Contenido indexado ──────────────────────────────────────────────
@@ -674,6 +699,7 @@ void VistaConfiguracion::aplicarTema(const Tema& tema) {
         if (auto* g = qobject_cast<TituloGrupo*>(w)) g->aplicarTema(tema);
         if (auto* l = qobject_cast<ListaFavoritos*>(w)) l->aplicarTema(tema);
         if (auto* c = qobject_cast<RecuadroCifras*>(w)) c->aplicarTema(tema);
+        if (auto* m = qobject_cast<PanelDeMacros*>(w)) m->aplicarTema(tema);
         if (auto* c = qobject_cast<Chapas*>(w)) c->aplicarTema(tema);
     }
 

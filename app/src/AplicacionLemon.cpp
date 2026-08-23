@@ -152,6 +152,20 @@ bool AplicacionLemon::arrancar() {
     connect(m_ventana.get(), &VentanaLemon::avisoPedido, this,
             [this](const QString& texto) { decirEnLaVentana(texto); });
 
+    // Probar una macro sin guardarla (`MACROS.md` §8). Va por el mismo camino
+    // que ejecutarla de verdad -mismo proceso, mismos permisos, misma pantalla
+    // de concesión-: un botón de probar que se saltara los permisos sería la
+    // puerta trasera que §6 dice que no puede existir.
+    connect(m_ventana.get(), &VentanaLemon::macroDePruebaPedida, this,
+            [this](const QString& fuente) {
+                Peticion p;
+                p.nombre = QStringLiteral("macro");
+                p.argumentos = {QStringLiteral("run")};
+                p.opciones.insert(QStringLiteral("source"), fuente);
+                const Respuesta r = atenderMacros(p);
+                if (!r.texto.isEmpty()) decirEnLaVentana(r.texto);
+            });
+
     // El sonido de aparecer se deja listo en cuanto haya un hueco, con Lemon
     // todavía en la bandeja: así la primera vez que se abre ya suena, y sin
     // que preparar el aparato de sonido le quite fotogramas a la animación.

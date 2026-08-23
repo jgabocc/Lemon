@@ -1,0 +1,17 @@
+# Un error de sintaxis se ve **antes** de ejecutar, y se ve donde esta.
+#
+# Lo revisa `lemon-macro --revisar`, en su proceso: Lua no entra en la ventana ni
+# siquiera para subrayar antes.
+name: Un error de sintaxis se marca en su linea antes de ejecutar
+steps:
+  - click: settings-button
+  - wait: settings
+  - tab: macros
+  - wait: macro-nueva
+  - click: macro-nueva
+  - wait: macro-editor
+  - type: "local x = 1\nif x then\n"
+  - wait: macro-sintaxis contains "3"
+  # Y arreglado, deja de quejarse.
+  - type: "local x = 1\nif x then return 2 end"
+  - wait: macro-sintaxis not-contains "3"

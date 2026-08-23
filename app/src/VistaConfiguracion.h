@@ -22,6 +22,7 @@ class FilaAjuste;
 class Indice;
 class Interruptor;
 class ListaFavoritos;
+class PanelDeMacros;
 class Pastilla;
 class ProveedorIconos;
 class RecuadroCifras;
@@ -43,6 +44,9 @@ public:
     // Entra y sale. Al entrar se relee todo, por si el archivo cambió desde el
     // CLI o desde otra ventana.
     void entrar();
+    // Abrir una pestaña por su nombre. Lo usa `lemon test`: sin esto, un
+    // caso tendría que acertarle con el ratón a un segmento.
+    void abrirPestana(const QString& cual) { mostrarPestana(cual); }
     void salir();
     bool estaDentro() const { return m_dentro; }
 
@@ -58,6 +62,8 @@ signals:
     void ajusteCambiado(const QString& clave, const QVariant& valor);
     void revisionIndicePedida();
     void avisoPedido(const QString& texto);
+    // Probar una macro sin guardarla: quien tiene el puente la ejecuta.
+    void macroDePruebaPedida(const QString& fuente);
 
 protected:
     void paintEvent(QPaintEvent* e) override;
@@ -130,6 +136,7 @@ private:
     Pastilla* m_unidades = nullptr;
 
     ListaFavoritos* m_favoritos = nullptr;
+    PanelDeMacros* m_macros = nullptr;
     RecuadroCifras* m_cifras = nullptr;
     QWidget* m_chapas = nullptr;
     QWidget* m_reglas = nullptr;

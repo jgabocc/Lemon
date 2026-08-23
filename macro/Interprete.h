@@ -84,6 +84,17 @@ public:
     // tiempo.
     Resultado correr(const QString& fuente);
 
+    // Solo mirar si compila. **No ejecuta ni una linea.**
+    //
+    // Es lo que el editor necesita mientras alguien escribe: un error de
+    // sintaxis se ve antes de ejecutar, no despues. Compila y tira lo
+    // compilado; `luaL_loadbuffer` no corre nada, asi que revisar una macro que
+    // borra el disco es tan inofensivo como leerla.
+    //
+    // ── EN ──────────────────────────────────────────────────────────────────
+    // Only check whether it compiles. **It runs not one line.**
+    Resultado revisar(const QString& fuente);
+
     // Desde otro hilo, mientras corre. Es lo que hace Escape.
     void pedirQuePare();
 
