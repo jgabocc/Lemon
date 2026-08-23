@@ -1,0 +1,17 @@
+# La otra mitad del criterio: un bucle infinito se corta con Escape y Lemon no
+# se entera.
+#
+# Lo que importa no es solo que se corte: es que despues de cortarla la ventana
+# sigue viva y buscando. Si Lemon se hubiera quedado colgado esperando a la
+# macro, el paso siguiente no contestaria.
+
+name: Un bucle infinito se corta con Escape y Lemon sigue vivo
+steps:
+  - macro-start: while true do end
+  - assert: mode is "searching"
+  - key: Escape
+  - wait: footer
+  - assert: footer contains "Macro"
+  - type: "5*5"
+  - wait: list/row[name="25"]
+  - assert: list/row[name="25"] exists

@@ -40,6 +40,7 @@ void PruebaOrdenes::estanTodasLasDeLaEspecificacion() {
         QStringLiteral("clip"),      QStringLiteral("install"),
         QStringLiteral("destinations"),
         QStringLiteral("test"),       QStringLiteral("ui"),
+        QStringLiteral("macro"),
         QStringLiteral("show"),      QStringLiteral("hide"),
         QStringLiteral("toggle"),    QStringLiteral("quit"),
         QStringLiteral("search"),    QStringLiteral("open"),

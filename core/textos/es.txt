@@ -578,3 +578,18 @@ cli.casoRoto = {porque}
 
 # ── lo que dice un caso al fallar ─────────────────────────────────────────────
 prueba.abririaCon = lo elegido se abriría con «{con}», y se esperaba «{esperado}»
+
+# ── las macros ───────────────────────────────────────────────────
+macro.noHayProceso = Falta una pieza de Lemon y las macros no pueden correr.
+macro.noArranco = No se pudo empezar la macro.
+macro.seCayo = La macro se paró sola y no dijo por qué.
+macro.corriendo = Corriendo la macro…  Escape la corta.
+macro.hecha = Listo, en {ms} ms
+macro.hechaCon = {valor}
+macro.cortada = Macro cortada.
+macro.seAgoto = La macro llevaba demasiado tiempo y se paró.
+macro.fallo = {porque}
+macro.falloEnLinea = Línea {n}: {porque}
+macro.yaHayUna = Ya hay una macro corriendo. Escape la corta.
+ayuda.macro = Corre una macro
+ayuda.source = El código de la macro, tal cual

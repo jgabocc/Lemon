@@ -1482,4 +1482,124 @@ Comprobado sobre la tabla de archivos del MSI, no sobre la intención:
 
 `lemon-indexador.exe` sí va, que lo lanza Lemon.
 
+---
+
+## Fase 2.1 — El intérprete en su proceso
+
+Lua entra, encerrado, en un proceso que no tiene manos. Sin ningún verbo
+todavía: eso es la 2.2.
+
+### Lua, y cómo se comprueba que es Lua
+
+**5.4.8**, del tarball oficial. La SHA-256 está anotada en
+`third_party/lua/PROCEDENCIA.md` y **coincide con la que publica lua.org**, no es
+solo la del archivo que llegó: una dependencia que se baja sin comprobar es una
+dependencia que alguien puede cambiar por el camino.
+
+Pero anotar la suma del tarball vale para el día que se baja. Para todos los
+demás está `sumas.txt`, con la SHA-256 de cada uno de los sesenta archivos, y
+`PruebaLua::lasFuentesSonLasQueSeBajaron`, que las recalcula en cada ejecución y
+dice el nombre del que cambie. Y al revés también: un archivo que aparezca sin
+anotar hace fallar la prueba, para que no se pueda colar uno nuevo.
+
+**`lua.c` y `luac.c` se quedan fuera** —son el intérprete de consola y el
+compilador, no hacen falta y traen `main`— y hay una prueba que lo vigila.
+`LICENSE` va al lado y no enterrado, que es donde se busca al preparar el
+paquete; el tarball no trae uno suelto, así que sale de `lua.h` tal cual.
+
+### La factura, medida
+
+| | |
+|---|---|
+| archivos | **60**: 32 de código y 28 de cabecera |
+| `lemon-macro.exe` entero, Lua dentro | **215 KB** |
+| lo que Lua añade a `lemon.exe` | **0 bytes** |
+
+§3 decía «unos 30 archivos, ~250 KB en el ejecutable». Los archivos son 32 de
+código (60 contando cabeceras) y el ejecutable entero se queda en 215 KB, por
+debajo de lo estimado.
+
+**Y el cero de la tercera fila es una decisión, no una casualidad.** §3 decía que
+Lua se compila dentro de `core`; aquí **solo lo enlaza `lemon-macro.exe`**. La
+ventana no necesita un intérprete: la macro corre en otro proceso. Es el mismo
+argumento que dejó `Qt6::Network` fuera de `lemon-core` —lo que está enlazado se
+acaba usando— y además hace que el encierro sea de verdad: `lemon-macro.exe`
+**no enlaza `lemon-core`**, así que no tiene el índice abierto, no sabe dónde
+vive la configuración y no tiene con qué tocar nada.
+
+(`lemon.exe` sí crece 26 KB, pero eso es el puente que lo lanza y los textos
+nuevos, no Lua.)
+
+### El encierro, y cómo se prueba
+
+La octava regla aplicada al proceso de la macro **no la puede demostrar un
+barrido de código**: Lua trae `io`, `os` y `require` en su propia fuente, y
+`third_party` está excluido del barrido de `tst_sin_internet.cpp` —y bien
+excluido—. Lo único que dice lo que de verdad quedó dentro es preguntarle al
+intérprete ya montado.
+
+Y se pregunta **por lo que hay, no por lo que falta**. Comprobar que seis nombres
+valen `nil` deja pasar el séptimo que no se le ocurrió a nadie: es la lista
+escrita a mano otra vez, un nivel más adentro. La prueba recorre la tabla de
+globales entera y compara el **conjunto** con el suyo propio, escrito en la
+prueba y no sacado del código que prueba.
+
+> **Y el séptimo apareció a la primera: `warn`.** Lua 5.4 lo trae en `base` y
+> escribe por la salida de errores del proceso, que es un segundo canal por
+> detrás del NDJSON. No estaba en mi lista y no se me había ocurrido buscarlo.
+> Fuera.
+
+Con su canario: se mete un global de más a mano, se comprueba que la comparación
+lo caza **y lo nombra**, y se retira. Una prueba de seguridad que nunca se ha
+visto fallar no es una prueba.
+
+Y uno a uno, por si algún día alguien amplía el conjunto sin mirar lo que
+amplía: `io`, `os`, `require`, `package`, `dofile`, `loadfile`, `load`,
+`loadstring`, `debug` —y `string.dump`, que es la pareja de `load`: vuelca una
+función a bytecode, que es por donde se escapa de Lua cuando se escapa—.
+
+**El segundo hallazgo de la prueba: una macro podía dejar globales puestos** para
+la siguiente. Hoy no habría pasado nunca porque cada macro tiene su proceso, pero
+eso es una casualidad de cómo está montado, no una garantía. Ahora cada vuelta
+corre en su propio entorno, que mira a los globales para leer y se los queda para
+escribir.
+
+### Cortar, y el tope
+
+Un gancho cada mil instrucciones mira si alguien pidió parar o si se acabó el
+tiempo. Mil es barato —no se nota en una macro que trabaja— y suficientemente
+fino: un bucle vacío da millones por segundo, así que Escape se atiende en el
+acto.
+
+El tope son **treinta minutos** de fábrica, como dice §11.3.
+
+*Decisión propia, y salió de verla fallar:* **cerrar la entrada no corta la
+macro.** Lo hacía, y eso rompía un lanzador que escribe la macro y cierra su
+extremo, que es perfectamente legítimo. EOF significa «no van a llegar más
+órdenes», no «abandona el trabajo». Que un Lemon que se va se lleve por delante
+la macro que dejó corriendo es cosa suya —mata el proceso— y está escrito en
+§11.3.
+
+### Medido
+
+| | |
+|---|---|
+| una macro que suma, de punta a punta | **499 ms** |
+| cortar un bucle infinito con Escape | **44 ms** |
+| el tope de 2 s corta a los | **2 001 ms** |
+| pruebas | **434 verdes**, también con la salida a internet cortada |
+| casos de interfaz | **12**, dos nuevos |
+
+### Un fallo encontrado por el caso de interfaz
+
+El primer intento decía «ya hay una macro corriendo» en la segunda macro de un
+mismo caso. El puente miraba si el **proceso** había muerto, y entre que la macro
+da su final y el proceso se cierra pasan unos milisegundos: en ese hueco
+rechazaba la siguiente. Ahora mira si la **macro** acabó.
+
+Y el segundo: **Escape no cortaba nada.** La comprobación estaba en
+`keyPressEvent` de la ventana, y Escape sale por el campo de búsqueda —que tiene
+el foco casi siempre— y nunca llegaba allí. Los dos caminos miran ahora lo mismo.
+
+Los dos los cazó el caso de interfaz, no yo leyendo código.
 

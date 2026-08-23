@@ -126,6 +126,8 @@ bool AplicacionLemon::arrancar() {
             &AplicacionLemon::alPedirComandoAnterior);
     connect(m_ventana.get(), &VentanaLemon::revisionIndicePedida, this,
             &AplicacionLemon::revisarElIndice);
+    connect(m_ventana.get(), &VentanaLemon::cortarLaMacroPedido, this,
+            [this](bool* seCorto) { *seCorto = cortarLaMacro(); });
     connect(m_ventana.get(), &VentanaLemon::fijarPedido, this,
             &AplicacionLemon::fijarLoElegido);
     connect(m_ventana.get(), &VentanaLemon::editarPedido, this,

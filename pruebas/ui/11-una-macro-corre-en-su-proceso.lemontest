@@ -1,0 +1,11 @@
+# El criterio de aceptacion de la subfase 2.1, escrito como caso.
+#
+# Una macro que solo suma numeros da su resultado en la ventana. Corre en
+# `lemon-macro.exe`, que es otro proceso: si se cuelga, esto no se entera.
+
+name: Una macro que suma numeros da su resultado en la ventana
+steps:
+  - macro: 2+2
+  - assert: footer contains "4"
+  - macro: local n = 0 for i = 1, 100 do n = n + i end return n
+  - assert: footer contains "5050"

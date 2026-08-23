@@ -172,6 +172,8 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
         emit avisoPedido(T(Txt::sesion_salidaCopiada));
     });
     connect(m_campo, &CampoBusqueda::cerrarPedido, this, [this] {
+        // Con una macro corriendo, Escape la corta y no cierra nada.
+        if (seLoLlevoLaMacro()) return;
         // Eligiendo dónde abrir algo, Escape se vuelve a la lista: quien lo
         // pulsa quiere deshacer el Ctrl+Enter, no irse de Lemon.
         if (m_modo == Modo::Destinos) {
@@ -907,6 +909,18 @@ void VentanaLemon::aplicarTema(const Tema& tema) {
 
 // ── eventos ─────────────────────────────────────────────────────────────────
 
+// Con una macro corriendo, Escape la corta y la ventana se queda: es lo mismo
+// que hace con un comando en marcha. Cerrar Lemon de paso seria esconder justo
+// lo que acaba de pasar.
+//
+// Quien sabe si hay alguna es la aplicacion, no la ventana: aqui solo se
+// pregunta.
+bool VentanaLemon::seLoLlevoLaMacro() {
+    bool seCorto = false;
+    emit cortarLaMacroPedido(&seCorto);
+    return seCorto;
+}
+
 void VentanaLemon::keyPressEvent(QKeyEvent* e) {
     // Las del portapapeles, solo dentro de el.
     if (m_modo == Modo::Portapapeles) {
@@ -936,6 +950,7 @@ void VentanaLemon::keyPressEvent(QKeyEvent* e) {
     }
     if (e->key() == Qt::Key_Escape) {
         e->accept();
+        if (seLoLlevoLaMacro()) return;
         ocultar();
         return;
     }

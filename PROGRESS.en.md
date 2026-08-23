@@ -1488,4 +1488,124 @@ Checked against the MSI's file table, not against the intention:
 
 `lemon-indexador.exe` does go in, since Lemon launches it.
 
+---
+
+## Phase 2.1 — The interpreter in its process
+
+Lua goes in, shut in, in a process that has no hands. With no verbs at all yet:
+that is 2.2.
+
+### Lua, and how it is checked that it is Lua
+
+**5.4.8**, from the official tarball. The SHA-256 is written down in
+`third_party/lua/PROCEDENCIA.md` and **matches the one lua.org publishes**, not
+just the one on the file that arrived: a dependency downloaded without checking
+is a dependency someone can swap on the way.
+
+But writing down the tarball's sum is good for the day it is downloaded. For
+every other day there is `sumas.txt`, with the SHA-256 of each of the sixty
+files, and `PruebaLua::lasFuentesSonLasQueSeBajaron`, which recomputes them on
+every run and names the one that changed. And the other way round too: a file
+that turns up unlisted fails the test, so a new one cannot slip in.
+
+**`lua.c` and `luac.c` stay out** —they are the console interpreter and the
+compiler, they are not needed and they bring a `main`— and there is a test
+watching. `LICENSE` goes alongside and not buried, which is where you look when
+preparing the package; the tarball does not carry a loose one, so it comes out of
+`lua.h` as it is.
+
+### The bill, measured
+
+| | |
+|---|---|
+| files | **60**: 32 of code and 28 headers |
+| the whole `lemon-macro.exe`, Lua inside | **215 KB** |
+| what Lua adds to `lemon.exe` | **0 bytes** |
+
+§3 said "about 30 files, ~250 KB in the executable". The files are 32 of code (60
+counting headers) and the whole executable stays at 215 KB, under the estimate.
+
+**And the zero on the third row is a decision, not a coincidence.** §3 said Lua
+is compiled inside `core`; here **only `lemon-macro.exe` links it**. The window
+does not need an interpreter: the macro runs in another process. It is the same
+argument that left `Qt6::Network` out of `lemon-core` —what is linked ends up
+getting used— and it also makes the shutting-in real: `lemon-macro.exe` **does
+not link `lemon-core`**, so it does not have the index open, it does not know
+where the settings live and it has nothing to touch anything with.
+
+(`lemon.exe` does grow by 26 KB, but that is the bridge that launches it and the
+new texts, not Lua.)
+
+### The shutting in, and how it is tested
+
+The eighth rule applied to the macro's process **cannot be demonstrated by a code
+sweep**: Lua brings `io`, `os` and `require` in its own source, and `third_party`
+is excluded from `tst_sin_internet.cpp`'s sweep —and rightly excluded—. The only
+thing that says what really ended up inside is asking the interpreter once it is
+built.
+
+And it is asked **by what is there, not by what is missing**. Checking that six
+names are `nil` lets through the seventh nobody thought of: it is the
+hand-written list again, one level further in. The test walks the whole table of
+globals and compares the **set** with its own, written in the test and not taken
+from the code it tests.
+
+> **And the seventh turned up on the first run: `warn`.** Lua 5.4 brings it in
+> `base` and it writes to the process's error output, which is a second channel
+> behind the NDJSON's back. It was not on my list and it had not occurred to me
+> to look for it. Out.
+
+With its canary: an extra global is put in by hand, it is checked that the
+comparison catches it **and names it**, and it is taken out again. A security
+test that has never been seen to fail is not a test.
+
+And one by one, in case somebody one day widens the set without looking at what
+they are widening: `io`, `os`, `require`, `package`, `dofile`, `loadfile`,
+`load`, `loadstring`, `debug` —and `string.dump`, which is `load`'s partner: it
+dumps a function to bytecode, which is how you escape Lua when you escape it—.
+
+**The test's second finding: a macro could leave globals behind** for the next
+one. It would never have happened today because each macro has its own process,
+but that is a coincidence of how it is put together, not a guarantee. Now each
+run has an environment of its own, which looks at the globals to read and keeps
+them to itself to write.
+
+### Cutting, and the cap
+
+A hook every thousand instructions looks at whether somebody asked to stop or
+whether the time ran out. A thousand is cheap —it does not show on a macro that
+is working— and fine enough: an empty loop does millions per second, so Escape is
+attended to at once.
+
+The cap is **thirty minutes** by default, as §11.3 says.
+
+*A decision of our own, and it came from seeing it fail:* **closing the input
+does not cut the macro.** It did, and that broke a launcher that writes the macro
+and closes its end, which is perfectly legitimate. EOF means "no more orders are
+coming", not "abandon the work". That a Lemon that goes away takes the macro it
+left running with it is its business —it kills the process— and it is written in
+§11.3.
+
+### Measured
+
+| | |
+|---|---|
+| a macro that adds, end to end | **499 ms** |
+| cutting an infinite loop with Escape | **44 ms** |
+| a 2 s cap cuts at | **2 001 ms** |
+| tests | **434 green**, with the way out to the internet cut off too |
+| interface cases | **12**, two new |
+
+### A fault found by the interface case
+
+The first attempt said "there is already a macro running" on the second macro of
+the same case. The bridge looked at whether the **process** had died, and between
+the macro giving its ending and the process closing a few milliseconds pass: in
+that gap it refused the next one. Now it looks at whether the **macro** finished.
+
+And the second: **Escape cut nothing.** The check was in the window's
+`keyPressEvent`, and Escape leaves through the search field —which has the focus
+almost always— and never reached it. Both paths now look at the same thing.
+
+Both were caught by the interface case, not by me reading code.
 

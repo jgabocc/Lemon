@@ -33,9 +33,11 @@ find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Svg Test Multimedia Co
 enable_testing()
 
 add_subdirectory(third_party/sqlite)
+add_subdirectory(third_party/lua)
 add_subdirectory(core)
 add_subdirectory(app)
 add_subdirectory(cli)
 add_subdirectory(indexador)
+add_subdirectory(macro)
 add_subdirectory(wiki)
 add_subdirectory(tests)

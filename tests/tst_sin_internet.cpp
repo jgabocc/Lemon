@@ -26,10 +26,42 @@ namespace {
 
 QString raizDelProyecto() { return QString::fromUtf8(LEMON_FUENTES); }
 
-// Las carpetas del proyecto. `third_party` no: SQLite es de otros y no se
-// modifica aquí; lo que importa es que Lemon no lo use para salir, y Lemon no
-// tiene con qué.
-const char* const kCarpetas[] = {"core", "app", "cli", "indexador", "wiki"};
+// Las carpetas del proyecto **no se escriben aquí**. Se leen del `CMakeLists.txt`
+// de la raíz, que es donde de verdad se declara qué compone Lemon.
+//
+// Estaban escritas a mano, y era el mismo agujero que esta prueba dice evitar
+// dos párrafos más arriba: se libró de una lista de archivos y se quedó con una
+// de carpetas. Una carpeta nueva —el proceso de las macros, sin ir más lejos—
+// no la recorría nadie, y la prueba seguía en verde diciendo que había mirado
+// todo. Lo que se le añada a Lemon a partir de ahora entra solo.
+//
+// `third_party` se queda fuera: es código de otros y no se modifica aquí. Lo que
+// importa es que Lemon no lo use para salir, y Lemon no tiene con qué.
+QStringList carpetasDelProyecto() {
+    QFile cmake(QDir(raizDelProyecto()).filePath(QStringLiteral("CMakeLists.txt")));
+    if (!cmake.open(QIODevice::ReadOnly)) return {};
+
+    const QString texto = QString::fromUtf8(cmake.readAll());
+    static const QRegularExpression kSubdirectorio(
+        QStringLiteral(R"(add_subdirectory\s*\(\s*([^\s\)]+)\s*\))"));
+
+    QStringList carpetas;
+    auto it = kSubdirectorio.globalMatch(texto);
+
+    while (it.hasNext()) {
+        const QString carpeta = it.next().captured(1);
+
+        // `tests` tampoco: nombra lo prohibido a propósito, que es de lo que va.
+        if (carpeta.startsWith(QLatin1String("third_party")) ||
+            carpeta == QLatin1String("tests")) {
+            continue;
+        }
+
+        carpetas.append(carpeta);
+    }
+
+    return carpetas;
+}
 
 // Lo que sacaría algo del equipo. Se busca por lo que se escribe, no por lo que
 // se importa: un `#include` se puede omitir con un forward declaration, pero
@@ -87,18 +119,45 @@ class PruebaSinInternet : public QObject {
     Q_OBJECT
 
 private slots:
+    void seRecorreTodoLoQueCompoLemon();
     void elCodigoNoTieneNiUnaLineaDeRed();
     void laTuberiaConNombreEsLoUnicoQueSeParece();
     void nadieSeTraeElModuloDeRedSinNecesitarlo();
 };
 
+// Que la lista de carpetas siga saliendo de donde tiene que salir.
+//
+// Sin esto, un `CMakeLists.txt` que dejara de leerse dejaría la lista vacía y la
+// prueba de abajo pasaría habiendo mirado cero archivos. La comprobación de que
+// miró más de cincuenta lo taparía a medias; esto lo dice claro.
+void PruebaSinInternet::seRecorreTodoLoQueCompoLemon() {
+    const QStringList carpetas = carpetasDelProyecto();
+
+    QVERIFY2(!carpetas.isEmpty(),
+             "no se pudo leer qué carpetas componen Lemon del CMakeLists de la raíz");
+
+    for (const QString& carpeta : carpetas) {
+        const QString donde = QDir(raizDelProyecto()).filePath(carpeta);
+        QVERIFY2(QDir(donde).exists(),
+                 qPrintable(QStringLiteral("el CMakeLists nombra '%1' y no está")
+                                .arg(carpeta)));
+    }
+
+    // Las que había escritas a mano siguen estando: si alguna desapareciera de
+    // la lista automática, esto lo diría en lugar de dejar de mirarla en silencio.
+    for (const char* imprescindible : {"core", "app", "cli", "indexador"}) {
+        QVERIFY2(carpetas.contains(QString::fromLatin1(imprescindible)),
+                 qPrintable(QStringLiteral("'%1' dejó de recorrerse")
+                                .arg(QString::fromLatin1(imprescindible))));
+    }
+}
+
 void PruebaSinInternet::elCodigoNoTieneNiUnaLineaDeRed() {
     QStringList culpables;
     int mirados = 0;
 
-    for (const char* carpeta : kCarpetas) {
-        const QString donde =
-            QDir(raizDelProyecto()).filePath(QString::fromLatin1(carpeta));
+    for (const QString& carpeta : carpetasDelProyecto()) {
+        const QString donde = QDir(raizDelProyecto()).filePath(carpeta);
         QDirIterator it(donde,
                         {QStringLiteral("*.cpp"), QStringLiteral("*.h"),
                          QStringLiteral("*.ps1")},
@@ -132,9 +191,8 @@ void PruebaSinInternet::elCodigoNoTieneNiUnaLineaDeRed() {
 void PruebaSinInternet::laTuberiaConNombreEsLoUnicoQueSeParece() {
     QStringList fuera;
 
-    for (const char* carpeta : kCarpetas) {
-        const QString donde =
-            QDir(raizDelProyecto()).filePath(QString::fromLatin1(carpeta));
+    for (const QString& carpeta : carpetasDelProyecto()) {
+        const QString donde = QDir(raizDelProyecto()).filePath(carpeta);
         QDirIterator it(donde, {QStringLiteral("*.cpp"), QStringLiteral("*.h")},
                         QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext()) {

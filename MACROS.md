@@ -4,7 +4,9 @@ Especificación de la siguiente fase de Lemon, la primera después de las diez d
 primer documento. Vale la misma regla: si algo no está aquí, se pregunta antes de
 inventarlo.
 
-Este documento describe **qué se va a construir y por qué**. Todavía no hay código.
+Este documento describe **qué se va a construir y por qué**. La subfase **2.1
+está hecha** —el intérprete en su proceso, encerrado, sin ningún verbo—; de la
+2.2 en adelante todavía no hay código.
 
 ---
 
@@ -369,7 +371,7 @@ la siguiente.
 
 | | qué | acepta cuando |
 |---|---|---|
-| **2.1** | El intérprete en su proceso, sin ningún verbo. Lee una macro, la ejecuta, cuenta por NDJSON, se deja cortar. | Una macro que solo suma números da su resultado en la ventana. Un bucle infinito se corta con Escape y Lemon no se entera. |
+| ~~**2.1**~~ **Hecha** | El intérprete en su proceso, sin ningún verbo. Lee una macro, la ejecuta, cuenta por NDJSON, se deja cortar. | ~~Una macro que solo suma números da su resultado en la ventana. Un bucle infinito se corta con Escape y Lemon no se entera.~~ Los dos, como casos de interfaz. `PROGRESS.md`. |
 | **2.2** | Los verbos de leer y de actuar. La tubería de ida y vuelta. | El ejemplo de ordenar las descargas funciona de principio a fin. |
 | **2.3** | Los permisos: declararlos, pedirlos, guardarlos, hacerlos cumplir. | Una macro sin permiso de borrar que llama a `a_la_papelera` se corta con un mensaje que se entiende. |
 | **2.4** | Guardarlas, verlas entre los favoritos, lanzarlas con alias. | Se crea una macro, se le pone alias, se escribe el alias y corre. |

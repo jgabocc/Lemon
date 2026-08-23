@@ -4,8 +4,9 @@ The specification for Lemon's next phase, the first after the ten in the origina
 document. The same rule applies: if something is not here, you ask before making
 it up.
 
-This document describes **what is going to be built and why**. There is no code
-yet.
+This document describes **what is going to be built and why**. Subphase **2.1 is
+done** —the interpreter in its process, shut in, with no verbs at all—; from 2.2
+onwards there is no code yet.
 
 ---
 
@@ -373,7 +374,7 @@ to the next.
 
 | | what | accepted when |
 |---|---|---|
-| **2.1** | The interpreter in its process, with no verbs at all. It reads a macro, runs it, reports over NDJSON, lets itself be cut. | A macro that only adds numbers gives its result in the window. An infinite loop is cut with Escape and Lemon does not notice. |
+| ~~**2.1**~~ **Done** | The interpreter in its process, with no verbs at all. It reads a macro, runs it, reports over NDJSON, lets itself be cut. | ~~A macro that only adds numbers gives its result in the window. An infinite loop is cut with Escape and Lemon does not notice.~~ Both, as interface cases. `PROGRESS.en.md`. |
 | **2.2** | The reading and acting verbs. The pipe there and back. | The sort-the-downloads example works from beginning to end. |
 | **2.3** | The permissions: declaring them, asking for them, saving them, enforcing them. | A macro without delete permission that calls `trash` is cut with a message that makes sense. |
 | **2.4** | Saving them, seeing them among the favourites, launching them with an alias. | A macro is created, given an alias, the alias is typed and it runs. |

@@ -190,6 +190,17 @@ signals:
     void configuracionPedida();
     void ajusteCambiado(const QString& clave, const QVariant& valor);
     void revisionIndicePedida();
+    // Escape con una macro en marcha la corta, y no cierra nada. Quien
+    // sabe si hay alguna es la aplicacion, no la ventana.
+    void cortarLaMacroPedido(bool* seCorto);
+
+private:
+    // Escape pasa por dos sitios: el campo de búsqueda lo atiende cuando
+    // tiene el foco -que es casi siempre- y la ventana cuando no. Los dos
+    // tienen que mirar lo mismo antes de cerrar nada.
+    bool seLoLlevoLaMacro();
+
+signals:
     // En el portapapeles: fijar o soltar, editar, y quitar lo elegido.
     void fijarPedido();
     void editarPedido();

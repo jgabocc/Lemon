@@ -107,6 +107,7 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
     if (que == QLatin1String("ui")) return atenderUnPaso(orden);
     if (que == QLatin1String("index")) return atenderIndice(orden);
     if (que == QLatin1String("clip")) return atenderPortapapeles(orden);
+    if (que == QLatin1String("macro")) return atenderMacros(orden);
     if (que == QLatin1String("run") || que == QLatin1String("session"))
         return atenderComandos(orden);
     if (que == QLatin1String("config")) return atenderConfiguracion(orden);
@@ -825,6 +826,38 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                                           : QDir(junto).filePath(valor);
                 return sembrarParaPruebas(donde, porque);
             }
+            if (verbo == QLatin1String("macro")
+                || verbo == QLatin1String("macro-start")) {
+                // Correr una macro de verdad, en su proceso de verdad. Con
+                // `macro` se espera a que acabe; con `macro-start` se deja
+                // corriendo, que es lo que hace falta para probar que Escape la
+                // corta.
+                Peticion p;
+                p.nombre = QStringLiteral("macro");
+                p.argumentos = {QStringLiteral("run")};
+                p.opciones.insert(QStringLiteral("source"), valor);
+                if (verbo == QLatin1String("macro-start")) {
+                    asegurarElProcesoDeMacro();
+                    if (m_macro->hayAlgoCorriendo()) {
+                        *porque = QStringLiteral("ya hay una macro corriendo");
+                        return false;
+                    }
+                    decirEnLaVentana(T(Txt::macro_corriendo));
+                    if (!m_macro->correr(valor)) {
+                        *porque = QStringLiteral("no arranco la macro");
+                        return false;
+                    }
+                    *leido = QStringLiteral("corriendo");
+                    return true;
+                }
+                const Respuesta r = atenderMacros(p);
+                *leido = r.texto;
+                if (r.codigo != salida::bien) {
+                    *porque = r.texto;
+                    return false;
+                }
+                return true;
+            }
             if (verbo == QLatin1String("clipboard")) {
                 // El portapapeles se abre con un atajo global, y un atajo global
                 // no se puede inyectar en un widget: lo atiende Windows. Sin
@@ -1298,6 +1331,160 @@ Respuesta AplicacionLemon::atenderComandos(const Peticion& orden) {
 }
 
 // ── configuración ───────────────────────────────────────────────────────────
+
+// ── macros ──────────────────────────────────────────────────
+//
+// De la subfase 2.1 esta lo que hay: correr una macro escrita a mano, cortarla,
+// y preguntar si hay alguna. Correrlas por su nombre llega en la 2.4.
+
+void AplicacionLemon::asegurarElProcesoDeMacro() {
+    if (m_macro) return;
+    m_macro = std::make_unique<PuenteDeMacro>(this);
+
+    // Todo lo que la macro cuenta sale por el pie de la ventana. Nada de avisos
+    // del sistema: la regla 4 sigue mandando.
+    connect(m_macro.get(), &PuenteDeMacro::termino, this,
+            [this](const QString& valor, qint64 ms) {
+                decirEnLaVentana(valor.isEmpty()
+                                     ? QString(F(Txt::macro_hecha)
+                                                   .con(QStringLiteral("ms"), ms))
+                                     : QString(F(Txt::macro_hechaCon)
+                                                   .con(QStringLiteral("valor"), valor)));
+            });
+    connect(m_macro.get(), &PuenteDeMacro::fallo, this,
+            [this](const QString& porque, int linea, qint64) {
+                decirEnLaVentana(
+                    linea > 0 ? QString(F(Txt::macro_falloEnLinea)
+                                            .con(QStringLiteral("n"), linea)
+                                            .con(QStringLiteral("porque"), porque))
+                              : QString(F(Txt::macro_fallo)
+                                            .con(QStringLiteral("porque"), porque)));
+            });
+    connect(m_macro.get(), &PuenteDeMacro::cortada, this,
+            [this](qint64) { decirEnLaVentana(T(Txt::macro_cortada)); });
+    connect(m_macro.get(), &PuenteDeMacro::seAgotoElTiempo, this,
+            [this](qint64) { decirEnLaVentana(T(Txt::macro_seAgoto)); });
+    connect(m_macro.get(), &PuenteDeMacro::averia, this,
+            [this](const QString& texto) { decirEnLaVentana(texto); });
+}
+
+bool AplicacionLemon::hayMacroCorriendo() const {
+    return m_macro && m_macro->hayAlgoCorriendo();
+}
+
+bool AplicacionLemon::cortarLaMacro() {
+    if (!hayMacroCorriendo()) return false;
+    m_macro->cortar();
+    return true;
+}
+
+Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
+    const QString que = orden.argumentos.value(0);
+
+    if (que == QLatin1String("status")) {
+        QJsonObject datos;
+        datos.insert(QStringLiteral("running"), hayMacroCorriendo());
+        datos.insert(QStringLiteral("hasProcess"), PuenteDeMacro::hayProceso());
+        return Respuesta::ok(hayMacroCorriendo() ? T(Txt::macro_corriendo)
+                                                 : T(Txt::macro_cortada),
+                             datos);
+    }
+
+    if (que == QLatin1String("stop")) {
+        return Respuesta::ok(cortarLaMacro() ? T(Txt::macro_cortada)
+                                             : T(Txt::macro_cortada));
+    }
+
+    if (que != QLatin1String("run"))
+        return Respuesta::error(
+            F(Txt::cli_seUsa).con(
+                QStringLiteral("como"),
+                QStringLiteral("lemon macro run --source <lua> | stop | status")),
+            salida::malEscrito);
+
+    const QString fuente = orden.valor(QStringLiteral("source"));
+    if (fuente.trimmed().isEmpty())
+        return Respuesta::error(
+            F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                                  QStringLiteral("lemon macro run --source <lua>")),
+            salida::malEscrito);
+
+    asegurarElProcesoDeMacro();
+
+    // Una a la vez, y la segunda se rechaza. Una cola con la ventana cerrada
+    // arrancaria sola mas tarde, en un momento que nadie eligio (`MACROS.md`
+    // §11.3).
+    if (hayMacroCorriendo())
+        return Respuesta::error(T(Txt::macro_yaHayUna), salida::fallo);
+
+    decirEnLaVentana(T(Txt::macro_corriendo));
+
+    // Se espera aqui a que termine: quien llamo desde la consola espera el
+    // resultado, no un «ya te avisare».
+    QString valor, porque;
+    int linea = 0;
+    qint64 cuanto = 0;
+    bool acabo = false, bien = false, cortada = false, agotada = false;
+
+    QEventLoop espera;
+    const auto c1 = connect(m_macro.get(), &PuenteDeMacro::termino, &espera,
+                            [&](const QString& v, qint64 ms) {
+                                valor = v; cuanto = ms; bien = true; acabo = true;
+                                espera.quit();
+                            });
+    const auto c2 = connect(m_macro.get(), &PuenteDeMacro::fallo, &espera,
+                            [&](const QString& p, int l, qint64 ms) {
+                                porque = p; linea = l; cuanto = ms; acabo = true;
+                                espera.quit();
+                            });
+    const auto c3 = connect(m_macro.get(), &PuenteDeMacro::cortada, &espera,
+                            [&](qint64 ms) {
+                                cuanto = ms; cortada = true; acabo = true;
+                                espera.quit();
+                            });
+    const auto c4 = connect(m_macro.get(), &PuenteDeMacro::seAgotoElTiempo, &espera,
+                            [&](qint64 ms) {
+                                cuanto = ms; agotada = true; acabo = true;
+                                espera.quit();
+                            });
+    const auto c5 = connect(m_macro.get(), &PuenteDeMacro::averia, &espera,
+                            [&](const QString& t) {
+                                porque = t; acabo = true; espera.quit();
+                            });
+
+    if (!m_macro->correr(fuente)) {
+        disconnect(c1); disconnect(c2); disconnect(c3); disconnect(c4); disconnect(c5);
+        return Respuesta::error(T(Txt::macro_noArranco), salida::fallo);
+    }
+    if (!acabo) espera.exec();
+    disconnect(c1); disconnect(c2); disconnect(c3); disconnect(c4); disconnect(c5);
+
+    QJsonObject datos;
+    datos.insert(QStringLiteral("ms"), cuanto);
+    if (bien) {
+        if (!valor.isEmpty()) datos.insert(QStringLiteral("value"), valor);
+        return Respuesta::ok(valor.isEmpty()
+                                 ? QString(F(Txt::macro_hecha)
+                                               .con(QStringLiteral("ms"), cuanto))
+                                 : valor,
+                             datos);
+    }
+    if (cortada) {
+        datos.insert(QStringLiteral("cut"), true);
+        return Respuesta::error(T(Txt::macro_cortada), salida::fallo);
+    }
+    if (agotada) {
+        datos.insert(QStringLiteral("timedout"), true);
+        return Respuesta::error(T(Txt::macro_seAgoto), salida::fallo);
+    }
+    if (linea > 0) datos.insert(QStringLiteral("line"), linea);
+    return Respuesta::error(linea > 0
+                                ? QString(F(Txt::macro_falloEnLinea)
+                                              .con(QStringLiteral("n"), linea)
+                                              .con(QStringLiteral("porque"), porque))
+                                : porque,
+                            salida::fallo);
+}
 
 Respuesta AplicacionLemon::atenderConfiguracion(const Peticion& orden) {
     const QString que = orden.argumentos.value(0);

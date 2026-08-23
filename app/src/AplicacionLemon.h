@@ -22,6 +22,7 @@
 #include "lemon/plataforma/AtajoGlobal.h"
 #include "lemon/plataforma/TemaSistema.h"
 #include "lemon/plataforma/Volumenes.h"
+#include "PuenteDeMacro.h"
 
 class QProcess;
 class QThread;
@@ -113,6 +114,7 @@ private:
     Respuesta atenderIndice(const Peticion& orden);
     Respuesta atenderPortapapeles(const Peticion& orden);
     Respuesta atenderComandos(const Peticion& orden);
+    Respuesta atenderMacros(const Peticion& orden);
     Respuesta atenderConfiguracion(const Peticion& orden);
     Respuesta atenderRevision(const Peticion& orden);
     // De «#3» a la ruta que ocupaba ese sitio en la última búsqueda.
@@ -210,6 +212,19 @@ private:
     int m_faltaPorLeer = 0;
 
     std::unique_ptr<PuentePowerShell> m_puente;
+
+    // El proceso donde corre una macro. Se monta la primera vez que hace
+    // falta: quien no use macros no paga por ellas.
+    std::unique_ptr<PuenteDeMacro> m_macro;
+    void asegurarElProcesoDeMacro();
+
+public:
+    // ¿Hay una macro en marcha? Es lo que mira Escape antes de cerrar nada.
+    bool hayMacroCorriendo() const;
+    // Corta la macro que esté corriendo. Devuelve si había alguna.
+    bool cortarLaMacro();
+
+private:
     // Por dónde va el usuario recorriendo el historial con las flechas.
     int m_dondeDelHistorial = -1;
     QString m_loQueEstabaEscribiendo;

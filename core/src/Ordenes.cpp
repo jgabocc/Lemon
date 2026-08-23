@@ -167,6 +167,19 @@ QList<DefinicionOrden> construirCatalogo() {
                QStringLiteral("lemon ui read footer"),
                QStringLiteral("lemon ui state --json")}});
 
+    // ── macros ────────────────────────────────────────
+    //
+    // De la subfase 2.1 solo está lo que hay: correr una macro escrita a mano y
+    // cortarla. Correrlas **por su nombre** es la 2.4, cuando existan guardadas.
+    c.append({QStringLiteral("macro"), T(Txt::ayuda_macro),
+              QStringLiteral("lemon macro run --source <lua> | stop | status"), 1, 1,
+              {conValor(QStringLiteral("source"), T(Txt::ayuda_source),
+                        QStringLiteral("lua")),
+               enJson()},
+              {QStringLiteral("lemon macro run --source \"2+2\""),
+               QStringLiteral("lemon macro status --json"),
+               QStringLiteral("lemon macro stop")}});
+
     // ── comandos ────────────────────────────────────────────────────────
     c.append({QStringLiteral("run"), T(Txt::ayuda_run),
               QStringLiteral("lemon run \"<command>\" [--stream]"), 1, 1,
@@ -228,6 +241,7 @@ QHash<QString, QStringList> aliasDeLasOrdenes() {
         {QStringLiteral("fav"), {QStringLiteral("favoritos")}},
         {QStringLiteral("destinations"), {QStringLiteral("destinos")}},
         {QStringLiteral("test"), {QStringLiteral("prueba")}},
+        {QStringLiteral("macro"), {QStringLiteral("macros")}},
         {QStringLiteral("clip"), {QStringLiteral("portapapeles")}},
         {QStringLiteral("index"), {QStringLiteral("indice")}},
         {QStringLiteral("install"), {QStringLiteral("instalar")}},

@@ -590,3 +590,18 @@ cli.casoRoto = {porque}
 
 # ── what a test case says when it fails ───────────────────────────────────────
 prueba.abririaCon = the selected item would open with «{con}», and «{esperado}» was expected
+
+# ── macros ────────────────────────────────────────────────────────
+macro.noHayProceso = A piece of Lemon is missing and macros cannot run.
+macro.noArranco = The macro could not be started.
+macro.seCayo = The macro stopped on its own and did not say why.
+macro.corriendo = Running the macro…  Escape cuts it.
+macro.hecha = Done, in {ms} ms
+macro.hechaCon = {valor}
+macro.cortada = Macro cut.
+macro.seAgoto = The macro had been running too long and stopped.
+macro.fallo = {porque}
+macro.falloEnLinea = Line {n}: {porque}
+macro.yaHayUna = There is already a macro running. Escape cuts it.
+ayuda.macro = Runs a macro
+ayuda.source = The macro code, as it is
