@@ -1,0 +1,19 @@
+# Lo que hay en un servidor sale entre los resultados **y dice que esta ahi**.
+#
+# No dice una letra de unidad: `Z:` es un nombre de este equipo y de hoy, y la
+# misma carpeta es `Y:` en el de al lado. El usuario ve «en el servidor», que es
+# la quinta regla.
+#
+# La carpeta es de verdad y se llega a ella por una ruta UNC de verdad -el
+# recurso de bucle local-, asi que son las mismas llamadas y el mismo redirector
+# que con un servidor: sin tabla maestra y sin diario, que es lo que obliga a
+# tener un segundo motor.
+name: Lo que esta en un servidor sale y dice que esta en el servidor
+steps:
+  # Crea la carpeta por UNC y la apunta como carpeta de red: la ruta depende de
+  # este equipo y un caso no puede escribirla.
+  - fake-share
+  # El motor barre en su proceso; la ventana no se queda esperando a la red.
+  - type: "acta-del-servidor"
+  - wait: list/row[name="acta-del-servidor.txt"] --timeout 20000
+  - assert: list/row[name="acta-del-servidor.txt"] exists

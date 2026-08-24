@@ -131,6 +131,13 @@ struct Resultado {
     int resalteDesde = -1;
     int resalteLargo = 0;
     bool favorito = false;
+    // Lo que vino de un recurso de red que ahora mismo no contesta.
+    //
+    // **No se esconde: se marca.** Lo que hay en el servidor sigue ahí, es el
+    // servidor el que no está, y borrarlo del índice dejaría a alguien sin sus
+    // resultados por un cable suelto. Quien lo marca es Lemon, después de
+    // buscar: el buscador no sabe qué hay conectado, ni tiene por qué.
+    bool noDisponible = false;
 
     // El alias con el que se encontró, si fue por un alias. Se enseña para que
     // quede claro por qué sale algo que no se llama como lo escrito.

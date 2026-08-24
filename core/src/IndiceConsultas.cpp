@@ -3,6 +3,7 @@
 //
 // Va en un archivo aparte de `Indice.cpp` solo por tamaño: es la misma clase.
 #include <QDateTime>
+#include <QDir>
 #include <QStringList>
 #include <QTimeZone>
 
@@ -789,8 +790,8 @@ bool Indice::anadirSuelta(const Entrada& e) {
                            "INSERT OR REPLACE INTO entradas"
                            " (volumen, ruta, nombre, nombre_plegado, extension, tamano,"
                            "  elementos, creado, modificado, tipo, ref, ref_padre, sistema,"
-                           "  ruta_hash)"
-                           " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                           "  ruta_hash, origen)"
+                           " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                            -1, &s, nullptr) != SQLITE_OK) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
         return false;
@@ -815,6 +816,7 @@ bool Indice::anadirSuelta(const Entrada& e) {
     sqlite3_bind_int64(s, 12, static_cast<sqlite3_int64>(e.refPadre));
     sqlite3_bind_int(s, 13, e.sistema ? 1 : 0);
     sqlite3_bind_int64(s, 14, static_cast<sqlite3_int64>(numeroDeLaRuta(e.ruta)));
+    ligarTexto(s, 15, e.origen);
 
     const bool ok = sqlite3_step(s) == SQLITE_DONE;
     if (!ok) m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
@@ -850,6 +852,27 @@ bool Indice::quitarPorRef(const QString& volumen, quint64 ref) {
     const int cambios = sqlite3_changes(m_db);
     sqlite3_finalize(s);
     return ok && cambios > 0;
+}
+
+// Por su ruta, que es lo unico que identifica algo en un recurso de red: los
+// numeros de referencia son de NTFS y por SMB no llegan.
+bool Indice::quitarPorRuta(const QString& ruta) {
+    if (!m_db) return false;
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(
+            m_db, "DELETE FROM entradas WHERE ruta_hash = ? AND ruta = ?", -1, &s,
+            nullptr)
+        != SQLITE_OK)
+        return false;
+
+    const QString nativa = QDir::toNativeSeparators(ruta);
+    sqlite3_bind_int64(s, 1, static_cast<sqlite3_int64>(Indice::numeroDeLaRuta(nativa)));
+    const QByteArray b = nativa.toUtf8();
+    sqlite3_bind_text(s, 2, b.constData(), b.size(), SQLITE_TRANSIENT);
+
+    const bool bien = sqlite3_step(s) == SQLITE_DONE;
+    sqlite3_finalize(s);
+    return bien;
 }
 
 // Los números de las entradas que cuelgan de una carpeta, ella incluida.

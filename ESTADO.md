@@ -21,8 +21,8 @@ Con el tiempo se le fueron sumando cosas que no estaban en el plan y que hoy son
 parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
 pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
-**En números:** 44 archivos de pruebas con **509 pruebas** que pasan, 27 opciones
-de configuración, 27 órdenes de consola, 604 textos en dos idiomas, y 31 casos de
+**En números:** 45 archivos de pruebas con **515 pruebas** que pasan, 29 opciones
+de configuración, 27 órdenes de consola, 610 textos en dos idiomas, y 32 casos de
 interfaz que manejan la ventana de verdad —uno por cada modo, más 3 que tienen
 que fallar—.
 

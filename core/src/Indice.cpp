@@ -55,12 +55,13 @@ Entrada leerEntrada(sqlite3_stmt* s) {
     e.ref = static_cast<quint64>(sqlite3_column_int64(s, 10));
     e.refPadre = static_cast<quint64>(sqlite3_column_int64(s, 11));
     e.sistema = sqlite3_column_int(s, 12) != 0;
+    e.origen = textoDe(s, 13);
     return e;
 }
 
 constexpr const char* kColumnas =
     "id, volumen, ruta, nombre, extension, tamano, elementos, creado, "
-    "modificado, tipo, ref, ref_padre, sistema";
+    "modificado, tipo, ref, ref_padre, sistema, origen";
 
 }  // namespace
 
@@ -449,6 +450,14 @@ bool Indice::crearEsquema() {
             ponerLosNumerosDeRuta();
     }
 
+    // Las entradas de antes no saben de donde salieron: todas eran de este
+    // equipo. Se anade la columna con el valor que ya tenian -vacio- y no hace
+    // falta rehacer nada ni cambiar la version del esquema.
+    if (hayTabla(QStringLiteral("entradas"))
+        && !hayColumnaEnTabla(QStringLiteral("entradas"), QStringLiteral("origen")))
+        ejecutar(QStringLiteral("ALTER TABLE entradas"
+                                " ADD COLUMN origen TEXT NOT NULL DEFAULT ''"));
+
     // El indice sobre `nombre_plegado` se tira si esta. Tirar un indice no
     // pierde nada -se puede volver a crear en cualquier momento- asi que no
     // hace falta cambiar la version del esquema ni rehacer el indice entero.
@@ -484,7 +493,9 @@ CREATE TABLE IF NOT EXISTS entradas (
   ref            INTEGER NOT NULL,
   ref_padre      INTEGER NOT NULL,
   sistema        INTEGER NOT NULL DEFAULT 0,
-  ruta_hash      INTEGER NOT NULL DEFAULT 0
+  ruta_hash      INTEGER NOT NULL DEFAULT 0,
+  -- De donde salio. Vacio es de este equipo; si no, el recurso de red.
+  origen         TEXT    NOT NULL DEFAULT ''
 );
 
 -- No hay indice sobre `nombre_plegado`, y es a proposito.
@@ -611,8 +622,8 @@ bool Indice::comenzarLote() {
     static constexpr char kSql[] =
         "INSERT OR REPLACE INTO entradas"
         " (volumen, ruta, nombre, nombre_plegado, extension, tamano, elementos,"
-        "  creado, modificado, tipo, ref, ref_padre, sistema, ruta_hash)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+        "  creado, modificado, tipo, ref, ref_padre, sistema, ruta_hash, origen)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
     if (sqlite3_prepare_v2(m_db, kSql, -1, &lote->insertar, nullptr) != SQLITE_OK) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
         ejecutar(QStringLiteral("ROLLBACK"));
@@ -642,6 +653,7 @@ bool Indice::anadir(const Entrada& e) {
     sqlite3_bind_int64(s, 12, static_cast<sqlite3_int64>(e.refPadre));
     sqlite3_bind_int(s, 13, e.sistema ? 1 : 0);
     sqlite3_bind_int64(s, 14, static_cast<sqlite3_int64>(numeroDeLaRuta(e.ruta)));
+    ligarTexto(s, 15, e.origen);
 
     if (sqlite3_step(s) != SQLITE_DONE) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));

@@ -1,6 +1,7 @@
 #include "AplicacionLemon.h"
 
 #include "AnfitrionDeMacro.h"
+#include "PuenteRemoto.h"
 
 #include <QApplication>
 #include <QKeySequence>
@@ -225,6 +226,9 @@ bool AplicacionLemon::arrancar() {
     // «ya se pusieron» vive ahi. Solo la primera vez: quien borre uno no se lo
     // encuentra de vuelta.
     ponerLosEjemplosSiHaceFalta();
+
+    // Y el motor de las unidades de red, si hay carpetas que mirar.
+    arrancarElMotorRemoto();
 
     quizaDarLaBienvenida();
 
@@ -1306,6 +1310,9 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
     // Y las macros marcadas, en su grupo. Van despues de buscar y no dentro del
     // buscador: `lemon-core` no sabe que existen las macros, y no tiene por que.
     meterLasMacrosMarcadas(&r, c.texto.trimmed());
+    // Y lo que venga de un recurso caido, marcado. No escondido: lo que hay en
+    // el servidor sigue ahi.
+    marcarLoQueNoContesta(&r);
     // Una cuenta resuelta se apunta: al abrir Lemon sin escribir nada, lo
     // último que se calculó sigue ahí.
     if (r.hayCuenta)
@@ -1333,6 +1340,57 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
 // solo sale ahí si tú lo pusiste. La estrella se guarda igual que la de todo lo
 // demás —por la ruta de su archivo, en `tuyo.db`— así que no hay una lista
 // aparte de «macros favoritas» que pueda desfasarse.
+// Lo que vino de un recurso que ahora no contesta, marcado.
+//
+// Se recorre lo que se va a ensenar -doscientas filas como mucho- y se pregunta
+// al puente, que **no toca la red**: lleva apuntado lo que el motor le dijo. La
+// llamada de red la hace el otro proceso, que es donde puede tardar.
+void AplicacionLemon::marcarLoQueNoContesta(Resultados* r) const {
+    if (!r || !m_remoto || m_remoto->loQueNoContesta().isEmpty()) return;
+
+    for (Grupo& g : r->grupos)
+        for (Resultado& x : g.filas)
+            if (x.entrada.esRemota() && m_remoto->estaCaido(x.entrada.ruta))
+                x.noDisponible = true;
+}
+
+// El motor de las unidades de red, si hay carpetas que mirar.
+//
+// **No se monta si no hay ninguna**: quien no tenga un servidor no paga un
+// proceso por ello, igual que quien no usa macros no paga el interprete.
+void AplicacionLemon::arrancarElMotorRemoto() {
+    const QStringList carpetas =
+        m_ajustes.valor(QStringLiteral("network.folders")).toStringList();
+
+    if (carpetas.isEmpty()) {
+        if (m_remoto) m_remoto->parar();
+        return;
+    }
+    if (!m_remoto) {
+        m_remoto = std::make_unique<PuenteRemoto>(m_indice, this);
+        connect(m_remoto.get(), &PuenteRemoto::huboCambios, this,
+                [this] { volverABuscar(true); });
+        // Lo que llega del servidor entra en la copia en memoria en el acto: la
+        // copia se rehace entera solo con la ventana cerrada, y un archivo que
+        // aparece en el servidor tiene que poder buscarse ya.
+        connect(m_remoto.get(), &PuenteRemoto::entraron, this,
+                [this](const QList<Entrada>& cuales) {
+                    if (!m_buscador) return;
+                    for (const Entrada& e : cuales) m_buscador->anadirEntrada(e);
+                });
+        connect(m_remoto.get(), &PuenteRemoto::salieron, this,
+                [this](const QList<qint64>& ids) {
+                    if (!m_buscador) return;
+                    for (const qint64 id : ids) m_buscador->quitarEntrada(id);
+                });
+        connect(m_remoto.get(), &PuenteRemoto::cambioLaDisponibilidad, this,
+                [this] { volverABuscar(true); });
+    }
+    m_remoto->establecerLeerElContenido(
+        m_ajustes.activo(QStringLiteral("network.content")));
+    m_remoto->mirar(carpetas);
+}
+
 void AplicacionLemon::meterLasMacrosMarcadas(Resultados* r,
                                              const QString& texto) const {
     if (!r || r->modoPatron) return;   // en modo comodín se buscan archivos
@@ -1592,6 +1650,11 @@ void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant& valo
         } else {
             QMetaObject::invokeMethod(m_vigilante, [this] { m_vigilante->parar(); });
         }
+    } else if (clave == QLatin1String("network.folders")) {
+        // La lista cambio: el motor se reinicia con la nueva. No sabe cambiar
+        // de lista en caliente, y no hace falta que sepa.
+        arrancarElMotorRemoto();
+        volverABuscar(true);
     } else if (clave == QLatin1String("search.permissions")) {
         // Se enciende y se apaga en caliente, y lo guardado se tira: si estaba
         // apagado no hay nada guardado, y si se apaga no vale seguir

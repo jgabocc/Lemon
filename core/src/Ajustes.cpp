@@ -28,6 +28,29 @@ bool validarAtajo(QVariant& v) {
     return true;
 }
 
+// Una lista de carpetas. Desde la consola llega como texto con `;` en medio,
+// que es lo unico que se puede escribir en una linea.
+bool validarLista(QVariant& v) {
+    if (v.typeId() == QMetaType::QStringList) return true;
+
+    // Al leerse del archivo vuelve como lista de variantes, no como lista de
+    // textos: JSON no distingue las dos cosas. Sin esto, un ajuste de lista se
+    // guarda bien y se relee como algo que no es igual a lo que se guardo.
+    if (v.typeId() == QMetaType::QVariantList) {
+        QStringList fuera;
+        for (const QVariant& uno : v.toList())
+            if (!uno.toString().trimmed().isEmpty())
+                fuera.append(QDir::toNativeSeparators(uno.toString().trimmed()));
+        v = fuera;
+        return true;
+    }
+    QStringList fuera;
+    for (const QString& t : v.toString().split(QLatin1Char(';'), Qt::SkipEmptyParts))
+        if (!t.trimmed().isEmpty()) fuera.append(QDir::toNativeSeparators(t.trimmed()));
+    v = fuera;
+    return true;
+}
+
 bool validarBooleano(QVariant& v) {
     if (v.typeId() == QMetaType::Bool) return true;
     const QString texto = v.toString().trimmed().toLower();
@@ -201,6 +224,18 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
     // varios -RDP, VDI, un servidor compartido-, que es donde una ruta que no te
     // corresponde ya cuenta media historia.
     declarar(QStringLiteral("search.permissions"), false, validarBooleano);
+
+    // Las carpetas de red que se miran. **Carpetas concretas, no discos
+    // enteros**: un recurso de empresa tiene millones de archivos que no le
+    // importan a nadie, y meterlos todos seria pagar el escaneo y la memoria de
+    // algo que nunca se busca.
+    //
+    // De fabrica, ninguna: quien tenga un servidor lo dira.
+    declarar(QStringLiteral("network.folders"), QStringList(), validarLista);
+
+    // Y el contenido por dentro, **apagado en remoto**. Leer doscientos gigas
+    // por SMB para buscar dentro no es aceptable; se enciende a sabiendas.
+    declarar(QStringLiteral("network.content"), false, validarBooleano);
 
     for (const QString& c : m_orden) m_valores[c] = m_def[c].porDefecto;
 }

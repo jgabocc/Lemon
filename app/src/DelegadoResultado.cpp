@@ -358,6 +358,20 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
         abajo = comoFecha(r.entrada.modificado);
     }
 
+    // Lo que viene de un servidor lo dice, **y no dice una letra de unidad**.
+    //
+    // `Z:` es un nombre de este equipo y de hoy: la misma carpeta es `Y:` en el
+    // de al lado y no existe en el de mas alla. El usuario ve «en el servidor»,
+    // que es la quinta regla de `Lemon.md` §0.
+    //
+    // Y si el servidor no contesta, se dice **en vez** de la fecha: lo que
+    // importa de esa fila ahora mismo no es cuando se toco, es que no se puede
+    // abrir. La fila sigue estando: es el servidor el que no esta.
+    if (r.noDisponible)
+        abajo = T(Txt::resultado_noDisponible);
+    else if (r.entrada.esRemota() && !r.esMacro())
+        abajo = T(Txt::resultado_enElServidor);
+
     if (!arriba.isEmpty() || !abajo.isEmpty()) {
         const QFont fArriba = Fuentes::datos(tipo::tamano);
         const QFont fAbajo = Fuentes::datos(9);

@@ -2614,3 +2614,90 @@ underneath it.
 the firewall rule needs an administrator console and this one was not—. The tests
 are the same ones; the one that watches that there is not a single line of
 network code, `PruebaSinInternet`, did run and is green.
+
+---
+
+## Phase C — Network drives
+
+On `\\server\share` there is no master file table and no change journal: those
+belong to NTFS and to the local disk, and they do not come over SMB. **A second
+engine** is needed, not a patch on the first one.
+
+### `lemon-remoto.exe`
+
+One more process, sibling to the indexer and the macro bridge, and it **does not
+link `lemon-core`**: it has no index open and does not know where the settings
+live. It walks, listens, and reports what it sees on its output.
+
+It lives apart because of the third rule, which matters most here: **Lemon never
+freezes waiting for the network.** A disk call to a server that is not answering
+blocks for tens of seconds.
+
+Each folder has its own thread, and each thread always does the same:
+
+1. wait for the share to answer,
+2. **sweep it whole** —the reconciliation: while it was away anything could have
+   happened and there is no journal to tell—,
+3. listen with `ReadDirectoryChangesW` while it stays connected,
+4. if it drops, say so and go back to 1.
+
+A notification-buffer overflow —which over SMB has to be assumed— is answered by
+sweeping: the only honest answer when you cannot know what was lost.
+
+### The origin column
+
+`entradas.origen`: empty means this machine, otherwise **the share** and not the
+mapped letter. `Z:` is a name belonging to this machine and to today. The row
+reads "on the server", which is the fifth rule.
+
+### When the server goes away
+
+**Nothing is deleted.** What is on the server is still there; it is the server
+that is not. It is marked, and the row says "the server is not answering" instead
+of the date: what matters about that row right now is not when it was touched, it
+is that it cannot be opened.
+
+### What is configured
+
+**Particular folders, not whole drives.** And searching inside is **off**:
+reading two hundred gigabytes over SMB is not the same as reading them off the
+disk here.
+
+### The fault that cost the afternoon
+
+The engine reported correctly —tested—. The bridge filed correctly —tested—. And
+the index ended up with **a single row per share**.
+
+The table has a unique index on `(volumen, ref)`, where `ref` is the file's NTFS
+reference number. It does not come over SMB, so everything remote arrived with
+`ref = 0`: the same identity for everything, and each new entry **replaced** the
+previous one. No error, no line anywhere.
+
+It was fixed with what does identify something on a network share: **where it
+is**. Remote `ref` is its path's number, which is also stable between sweeps, so a
+reconciliation sweep updates the row instead of duplicating it.
+
+Finding it cost because both halves were green separately. What was missing was
+the test of the seam, and now it is there: *what the engine reports ends up in the
+index*.
+
+### And two more things that turned up
+
+1. **`lemon config set` saved the setting and did not apply it.** It looked like
+   it did not work until somebody restarted Lemon, without saying so.
+2. **A setting that is a list did not come back the same from the file.** JSON
+   does not tell a list of strings from a list of anything else.
+
+### The tests, against a real UNC path
+
+A network engine tested against a local folder proves nothing. The machine's own
+loopback share is used —`\\localhost\C$\…`—, which is real SMB: same calls, same
+redirector, same absence of a journal.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests | **515 green, 0 red** (3 skipped: they need an elevated console) |
+| interface cases | **32**, one new, **0 failed** |
+| from file dropped on the server to row in the window | **106 ms** |

@@ -20,6 +20,7 @@ add_library(lemon-app STATIC
   src/GuionDePruebas.h  src/GuionDePruebas.cpp
   src/VerbosDeMacro.cpp
   src/EjemplosDeMacro.h src/EjemplosDeMacro.cpp
+  src/PuenteRemoto.h    src/PuenteRemoto.cpp
   src/ResaltadorLua.h   src/ResaltadorLua.cpp
   src/EditorDeMacro.h   src/EditorDeMacro.cpp
   src/PanelDeMacros.h   src/PanelDeMacros.cpp

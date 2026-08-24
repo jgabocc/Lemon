@@ -10,6 +10,8 @@
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+
+#include <winnetwk.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <taskschd.h>
@@ -396,6 +398,30 @@ bool abrirEnNavegador(const QString& url, const QString& navegador) {
     Q_UNUSED(url);
     Q_UNUSED(navegador);
     return false;
+#endif
+}
+
+
+// A que recurso apunta una letra conectada.
+//
+// `WNetGetConnectionW` es lo que contesta eso, y contesta vacio para un disco de
+// este equipo. Se guarda el recurso y no la letra porque la letra es un nombre
+// de este equipo y de hoy: la misma carpeta es `Y:` en el de al lado y no existe
+// en el de mas alla.
+QString aQueRecursoApunta(const QString& letra) {
+#ifdef Q_OS_WIN
+    const QString corta = letra.left(2);
+    if (corta.size() != 2 || corta.at(1) != QLatin1Char(':')) return {};
+
+    wchar_t buzon[512];
+    DWORD cuanto = DWORD(std::size(buzon));
+    if (WNetGetConnectionW(reinterpret_cast<LPCWSTR>(corta.utf16()), buzon, &cuanto)
+        != NO_ERROR)
+        return {};
+    return QString::fromWCharArray(buzon);
+#else
+    Q_UNUSED(letra)
+    return {};
 #endif
 }
 

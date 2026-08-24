@@ -23,6 +23,7 @@ class Indice;
 class Interruptor;
 class ListaFavoritos;
 class PanelDeMacros;
+class Chapas;
 class Pastilla;
 class ProveedorIconos;
 class RecuadroCifras;
@@ -55,6 +56,7 @@ public:
 
     // Lo que se enseña en el recuadro de cifras y en las chapas de unidades.
     void refrescarLoIndexado();
+    void refrescarLasCarpetasDeRed();
 
 signals:
     void cerrada();
@@ -97,6 +99,8 @@ private:
     void elegirAtajo(const QString& cual);
     QString loQueMarcaElAtajo() const;
     void elegirUnidades();
+    // Las carpetas de red: se añaden de una en una, con el diálogo de siempre.
+    void elegirCarpetaDeRed();
     // Las reglas de apertura: se enseñan como chapas y se quitan de una en una.
     void refrescarLasReglas();
 
@@ -137,6 +141,8 @@ private:
 
     ListaFavoritos* m_favoritos = nullptr;
     PanelDeMacros* m_macros = nullptr;
+    Pastilla* m_carpetasDeRed = nullptr;
+    Chapas* m_chapasDeRed = nullptr;
     RecuadroCifras* m_cifras = nullptr;
     QWidget* m_chapas = nullptr;
     QWidget* m_reglas = nullptr;

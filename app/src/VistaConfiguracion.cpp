@@ -341,6 +341,34 @@ void VistaConfiguracion::construir() {
                     T(Txt::config_sistema), T(Txt::config_sistema_detalle));
     filaInterruptor(QStringLiteral("index.folderSizes"),
                     T(Txt::config_tamanoCarpetas), T(Txt::config_tamanoCarpetas_detalle));
+    // ── carpetas de red ─────────────────────────────────────────
+    //
+    // **Carpetas concretas, no discos enteros.** Un recurso de empresa tiene
+    // millones de archivos que no le importan a nadie, y traerselos todos seria
+    // pagar el escaneo y la memoria de algo que nunca se busca.
+    filaPastilla(T(Txt::config_carpetasDeRed), T(Txt::config_carpetasDeRed_detalle),
+                 &m_carpetasDeRed);
+    m_carpetasDeRed->setObjectName(QStringLiteral("network-add"));
+    m_carpetasDeRed->establecerTexto(T(Txt::config_elegir));
+    connect(m_carpetasDeRed, &Pastilla::pulsada, this,
+            &VistaConfiguracion::elegirCarpetaDeRed);
+
+    m_chapasDeRed = new Chapas(m_cuerpo);
+    m_chapasDeRed->setObjectName(QStringLiteral("network-folders"));
+    anadir(m_chapasDeRed);
+    refrescarLasCarpetasDeRed();
+    connect(m_chapasDeRed, &Chapas::quitada, this,
+            [this](const QString& texto, bool) {
+                QStringList cuales =
+                    m_ajustes.valor(QStringLiteral("network.folders")).toStringList();
+                cuales.removeAll(texto);
+                guardar(QStringLiteral("network.folders"), cuales);
+                refrescarLasCarpetasDeRed();
+            });
+    filaInterruptor(QStringLiteral("network.content"),
+                    T(Txt::config_contenidoRemoto),
+                    T(Txt::config_contenidoRemoto_detalle));
+
     filaPastilla(T(Txt::config_unidades), QString(), &m_unidades);
     m_unidades->establecerTexto(T(Txt::config_elegir));
     connect(m_unidades, &Pastilla::pulsada, this, &VistaConfiguracion::elegirUnidades);
@@ -653,6 +681,36 @@ QString VistaConfiguracion::loQueMarcaElAtajo() const {
     if (atajo == QStringLiteral("Alt+Space") || atajo == QStringLiteral("Ctrl+Shift+Space"))
         return atajo;
     return QStringLiteral("otro");
+}
+
+void VistaConfiguracion::refrescarLasCarpetasDeRed() {
+    if (!m_chapasDeRed) return;
+    m_chapasDeRed->establecer(
+        m_ajustes.valor(QStringLiteral("network.folders")).toStringList(), {});
+    m_chapasDeRed->updateGeometry();
+}
+
+// Se anade de una en una, con el dialogo de siempre.
+//
+// Y **se escribe la ruta del recurso, no la letra**: si alguien elige `Z:\Cosas`
+// se guarda `\servidorecurso\Cosas`, que es lo que significa lo mismo en el
+// equipo de al lado. La letra es un nombre de este equipo y de hoy (regla 5).
+void VistaConfiguracion::elegirCarpetaDeRed() {
+    const QString elegida = QFileDialog::getExistingDirectory(
+        this, T(Txt::config_carpetasDeRed), QStringLiteral("\\\\"));
+    if (elegida.isEmpty()) return;
+
+    QString ruta = QDir::toNativeSeparators(elegida);
+    if (ruta.size() > 1 && ruta.at(1) == QLatin1Char(':')) {
+        const QString detras = integracion::aQueRecursoApunta(ruta.left(2));
+        if (!detras.isEmpty()) ruta = detras + ruta.mid(2);
+    }
+
+    QStringList cuales =
+        m_ajustes.valor(QStringLiteral("network.folders")).toStringList();
+    if (!cuales.contains(ruta, Qt::CaseInsensitive)) cuales.append(ruta);
+    guardar(QStringLiteral("network.folders"), cuales);
+    refrescarLasCarpetasDeRed();
 }
 
 void VistaConfiguracion::elegirUnidades() {

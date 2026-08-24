@@ -34,6 +34,13 @@ namespace integracion {
 // nada, porque no hay tal cosa.
 void queNoSalgaConsola(QProcess* proceso);
 
+// A qué recurso de red apunta una letra conectada: `Z:` -> `\\servidor\recurso`.
+//
+// Devuelve vacío si esa letra es un disco de este equipo. Se usa para guardar el
+// recurso y no la letra: `Z:` es un nombre de este equipo y de hoy, y la misma
+// carpeta es `Y:` en el de al lado (regla 5 de `Lemon.md` §0).
+QString aQueRecursoApunta(const QString& letra);
+
 // ── arrancar con Windows ────────────────────────────────────────────────────
 //
 // Una entrada en Run, del usuario. Es lo mismo que hace la lista de

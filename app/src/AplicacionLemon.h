@@ -33,6 +33,7 @@ class QTimer;
 namespace lemon {
 
 class AnfitrionDeMacro;
+class PuenteRemoto;
 class Bienvenida;
 class VigilanteDelPortapapeles;
 class Recorte;
@@ -266,6 +267,11 @@ public:
     // archivos, y algo que **hace** cosas solo sale ahí si tú lo pusiste
     // (`MACROS.md` §8).
     void meterLasMacrosMarcadas(Resultados* r, const QString& texto) const;
+    // Marca lo que vino de un recurso de red que ahora no contesta.
+    void marcarLoQueNoContesta(Resultados* r) const;
+    // El motor de las unidades de red, si hay carpetas que mirar.
+    std::unique_ptr<PuenteRemoto> m_remoto;
+    void arrancarElMotorRemoto();
     // Ejecutar una macro desde la lista, con su confirmación si hace falta.
     void alAbrirUnaMacro(const MacroEnLaLista& cual);
 

@@ -6,6 +6,7 @@
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QProcess>
 #include <QEventLoop>
@@ -32,6 +33,7 @@
 #include "ModeloResultados.h"
 #include "VentanaLemon.h"
 #include "AnfitrionDeMacro.h"
+#include "PuenteRemoto.h"
 #include "VistaConfiguracion.h"
 #include "lemon/Exclusiones.h"
 #include "lemon/PuentePowerShell.h"
@@ -875,6 +877,74 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 }
                 return true;
             }
+            if (verbo == QLatin1String("fake-share")) {
+                // Una carpeta **de verdad, por una ruta UNC de verdad**.
+                //
+                // Se usa el recurso de bucle local del propio equipo: es SMB de
+                // verdad -mismas llamadas, mismo redirector, misma ausencia de
+                // diario-. Una carpeta local disfrazada no probaria nada de lo
+                // que distingue a un servidor.
+                const QString local = QDir::toNativeSeparators(QDir::tempPath());
+                if (local.size() < 3 || local.at(1) != QLatin1Char(':')) {
+                    *porque = QStringLiteral("no se pudo armar una ruta UNC");
+                    return false;
+                }
+                const QString unc = QStringLiteral("\\\\localhost\\")
+                                    + local.at(0) + QStringLiteral("$")
+                                    + local.mid(2)
+                                    + QStringLiteral("\\lemon-recurso");
+                QDir(unc).removeRecursively();
+                if (!QDir().mkpath(unc)) {
+                    *porque = QStringLiteral("este equipo no deja llegar a su "
+                                             "propio recurso administrativo");
+                    return false;
+                }
+                for (const char* nombre : {"acta-del-servidor.txt", "otra-cosa.txt"}) {
+                    QFile f(QDir(unc).filePath(QString::fromLatin1(nombre)));
+                    if (f.open(QIODevice::WriteOnly)) f.write(QByteArray(32, 'x'));
+                }
+                // Y se apunta como carpeta de red, que es lo que un caso no
+                // puede escribir: la ruta UNC depende de este equipo.
+                QStringList cuales =
+                    m_ajustes.valor(QStringLiteral("network.folders")).toStringList();
+                if (!cuales.contains(unc, Qt::CaseInsensitive)) cuales.append(unc);
+                m_ajustes.establecer(QStringLiteral("network.folders"), cuales);
+                m_ajustes.guardar();
+                alCambiarAjuste(QStringLiteral("network.folders"),
+                                m_ajustes.valor(QStringLiteral("network.folders")));
+
+                // Y se espera a que el motor lo haya traido: el barrido va
+                // por la red y por otro proceso, y un caso no puede adivinar
+                // cuanto tarda. Esperar aqui, con su tope, es lo que lo hace
+                // repetible.
+                const QString testigo =
+                    QDir(unc).filePath(QStringLiteral("acta-del-servidor.txt"));
+                QElapsedTimer reloj;
+                reloj.start();
+                while (reloj.elapsed() < 25000) {
+                    if (m_indice.porRuta(QDir::toNativeSeparators(testigo)).id != 0)
+                        break;
+                    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+                }
+                const Entrada puesta =
+                    m_indice.porRuta(QDir::toNativeSeparators(testigo));
+                if (puesta.id == 0) {
+                    *porque =
+                        QStringLiteral("el motor remoto no trajo %1 en %2 ms "
+                                       "(proceso %3, %4 mensajes, %5 entradas)")
+                            .arg(QDir::toNativeSeparators(testigo))
+                            .arg(reloj.elapsed())
+                            .arg(m_remoto && m_remoto->enMarcha()
+                                     ? QStringLiteral("en marcha")
+                                     : QStringLiteral("parado"))
+                            .arg(m_remoto ? m_remoto->lineasLeidas() : 0)
+                            .arg(m_remoto ? m_remoto->entradasMetidas() : 0);
+                    return false;
+                }
+
+                *leido = unc;
+                return true;
+            }
             if (verbo == QLatin1String("config")) {
                 // `config: search.permissions on`. Es la misma puerta que usa
                 // `lemon config set`, no un atajo por debajo.
@@ -883,11 +953,19 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                     *porque = QStringLiteral("config: <clave> <valor>");
                     return false;
                 }
+                QString loQueVale = valor.trimmed().mid(hueco + 1).trimmed();
+                static const QRegularExpression deVariable2(
+                    QStringLiteral("%([A-Za-z_][A-Za-z0-9_]*)%"));
+                QRegularExpressionMatch mv2;
+                while ((mv2 = deVariable2.match(loQueVale)).hasMatch())
+                    loQueVale.replace(mv2.capturedStart(), mv2.capturedLength(),
+                                      qEnvironmentVariable(
+                                          mv2.captured(1).toLocal8Bit().constData()));
+
                 Peticion p;
                 p.nombre = QStringLiteral("config");
                 p.argumentos = {QStringLiteral("set"),
-                                valor.trimmed().left(hueco),
-                                valor.trimmed().mid(hueco + 1).trimmed()};
+                                valor.trimmed().left(hueco), loQueVale};
                 const Respuesta r = atenderConfiguracion(p);
                 *leido = r.texto;
                 if (r.codigo != salida::bien) {
@@ -2060,6 +2138,15 @@ Respuesta AplicacionLemon::atenderConfiguracion(const Peticion& orden) {
                     .con(QStringLiteral("que"), clave),
                 salida::malEscrito);
         m_ajustes.guardar();
+
+        // **Y se aplica, que es lo que la gente espera.**
+        //
+        // Guardarlo y no aplicarlo hace que `lemon config set` parezca no
+        // funcionar hasta que alguien reinicia Lemon, sin decirlo. La regla del
+        // primer documento no es solo que la orden exista: es que haga lo mismo
+        // que hace la ventana.
+        alCambiarAjuste(clave, m_ajustes.valor(clave));
+
         return Respuesta::ok(F(Txt::cli_claveIgualValor)
             .con(QStringLiteral("que"), clave)
             .con(QStringLiteral("valor"), m_ajustes.valor(clave).toString()));

@@ -86,7 +86,10 @@ void PruebaConfiguracion::estanTodasLasOpciones() {
                                   QStringLiteral("hotkey.capture"),
                                   QStringLiteral("ui.language"),
                                   // Fase B: filtrar por lo que se puede leer.
-                                  QStringLiteral("search.permissions")};
+                                  QStringLiteral("search.permissions"),
+                                  // Fase C: las unidades de red.
+                                  QStringLiteral("network.folders"),
+                                  QStringLiteral("network.content")};
     for (const QString& c : esperadas)
         QVERIFY2(claves.contains(c), qPrintable(QStringLiteral("falta %1").arg(c)));
     for (const QString& c : anadidas)
@@ -130,6 +133,9 @@ void PruebaConfiguracion::cadaOpcionSeGuardaYSeRelee() {
                 nuevo = QStringLiteral("Firefox");
             } else if (clave == QStringLiteral("ui.language")) {
                 nuevo = QStringLiteral("en");
+            } else if (clave == QStringLiteral("network.folders")) {
+                // Una lista, que es el unico ajuste que no es un valor suelto.
+                nuevo = QStringList{QStringLiteral("\\\\servidor\\recurso\\Trabajo")};
             } else {
                 QFAIL(qPrintable(QStringLiteral("la clave %1 no se sabe cambiar en "
                                                 "esta prueba")

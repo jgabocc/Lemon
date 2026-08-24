@@ -33,6 +33,21 @@ struct Entrada {
     quint64 refPadre = 0;  // el de la carpeta que lo contiene
     bool sistema = false;  // marcado por Windows como del sistema u oculto
 
+    // De dónde salió: vacío es de este equipo, y si no, el recurso de red del
+    // que vino —`\\\\servidor\\recurso`—.
+    //
+    // Va aquí y no en una tabla aparte porque **se lee en cada resultado**: hay
+    // que saber si algo está en el servidor para decirlo y para marcarlo como no
+    // disponible cuando el servidor no contesta. Una tabla aparte sería un
+    // `JOIN` por búsqueda.
+    //
+    // Y se guarda el recurso, no la letra de una unidad conectada: `Z:` es un
+    // nombre de este equipo y de hoy. El usuario ve «en el servidor», que es lo
+    // que la quinta regla pide (`Lemon.md` §0).
+    QString origen;
+
+    bool esRemota() const { return !origen.isEmpty(); }
+
     bool esCarpeta() const { return tipo == TipoEntrada::Carpeta; }
     QString carpetaContenedora() const;
 };

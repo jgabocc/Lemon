@@ -98,5 +98,5 @@ target_include_directories(lemon-core
 target_link_libraries(lemon-core PUBLIC Qt6::Core Qt6::Gui PRIVATE sqlite3 lemon-avisos)
 
 if(WIN32)
-  target_link_libraries(lemon-core PRIVATE user32 shell32 advapi32 ole32 oleaut32 shlwapi version propsys taskschd)
+  target_link_libraries(lemon-core PRIVATE user32 shell32 advapi32 ole32 oleaut32 shlwapi version propsys taskschd mpr)
 endif()

@@ -144,6 +144,11 @@ public:
     bool anadirSuelta(const Entrada& e);
     Entrada porRef(const QString& volumen, quint64 ref) const;
     bool quitarPorRef(const QString& volumen, quint64 ref);
+
+    // Por su ruta. Lo usa el motor de red: en un recurso de red no hay
+    // numeros de referencia -eso es de NTFS- y lo unico que identifica a algo
+    // es donde esta.
+    bool quitarPorRuta(const QString& ruta);
     // Quita la entrada y todo lo que cuelga de ella. Devuelve cuántas se fueron.
     // Quita una carpeta y todo lo que cuelga. Si se le pasa `idsFuera`, deja
     // ahí los números de lo que quitó: con eso el buscador puede ponerse al

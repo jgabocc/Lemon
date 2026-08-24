@@ -2602,3 +2602,106 @@ y hay un verbo `config:` que cambia un ajuste por la misma puerta que
 sesión —crear la regla de cortafuegos pide una consola de administrador y esta no
 lo era—. Las pruebas son las mismas; la que vigila que no haya ni una línea de
 red, `PruebaSinInternet`, sí corrió y está verde.
+
+---
+
+## Fase C — Unidades de red
+
+En `\\servidor\recurso` no hay tabla maestra ni diario de cambios: eso son cosas
+de NTFS y del disco local, y por SMB no llegan. Hace falta **un segundo motor**,
+no un parche del primero.
+
+### `lemon-remoto.exe`
+
+Un proceso más, hermano del indexador y del puente de macros, y **no enlaza
+`lemon-core`**: no tiene el índice abierto ni sabe dónde vive la configuración.
+Recorre, escucha y cuenta lo que ve por su salida.
+
+Vive aparte por la tercera regla, que aquí es la que más importa: **Lemon no se
+congela nunca esperando la red.** Una llamada de disco a un servidor que no
+contesta bloquea decenas de segundos; si eso pasara dentro de la ventana, la
+ventana estaría muerta ese rato.
+
+Cada carpeta tiene su hilo, y cada hilo hace siempre lo mismo:
+
+1. esperar a que el recurso conteste,
+2. **barrer entero** —la reconciliación: mientras no estuvo pudo pasar cualquier
+   cosa y no hay diario que lo cuente—,
+3. escuchar con `ReadDirectoryChangesW` mientras siga conectado,
+4. si se corta, decirlo y volver al 1.
+
+Un desbordamiento del buzón de avisos —que por SMB hay que dar por hecho— se
+responde barriendo: es la única respuesta honesta cuando no se puede saber qué se
+perdió.
+
+### La columna de origen
+
+`entradas.origen`: vacío es de este equipo, y si no, **el recurso**
+—`\\servidor\recurso`— y no la letra conectada. `Z:` es un nombre de este equipo
+y de hoy: la misma carpeta es `Y:` en el de al lado y no existe en el de más
+allá. En la fila se lee «en el servidor», que es la quinta regla.
+
+Se añade con un `ALTER TABLE` y el valor que ya tenían —vacío—: no hace falta
+rehacer el índice ni cambiar la versión del esquema.
+
+### Cuando el servidor se va
+
+**No se borra nada.** Lo que hay en el servidor sigue ahí; es el servidor el que
+no está. Se marca, y la fila dice «el servidor no contesta» en vez de la fecha:
+lo que importa de esa fila ahora mismo no es cuándo se tocó, es que no se puede
+abrir.
+
+### Lo que se configura
+
+**Carpetas concretas, no discos enteros.** Un recurso de empresa tiene millones
+de archivos que no le importan a nadie. Y el contenido por dentro, **apagado**:
+leer doscientos gigas por SMB para buscar dentro no es lo mismo que leerlos del
+disco de aquí.
+
+### El fallo que costó la tarde
+
+El motor contaba bien —probado—. El puente metía bien —probado—. Y en el índice
+quedaba **una sola fila por recurso**.
+
+La tabla tiene un índice único sobre `(volumen, ref)`, donde `ref` es el número
+de referencia del archivo en NTFS. Por SMB no llega, así que todo lo remoto
+entraba con `ref = 0`: misma identidad para todo, y cada entrada nueva
+**reemplazaba** a la anterior. Sin un error, sin una línea en ningún sitio.
+
+Se arregló con lo que sí identifica algo en un recurso de red: **dónde está**. La
+`ref` de lo remoto es el número de su ruta, que además es estable entre barridos,
+así que un barrido de reconciliación actualiza la fila en vez de duplicarla.
+
+Encontrarlo costó porque las dos mitades estaban verdes por separado. Lo que
+faltaba era la prueba de la costura, y ahora está: *lo que el motor cuenta acaba
+en el índice*.
+
+### Y dos cosas más que salieron
+
+1. **`lemon config set` guardaba el ajuste y no lo aplicaba.** Parecía no
+   funcionar hasta que alguien reiniciaba Lemon, sin decirlo. La regla del primer
+   documento no es solo que la orden exista: es que haga lo mismo que la ventana.
+2. **Un ajuste que es una lista no volvía igual del archivo.** JSON no distingue
+   una lista de textos de una lista de cualquier cosa, y al releerla dejaba de
+   ser igual a lo que se guardó.
+
+### Las pruebas, contra una ruta UNC de verdad
+
+Un motor de red probado contra una carpeta local no prueba nada: lo que
+distingue `\\servidor\recurso` de `D:\algo` es justo lo que falta. Se usa el
+recurso de bucle local del propio equipo —`\\localhost\C$\…`—, que es SMB de
+verdad: mismas llamadas, mismo redirector, misma ausencia de diario.
+
+- Barre un recurso de verdad y baja a las subcarpetas.
+- Lo que cambia estando conectado llega **sin volver a barrer**.
+- Un recurso que no existe se dice, y no se inventa que se barrió.
+- Lo que el motor cuenta **acaba en el índice**, con su origen puesto.
+- Y un caso de interfaz: un archivo del servidor sale al buscarlo.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias | **515 verdes, 0 rojas** (3 saltadas: piden consola elevada) |
+| casos de interfaz | **32**, uno nuevo, **0 con fallo** |
+| del archivo puesto en el servidor a la fila en la ventana | **106 ms** |
