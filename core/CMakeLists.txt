@@ -74,6 +74,8 @@ add_library(lemon-core STATIC
   ${LEMON_TEXTOS_SALIDA}/Catalogo.cpp
   src/ProgresoDeTexto.cpp
   src/PuentePowerShell.cpp
+  src/Politica.cpp
+  src/RegistroDeAcciones.cpp
   src/plataforma/AtajoGlobal.cpp
   src/plataforma/AtajoGlobalWin.cpp
   src/plataforma/TemaSistema.cpp

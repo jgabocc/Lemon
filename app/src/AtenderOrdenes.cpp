@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QDir>
 #include <QProcess>
+#include <QSettings>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -33,6 +34,7 @@
 #include "ModeloResultados.h"
 #include "VentanaLemon.h"
 #include "AnfitrionDeMacro.h"
+#include "lemon/RegistroDeAcciones.h"
 #include "PuenteRemoto.h"
 #include "VistaConfiguracion.h"
 #include "lemon/Exclusiones.h"
@@ -873,6 +875,50 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                                   ? QStringLiteral("la orden fallo con codigo %1")
                                         .arg(r.codigo)
                                   : r.texto;
+                    return false;
+                }
+                return true;
+            }
+            if (verbo == QLatin1String("policy")) {
+                // Escribe una directiva **de verdad**, en el registro de
+                // verdad, y hace que Lemon la relea. La rama la elige
+                // `LEMON_POLITICA`, que el Lemon de prueba trae puesta: HKLM
+                // pide elevacion y una prueba que la exige casi nunca corre.
+                const QString donde =
+                    QString::fromLocal8Bit(qgetenv("LEMON_POLITICA"));
+                if (donde.isEmpty()) {
+                    *porque = QStringLiteral("sin LEMON_POLITICA no hay donde");
+                    return false;
+                }
+                const int hueco = valor.trimmed().indexOf(QLatin1Char(' '));
+                QSettings rama(donde, QSettings::NativeFormat);
+                if (hueco < 0) {
+                    rama.remove(valor.trimmed());
+                } else {
+                    const QString queVale = valor.trimmed().mid(hueco + 1).trimmed();
+                    bool esNumero = false;
+                    const int n = queVale.toInt(&esNumero);
+                    rama.setValue(valor.trimmed().left(hueco),
+                                  esNumero ? QVariant(n) : QVariant(queVale));
+                }
+                rama.sync();
+
+                m_ajustes.releerLaPolitica();
+                // La configuracion se rehace **solo si estaba montada**: si no
+                // lo estaba, ya se construira con la politica nueva la primera
+                // vez que alguien la abra, y rehacer lo que no existe deja el
+                // widget muriendose con su nombre todavia puesto.
+                if (m_ventana && m_ventana->configuracion())
+                    m_ventana->rehacerLaConfiguracion();
+                // Y se comprueba que la directiva ha entrado de verdad: un
+                // verbo que dice que si y no hace nada convierte el caso
+                // siguiente en un misterio.
+                *leido = valor.trimmed();
+                if (hueco > 0
+                    && valor.trimmed().left(hueco) == QLatin1String("Commands")
+                    && !m_ajustes.fijadoPorPolitica(QStringLiteral("ps.enabled"))) {
+                    *porque = QStringLiteral("la directiva no entro (rama %1)")
+                                  .arg(donde);
                     return false;
                 }
                 return true;
@@ -2003,6 +2049,14 @@ Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
     // §11.3).
     if (hayMacroCorriendo())
         return Respuesta::error(T(Txt::macro_yaHayUna), salida::fallo);
+
+    // Que macro corrio, al registro de la empresa. **Su nombre, no lo que
+    // hizo**: lo que hizo ya queda apuntado por `Acciones`, y lo que dijo no se
+    // apunta nunca.
+    RegistroDeAcciones::elDelProceso().apuntar(
+        RegistroDeAcciones::Que::Macro,
+        orden.argumentos.value(1).isEmpty() ? comoSeIdentifica(fuente)
+                                            : orden.argumentos.value(1));
 
     decirEnLaVentana(T(Txt::macro_corriendo));
 

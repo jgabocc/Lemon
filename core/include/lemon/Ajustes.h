@@ -17,6 +17,8 @@
 #include <QStringList>
 #include <QVariant>
 
+#include "lemon/Politica.h"
+
 #include <functional>
 
 #include "lemon/Theme.h"
@@ -42,6 +44,16 @@ public:
     // Acceso genérico por clave, que es lo que usará `lemon config`.
     QStringList claves() const;
     QVariant valor(const QString& clave) const;
+
+    // ── lo que decide la empresa ────────────────────────────────────────
+    //
+    // La política gana siempre. Lo que fija no se puede cambiar desde la
+    // ventana ni desde la consola, y **se ve** —deshabilitado, con una frase
+    // llana— en vez de desaparecer: una opción que desaparece parece un fallo.
+    bool fijadoPorPolitica(const QString& clave) const;
+    // Vuelve a leer la política. Se llama al arrancar y poco más: una directiva
+    // de grupo no cambia cada minuto.
+    void releerLaPolitica();
     QVariant porDefecto(const QString& clave) const;
     bool establecer(const QString& clave, const QVariant& valor);
     bool restablecer(const QString& clave);
@@ -69,6 +81,9 @@ signals:
     void cambio(const QString& clave, const QVariant& valor);
 
 private:
+    // Lo que decide la empresa. Se lee al arrancar y gana siempre.
+    Politica m_politica;
+
     struct Definicion {
         QVariant porDefecto;
         // Devuelve true si el valor es aceptable; puede normalizarlo.

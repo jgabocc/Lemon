@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lemon — los textos de la directiva de grupo, en español.
+
+  Lo que se escribe aquí es lo que lee un administrador en el editor de
+  directivas. Va en lenguaje llano, como todo lo que dice Lemon: quien decide si
+  apaga el historial del portapapeles de una empresa entera no tiene por qué
+  adivinar qué hace.
+-->
+<policyDefinitionResources revision="1.0" schemaVersion="1.0"
+                           xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Lemon</displayName>
+  <description>Opciones de Lemon, el buscador de escritorio.</description>
+  <resources>
+    <stringTable>
+      <string id="SUPPORTED_Lemon1">Lemon 1.0 o posterior</string>
+      <string id="Lemon">Lemon</string>
+
+      <string id="Commands">Permitir ejecutar comandos de PowerShell</string>
+      <string id="Commands_Help">Lemon puede ejecutar un comando de PowerShell escrito en su barra. Desactívalo y el modo de comandos no está, y el interruptor de la configuración se ve apagado con una nota que dice que lo decide la empresa.
+
+Sin configurar, lo elige quien usa el equipo.</string>
+
+      <string id="Clipboard">Permitir el historial del portapapeles</string>
+      <string id="Clipboard_Help">Lemon guarda lo que se ha copiado para poder volver a pegarlo. Se queda en memoria y no se escribe nunca en el disco. Desactívalo y no hay historial ninguno.
+
+Sin configurar, lo elige quien usa el equipo.</string>
+
+      <string id="Capture">Permitir la captura de pantalla</string>
+      <string id="Capture_Help">LemonShot hace una foto de un trozo de la pantalla y la deja en el portapapeles. Desactívalo y el atajo no hace nada.
+
+Sin configurar, lo elige quien usa el equipo.</string>
+
+      <string id="Content">Permitir buscar dentro de los archivos</string>
+      <string id="Content_Help">Lemon puede leer el texto de los documentos para poder encontrarlos por lo que dicen y no solo por su nombre. Desactívalo y se busca solo por el nombre.
+
+Sin configurar, lo elige quien usa el equipo.</string>
+
+      <string id="Macros">Permitir las macros</string>
+      <string id="Macros_Help">Las macros son programas pequeños escritos en Lua que corren en su propio proceso y solo pueden hacer lo que declaran. Desactívalo y no corre ninguna, y el editor no está.
+
+Sin configurar, lo elige quien usa el equipo.</string>
+
+      <string id="Language">Idioma de la ventana</string>
+      <string id="Language_Help">Fija el idioma en el que habla la ventana de Lemon. Se escribe «es» o «en». La consola va siempre en inglés: es un contrato.
+
+Sin configurar, lo elige quien usa el equipo.</string>
+
+      <string id="NetworkFolders">Carpetas de red que se miran</string>
+      <string id="NetworkFolders_Help">Carpetas concretas de un servidor, separadas por punto y coma. No se admiten discos enteros: un recurso de empresa tiene millones de archivos que nadie busca.
+
+Sin configurar, lo elige quien usa el equipo.</string>
+
+      <string id="ExcludedFolders">Carpetas que no se indexan nunca</string>
+      <string id="ExcludedFolders_Help">Carpetas en las que Lemon no debe mirar, separadas por punto y coma. Lo que se escriba aquí se suma a lo que haya excluido quien usa el equipo; no lo sustituye.
+
+Sin configurar, valen solo las de fábrica.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="Language">
+        <textBox refId="LanguageText"><label>Idioma («es» o «en»)</label></textBox>
+      </presentation>
+      <presentation id="NetworkFolders">
+        <textBox refId="NetworkFoldersText"><label>Carpetas, separadas por ;</label></textBox>
+      </presentation>
+      <presentation id="ExcludedFolders">
+        <textBox refId="ExcludedFoldersText"><label>Carpetas, separadas por ;</label></textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

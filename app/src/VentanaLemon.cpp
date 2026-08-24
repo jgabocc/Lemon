@@ -384,6 +384,14 @@ void VentanaLemon::rehacerLaConfiguracion() {
     m_configCaducada = false;
     VistaConfiguracion* vieja = m_config;
     m_config = nullptr;
+
+    // **Y se le quita el nombre antes de tirarla.**
+    //
+    // `deleteLater` la deja viva hasta la siguiente vuelta del bucle de
+    // eventos, y mientras tanto sigue contestando a quien busque por su nombre:
+    // la nueva se monta y `findChild` devuelve la vieja, que ya no se ve. Se
+    // veia como una configuracion que «esta en la ventana, pero no se ve».
+    vieja->setObjectName(QString());
     vieja->deleteLater();
 }
 

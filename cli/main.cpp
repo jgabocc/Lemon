@@ -107,6 +107,15 @@ bool levantarLemon() {
         QDir(carpetaDeLaPrueba()).removeRecursively();
         QDir().mkpath(carpetaDeLaPrueba());
         conQue << QStringLiteral("--pruebas") << carpetaDeLaPrueba();
+        // Y su propia rama de politica, en `HKCU`: escribir en `HKLM` pide
+        // elevacion. Es la misma API y el mismo codigo; lo unico distinto es la
+        // raiz, y asi un caso puede fijar una directiva de verdad.
+        qputenv("LEMON_POLITICA",
+                QStringLiteral("HKEY_CURRENT_USER\\Software\\Lemon-pruebas\\"
+                               "Politica-%1")
+                    .arg(cualEsLaPrueba().isEmpty() ? QStringLiteral("suelta")
+                                                    : cualEsLaPrueba())
+                    .toLocal8Bit());
     }
     if (!QProcess::startDetached(exe, conQue)) return false;
 

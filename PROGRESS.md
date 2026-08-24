@@ -2705,3 +2705,107 @@ verdad: mismas llamadas, mismo redirector, misma ausencia de diario.
 | pruebas unitarias | **515 verdes, 0 rojas** (3 saltadas: piden consola elevada) |
 | casos de interfaz | **32**, uno nuevo, **0 con fallo** |
 | del archivo puesto en el servidor a la fila en la ventana | **106 ms** |
+
+---
+
+## Fase D — Política y despliegue
+
+Sin esto ningún departamento de TI despliega Lemon: lo primero que preguntan no
+es qué hace, es **qué pueden apagar**.
+
+### La capa de política
+
+Se lee de `HKLM\SOFTWARE\Policies\Lemon`, que es donde Windows la espera y donde
+la escriben las directivas de grupo. **Gana siempre**, y lo que fija no se puede
+cambiar ni desde la ventana ni desde la consola ni escribiendo el archivo de
+configuración a mano.
+
+`HKLM` y no `HKCU` a propósito: `HKCU` lo escribe el propio usuario, así que una
+política ahí no sería una política.
+
+Se fija lo que un administrador querría apagar y nada más —comandos,
+portapapeles, LemonShot, buscar dentro, macros, idioma, carpetas de red y
+carpetas excluidas—. Fijar por política el color del tema no le sirve a nadie y
+convertiría la plantilla en un catálogo ilegible.
+
+**Y se ve.** El interruptor sigue ahí, apagado, con «Lo decide tu empresa»
+debajo. Una opción que desaparece parece un fallo del programa y quien la busca
+acaba abriendo un ticket; una que está y no se deja tocar dice quién manda.
+
+### Un fallo que salió de aquí
+
+`activo()` y `texto()` —por donde el resto de Lemon lee **casi todo**— leían la
+tabla de valores directamente, no `valor()`. La política se leía bien, se
+guardaba bien, y no la miraba nadie. Ahora los dos atajos pasan por `valor()`.
+
+### Las plantillas de directiva de grupo
+
+`Lemon.admx` con sus `Lemon.adml` en inglés y en español, con la forma que espera
+Windows —el `.admx` arriba y cada `.adml` en su carpeta de idioma—. Van **dentro
+del paquete**: quien despliega las copia de ahí al almacén central del dominio.
+
+Los textos van en lenguaje llano, como todo lo que dice Lemon: quien decide si
+apaga el historial del portapapeles de una empresa entera no tiene por qué
+adivinar qué hace.
+
+### Instalación silenciosa
+
+    msiexec /i Lemon.msi /qn COMMANDS=0 CONTENT=0 CLIPBOARD=0 \
+            FOLDERS="\\servidor\recurso\Trabajo"
+
+Ocho propiedades, y **escriben en el mismo sitio que una GPO**: no hay una
+segunda forma de configurar esto con sus propias reglas. Lo que no se pasa no se
+escribe, y entonces lo elige quien usa el equipo.
+
+Comprobado leyendo el MSI construido: las tres plantillas están dentro, los ocho
+valores de registro están en la tabla `Registry`, y las ocho propiedades están en
+`SecureCustomProperties` —sin eso, `/qn` las ignoraría en silencio—.
+
+### El registro de acciones
+
+Un archivo por día, una línea de JSON por acción: qué comando se ejecutó, qué se
+mandó a la papelera o se borró, qué se movió, con qué se abrió algo, qué macro
+corrió. Con fecha, usuario y equipo.
+
+**Y nada del contenido.** Ni lo que decía el archivo, ni lo que se copió. Esa
+línea no se cruza: un registro con contenido es un almacén de lo que la gente
+tuvo delante, guardado en cada máquina, y hace más daño del que evita. Las reglas
+6 y 7 no se tocan.
+
+Se apunta **dentro de `Acciones`**, que es por donde pasa todo lo que borra, mueve
+y abre —la ventana, la consola y las macros—: una puerta nueva queda apuntada
+sola, sin que nadie se acuerde de añadir la línea.
+
+- **Retención con tope**, 90 días de fábrica, y el tope no se puede quitar: ni
+  cero días ni mil años.
+- **Tope de tamaño** por archivo. Al pasarlo se sigue en otro del mismo día, no
+  se pisa lo de antes ni se deja de apuntar: un registro que se calla cuando se
+  llena es peor que no tenerlo, porque nadie se entera de que falta la mitad.
+- Apagado de fábrica: un equipo de una persona no tiene a quién responder.
+
+### Las pruebas
+
+Contra el registro de verdad, con la misma API y las mismas claves. Lo único
+distinto es la raíz —`HKCU` en vez de `HKLM`—, porque escribir en `HKLM` pide
+elevación y una prueba que exige consola elevada es una prueba que casi nunca
+corre. **No es un simulacro**: es el mismo código leyendo.
+
+- Con política, la opción **no se puede cambiar** por ningún camino, ni
+  guardando y releyendo el archivo.
+- **Con canario**: quitada la política, la misma opción se vuelve a poder tocar.
+  Sin eso, una capa que dijera siempre que no estaría verde y Lemon no dejaría
+  cambiar nada nunca.
+- El idioma se fija, y las carpetas llegan como lista.
+- **El canario del registro**: se borra un archivo con un texto único dentro y se
+  busca ese texto en **todo** el directorio de datos. Y el canario del canario:
+  la ruta sí aparece, así que la búsqueda mira donde tiene que mirar.
+- Y dos casos de interfaz: con la directiva puesta, escribir el prefijo **no**
+  abre los comandos; sin ella, sí.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias | **529 verdes, 0 rojas** |
+| casos de interfaz | **34**, dos nuevos, **0 con fallo** |
+| el MSI, con las plantillas dentro | **67,4 MB** |

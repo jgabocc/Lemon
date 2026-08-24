@@ -111,6 +111,24 @@ FilaAjuste* VistaConfiguracion::filaInterruptor(const QString& clave,
     connect(sw, &Interruptor::cambiado, this,
             [this, clave](bool v) { guardar(clave, v); });
     m_interruptores.insert(clave, sw);
+
+    // **Lo que fija la empresa se ve, y se ve que no se puede tocar.**
+    //
+    // Deshabilitado y con una frase llana debajo, no escondido: una opción que
+    // desaparece parece un fallo del programa, y quien la busca acaba abriendo
+    // un ticket. Una que está y no se deja tocar dice quién manda.
+    if (m_ajustes.fijadoPorPolitica(clave)) {
+        sw->setEnabled(false);
+        sw->setObjectName(QStringLiteral("switch-") + clave
+                          + QStringLiteral("-por-politica"));
+        fila = new FilaAjuste(titulo,
+                              explicacion.isEmpty()
+                                  ? T(Txt::config_loDecideTuEmpresa)
+                                  : explicacion + QStringLiteral("  ")
+                                        + T(Txt::config_loDecideTuEmpresa),
+                              sw, m_cuerpo);
+    }
+
     anadir(fila);
     return fila;
 }
@@ -692,8 +710,9 @@ void VistaConfiguracion::refrescarLasCarpetasDeRed() {
 
 // Se anade de una en una, con el dialogo de siempre.
 //
-// Y **se escribe la ruta del recurso, no la letra**: si alguien elige `Z:\Cosas`
-// se guarda `\servidorecurso\Cosas`, que es lo que significa lo mismo en el
+// Y **se escribe la ruta del recurso, no la letra**: si alguien elige una
+// unidad conectada se guarda el recurso al que apunta, que es lo que significa
+// lo mismo en el equipo de al lado.
 // equipo de al lado. La letra es un nombre de este equipo y de hoy (regla 5).
 void VistaConfiguracion::elegirCarpetaDeRed() {
     const QString elegida = QFileDialog::getExistingDirectory(

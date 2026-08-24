@@ -51,6 +51,16 @@ bool validarLista(QVariant& v) {
     return true;
 }
 
+// Cuantos dias se guarda el registro. Con tope: un registro sin caducidad es un
+// problema esperando, y noventa dias es lo que aguanta cualquier auditoria.
+bool validarDias(QVariant& v) {
+    bool vale = false;
+    const int n = v.toInt(&vale);
+    if (!vale) return false;
+    v = qBound(1, n, 3650);
+    return true;
+}
+
 bool validarBooleano(QVariant& v) {
     if (v.typeId() == QMetaType::Bool) return true;
     const QString texto = v.toString().trimmed().toLower();
@@ -237,6 +247,20 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
     // por SMB para buscar dentro no es aceptable; se enciende a sabiendas.
     declarar(QStringLiteral("network.content"), false, validarBooleano);
 
+    // Lo que un departamento de TI querria poder apagar (fase D). Existen como
+    // opciones de verdad -alguien puede no querer el portapapeles y ya esta- y
+    // ademas son las que la politica puede fijar.
+    declarar(QStringLiteral("clipboard.enabled"), true, validarBooleano);
+    declarar(QStringLiteral("capture.enabled"), true, validarBooleano);
+    declarar(QStringLiteral("macros.enabled"), true, validarBooleano);
+
+    // El registro de acciones (fase D). **Apagado de fabrica**: un equipo de
+    // una persona no tiene a quien responder. El tope de dias tiene maximo de
+    // fabrica de 90, que es lo que pide el encargo.
+    declarar(QStringLiteral("audit.enabled"), false, validarBooleano);
+    declarar(QStringLiteral("audit.days"), 90, validarDias);
+    declarar(QStringLiteral("audit.maxMB"), 64, validarDias);
+
     for (const QString& c : m_orden) m_valores[c] = m_def[c].porDefecto;
 }
 
@@ -266,8 +290,17 @@ void Ajustes::declarar(const QString& clave, QVariant porDefecto,
 QStringList Ajustes::claves() const { return m_orden; }
 
 QVariant Ajustes::valor(const QString& clave) const {
+    // **La política, primero.** Si la empresa lo fijó, eso es lo que vale, y da
+    // igual lo que haya en el archivo de configuración de este usuario.
+    if (m_politica.fija(clave)) return m_politica.valor(clave);
     return m_valores.value(clave);
 }
+
+bool Ajustes::fijadoPorPolitica(const QString& clave) const {
+    return m_politica.fija(clave);
+}
+
+void Ajustes::releerLaPolitica() { m_politica = Politica::leer(); }
 
 QVariant Ajustes::porDefecto(const QString& clave) const {
     const auto it = m_def.constFind(clave);
@@ -277,6 +310,11 @@ QVariant Ajustes::porDefecto(const QString& clave) const {
 bool Ajustes::establecer(const QString& clave, const QVariant& nuevo) {
     const auto it = m_def.constFind(clave);
     if (it == m_def.constEnd()) return false;
+
+    // Lo que fija la política **no se cambia**, ni desde la ventana ni desde la
+    // consola. Se devuelve que no se pudo, y quien llame lo dirá: fingir que se
+    // guardó y que al releerlo salga otra cosa es peor que decir que no.
+    if (m_politica.fija(clave)) return false;
 
     QVariant v = nuevo;
     if (it->validar && !it->validar(v)) return false;
@@ -298,6 +336,10 @@ void Ajustes::restablecerTodo() {
 }
 
 bool Ajustes::cargar() {
+    // La política, antes que el archivo: lo que fija la empresa gana, y hay que
+    // saberlo antes de aceptar nada de lo que hubiera guardado el usuario.
+    releerLaPolitica();
+
     QFile f(rutaArchivo());
     if (!f.exists()) return true;  // sin archivo, mandan los valores por defecto
     if (!f.open(QIODevice::ReadOnly)) return false;
@@ -342,7 +384,10 @@ bool Ajustes::establecerTema(ModoTema modo) {
 }
 
 bool Ajustes::activo(const QString& clave) const {
-    return m_valores.value(clave).toBool();
+    // Por `valor`, no por la tabla: lo que fija la politica manda tambien
+    // aqui. Leer la tabla directamente era la forma de saltarsela sin
+    // querer, y **el resto de Lemon lee casi todo por estos dos atajos**.
+    return valor(clave).toBool();
 }
 
 QStringList Ajustes::prefijosDeComandos() const {
@@ -356,7 +401,7 @@ QStringList Ajustes::prefijosDeComandos() const {
 }
 
 QString Ajustes::texto(const QString& clave) const {
-    return m_valores.value(clave).toString();
+    return valor(clave).toString();
 }
 
 QString Ajustes::atajoAbrir() const {

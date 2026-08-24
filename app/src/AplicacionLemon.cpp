@@ -27,6 +27,7 @@
 #include "ProveedorIconos.h"
 #include "Bienvenida.h"
 #include "EjemplosDeMacro.h"
+#include "lemon/RegistroDeAcciones.h"
 #include "Pegar.h"
 #include "Recorte.h"
 #include "VigilanteDelPortapapeles.h"
@@ -225,6 +226,13 @@ bool AplicacionLemon::arrancar() {
     // idioma del catalogo, y despues de la configuracion porque la marca de
     // «ya se pusieron» vive ahi. Solo la primera vez: quien borre uno no se lo
     // encuentra de vuelta.
+    // El registro de acciones, con lo que diga la configuracion o la politica.
+    RegistroDeAcciones::elDelProceso().establecerEncendido(
+        m_ajustes.activo(QStringLiteral("audit.enabled")));
+    RegistroDeAcciones::elDelProceso().establecerCuantosDias(
+        m_ajustes.valor(QStringLiteral("audit.days")).toInt());
+    RegistroDeAcciones::elDelProceso().limpiarLoViejo();
+
     ponerLosEjemplosSiHaceFalta();
 
     // Y el motor de las unidades de red, si hay carpetas que mirar.
@@ -819,6 +827,10 @@ void AplicacionLemon::lanzarElComando(const QString& comando) {
     m_herramientaEnCurso = herramientaDe(comando);
     if (m_ajustes.activo(QStringLiteral("ps.history"))) m_puente->recordar(comando);
     m_indice.apuntarActividad(ClaseActividad::Comando, comando);
+    // Y al registro de la empresa, si esta encendido. **El comando, no su
+    // salida**: por la salida pasan datos de clientes.
+    RegistroDeAcciones::elDelProceso().apuntar(RegistroDeAcciones::Que::Comando,
+                                               comando);
     m_dondeDelHistorial = -1;
 
     const qint64 id = m_puente->ejecutar(comando);
@@ -1650,6 +1662,11 @@ void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant& valo
         } else {
             QMetaObject::invokeMethod(m_vigilante, [this] { m_vigilante->parar(); });
         }
+    } else if (clave == QLatin1String("audit.enabled")) {
+        RegistroDeAcciones::elDelProceso().establecerEncendido(valor.toBool());
+    } else if (clave == QLatin1String("audit.days")) {
+        RegistroDeAcciones::elDelProceso().establecerCuantosDias(valor.toInt());
+        RegistroDeAcciones::elDelProceso().limpiarLoViejo();
     } else if (clave == QLatin1String("network.folders")) {
         // La lista cambio: el motor se reinicia con la nueva. No sabe cambiar
         // de lista en caliente, y no hace falta que sepa.

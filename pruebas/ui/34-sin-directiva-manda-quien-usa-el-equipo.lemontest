@@ -1,0 +1,10 @@
+# El canario del 33.
+#
+# Sin directiva, el mismo prefijo abre la vista previa de comandos como siempre.
+# Sin esto, una comprobacion que apagara los comandos **siempre** dejaria el 33
+# verde y Lemon no abriria un comando nunca.
+name: Sin directiva manda quien usa el equipo
+steps:
+  - type: "> Get-Date"
+  - wait: commands
+  - assert: commands visible

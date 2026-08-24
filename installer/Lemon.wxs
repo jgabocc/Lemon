@@ -69,6 +69,12 @@
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Lemon">
         <Directory Id="CARPETA_LINEA" Name="cli" />
+        <!-- Las plantillas de directiva de grupo, con la forma que espera
+             Windows: el `.admx` arriba y cada `.adml` en su idioma. -->
+        <Directory Id="CarpetaPolitica" Name="politica">
+          <Directory Id="CarpetaPoliticaEn" Name="en-US" />
+          <Directory Id="CarpetaPoliticaEs" Name="es-ES" />
+        </Directory>
       </Directory>
     </StandardDirectory>
 
@@ -206,11 +212,92 @@
     <!-- Ya no hace falta `RemoveFolderEx`: se borra lo derivado por su nombre,
          y lo tuyo se queda. -->
 
+    <!-- ── instalación silenciosa con política (fase D) ──────────────
+         Para que un departamento de TI pueda desplegar Lemon con lo que quiera
+         apagado de entrada, sin tocar el registro a mano ni pasar una GPO:
+
+           msiexec /i Lemon.msi /qn COMMANDS=0 CONTENT=0 CLIPBOARD=0
+                   FOLDERS="\\servidor\recurso\Trabajo"
+ecurso\Trabajo"
+
+         Escriben en `HKLM\SOFTWARE\Policies\Lemon`, que es de donde Lemon lee
+         la política, así que **valen exactamente lo mismo que una directiva de
+         grupo**: no hay una segunda forma de configurar esto con sus propias
+         reglas. Lo que no se pasa no se escribe, y entonces lo elige quien usa
+         el equipo. -->
+    <Property Id="COMMANDS" Secure="yes" />
+    <Property Id="CLIPBOARD" Secure="yes" />
+    <Property Id="CAPTURE" Secure="yes" />
+    <Property Id="CONTENT" Secure="yes" />
+    <Property Id="MACROS" Secure="yes" />
+    <Property Id="LANGUAGE" Secure="yes" />
+    <Property Id="FOLDERS" Secure="yes" />
+    <Property Id="EXCLUDED" Secure="yes" />
+
+    <!-- Y las plantillas de directiva, junto al programa: quien despliega las
+         copia de ahi al almacen central del dominio. -->
+    <ComponentGroup Id="Plantillas" Directory="CarpetaPolitica">
+      <Component Id="Admx" Guid="*">
+        <File Id="LemonAdmx" Source="$(var.Politica)\Lemon.admx" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+    <ComponentGroup Id="PlantillasEn" Directory="CarpetaPoliticaEn">
+      <Component Id="AdmlEn" Guid="*">
+        <File Id="LemonAdmlEn" Source="$(var.Politica)\en-US\Lemon.adml" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+    <ComponentGroup Id="PlantillasEs" Directory="CarpetaPoliticaEs">
+      <Component Id="AdmlEs" Guid="*">
+        <File Id="LemonAdmlEs" Source="$(var.Politica)\es-ES\Lemon.adml" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="Politica" Directory="INSTALLFOLDER">
+      <Component Id="PoliticaComandos" Guid="*" Condition="COMMANDS">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Lemon" Name="Commands"
+                       Type="integer" Value="[COMMANDS]" KeyPath="yes" />
+      </Component>
+      <Component Id="PoliticaPortapapeles" Guid="*" Condition="CLIPBOARD">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Lemon" Name="Clipboard"
+                       Type="integer" Value="[CLIPBOARD]" KeyPath="yes" />
+      </Component>
+      <Component Id="PoliticaCaptura" Guid="*" Condition="CAPTURE">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Lemon" Name="Capture"
+                       Type="integer" Value="[CAPTURE]" KeyPath="yes" />
+      </Component>
+      <Component Id="PoliticaContenido" Guid="*" Condition="CONTENT">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Lemon" Name="Content"
+                       Type="integer" Value="[CONTENT]" KeyPath="yes" />
+      </Component>
+      <Component Id="PoliticaMacros" Guid="*" Condition="MACROS">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Lemon" Name="Macros"
+                       Type="integer" Value="[MACROS]" KeyPath="yes" />
+      </Component>
+      <Component Id="PoliticaIdioma" Guid="*" Condition="LANGUAGE">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Lemon" Name="Language"
+                       Type="string" Value="[LANGUAGE]" KeyPath="yes" />
+      </Component>
+      <Component Id="PoliticaCarpetasDeRed" Guid="*" Condition="FOLDERS">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Lemon"
+                       Name="NetworkFolders" Type="string" Value="[FOLDERS]"
+                       KeyPath="yes" />
+      </Component>
+      <Component Id="PoliticaExcluidas" Guid="*" Condition="EXCLUDED">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Lemon"
+                       Name="ExcludedFolders" Type="string" Value="[EXCLUDED]"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
     <Feature Id="Principal" Title="Lemon" Level="1">
       <ComponentGroupRef Id="Programas" />
       <ComponentGroupRef Id="LineaDeOrdenes" />
       <ComponentGroupRef Id="Puente" />
       <ComponentGroupRef Id="Integracion" />
+      <ComponentGroupRef Id="Politica" />
+      <ComponentGroupRef Id="Plantillas" />
+      <ComponentGroupRef Id="PlantillasEn" />
+      <ComponentGroupRef Id="PlantillasEs" />
     </Feature>
 
     <!-- ── cómo se ve ──────────────────────────────────────────── -->

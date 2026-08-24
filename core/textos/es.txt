@@ -693,3 +693,4 @@ config.carpetasDeRed = Carpetas de red
 config.carpetasDeRed.detalle = Carpetas concretas de un servidor, no discos enteros. Se miran en otro proceso: si el servidor no contesta, Lemon no se entera.
 config.contenidoRemoto = Buscar dentro tambien en el servidor
 config.contenidoRemoto.detalle = Apagado: leer doscientos gigas por la red para buscar dentro no es lo mismo que leerlos del disco de aquí.
+config.loDecideTuEmpresa = Lo decide tu empresa.

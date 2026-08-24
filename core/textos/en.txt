@@ -705,3 +705,4 @@ config.carpetasDeRed = Network folders
 config.carpetasDeRed.detalle = Particular folders on a server, not whole drives. They are watched in another process: if the server stops answering, Lemon does not notice.
 config.contenidoRemoto = Search inside on the server too
 config.contenidoRemoto.detalle = Off: reading two hundred gigabytes over the network to search inside is not the same as reading them off the disk here.
+config.loDecideTuEmpresa = Your company decides this.

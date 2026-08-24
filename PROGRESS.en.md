@@ -2701,3 +2701,81 @@ redirector, same absence of a journal.
 | unit tests | **515 green, 0 red** (3 skipped: they need an elevated console) |
 | interface cases | **32**, one new, **0 failed** |
 | from file dropped on the server to row in the window | **106 ms** |
+
+---
+
+## Phase D — Policy and deployment
+
+Without this no IT department deploys Lemon: the first thing they ask is not what
+it does, it is **what they can turn off**.
+
+### The policy layer
+
+Read from `HKLM\SOFTWARE\Policies\Lemon`, which is where Windows expects it and
+where group policy writes it. It **always wins**, and what it fixes cannot be
+changed from the window, from the console, or by editing the settings file by
+hand.
+
+`HKLM` and not `HKCU` on purpose: `HKCU` is written by the user themselves, so a
+policy there would not be a policy.
+
+**And it shows.** The switch is still there, disabled, with "Your company decides
+this" underneath. An option that disappears looks like a bug and whoever goes
+looking for it opens a ticket; one that is there and cannot be touched says who
+is in charge.
+
+### A fault that came out of this
+
+`activo()` and `texto()` —which is how the rest of Lemon reads **almost
+everything**— read the value table directly instead of `valor()`. The policy was
+read correctly, stored correctly, and consulted by nobody.
+
+### The group policy templates
+
+`Lemon.admx` with its `Lemon.adml` in English and Spanish, in the shape Windows
+expects. They ship **inside the package**: whoever deploys copies them to the
+domain's central store.
+
+### Silent installation
+
+    msiexec /i Lemon.msi /qn COMMANDS=0 CONTENT=0 CLIPBOARD=0 \
+            FOLDERS="\\server\share\Work"
+
+Eight properties, and they **write to the same place as a GPO**: there is no
+second way of configuring this with rules of its own.
+
+Verified by reading the built MSI: the three templates are inside, the eight
+registry values are in the `Registry` table, and the eight properties are in
+`SecureCustomProperties` — without that, `/qn` would ignore them silently.
+
+### The action log
+
+One file per day, one JSON line per action: which command ran, what went to the
+recycle bin or was deleted, what was moved, what something was opened with, which
+macro ran. With date, user and machine.
+
+**And nothing of the content.** That line is not crossed.
+
+It is recorded **inside `Acciones`**, which is where everything that deletes,
+moves and opens goes through: a new door is logged by itself.
+
+- **Retention with a ceiling**, 90 days by default, and the ceiling cannot be
+  removed.
+- **Size cap** per file. Past it, it carries on in another file for the same day:
+  a log that goes quiet when it fills up is worse than no log.
+- Off by default.
+
+### The tests
+
+Against the real registry, with the same API and the same keys. The only
+difference is the root, because writing to `HKLM` needs elevation and a test that
+demands an elevated console is a test that almost never runs. **It is not a
+mock-up**: it is the same code reading.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests | **529 green, 0 red** |
+| interface cases | **34**, two new, **0 failed** |
+| the MSI, templates included | **67.4 MB** |

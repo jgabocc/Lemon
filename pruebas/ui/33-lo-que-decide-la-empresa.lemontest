@@ -1,0 +1,17 @@
+# Lo que fija la empresa **manda**, y se comprueba por lo que significa.
+#
+# La directiva se escribe en el registro de verdad, con la misma API y las mismas
+# claves que usaria una GPO. Lo unico distinto es la raiz: HKLM pide elevacion, y
+# una prueba que la exige casi nunca corre.
+#
+# Se comprueba lo que la directiva **hace**, no como se llama un interruptor: con
+# los comandos apagados por politica, escribir el prefijo no abre la vista previa
+# de comandos. Eso es lo que le importa a quien despliega.
+#
+# El canario es el caso 34, que hace lo mismo sin directiva.
+name: Con la directiva puesta, los comandos no se abren
+steps:
+  - policy: Commands 0
+  - type: "> Get-Date"
+  - assert: commands not-visible
+  - assert: list visible

@@ -8,6 +8,7 @@
 #include <QUrl>
 #include <QUrlQuery>
 
+#include "lemon/RegistroDeAcciones.h"
 #include "lemon/plataforma/IntegracionWindows.h"
 
 #ifdef Q_OS_WIN
@@ -145,6 +146,10 @@ bool Acciones::abrirEn(const QString& ruta, const Destino& destino,
                        const QString& navegador) {
     if (ruta.isEmpty() || !destino.vale()) return abrir(ruta);
 
+    // Con qué se abrió, no qué había dentro.
+    RegistroDeAcciones::elDelProceso().apuntar(RegistroDeAcciones::Que::Abierto,
+                                               ruta, destino.nombre);
+
     switch (destino.clase) {
         case ClaseDestino::Explorador:
             return verLaCarpetaQueLoContiene(ruta);
@@ -219,20 +224,35 @@ bool Acciones::copiarLaRuta(const QString& ruta) {
 bool Acciones::aLaPapelera(const QString& ruta) {
     if (ruta.isEmpty() || !QFileInfo::exists(ruta)) return false;
 #ifdef Q_OS_WIN
-    return operacionDeArchivo(ruta, /*aLaPapelera=*/true);
+    const bool bien = operacionDeArchivo(ruta, /*aLaPapelera=*/true);
 #else
-    return QFile::moveToTrash(ruta);
+    const bool bien = QFile::moveToTrash(ruta);
 #endif
+    // Se apunta **aqui**, que es por donde pasa todo lo que manda algo a la
+    // papelera: la ventana, la consola y las macros. Una puerta nueva queda
+    // apuntada sola, sin que nadie se acuerde de anadir la linea.
+    //
+    // Y se apunta **la ruta**, no lo que habia dentro. Las reglas 6 y 7 no se
+    // tocan.
+    if (bien)
+        RegistroDeAcciones::elDelProceso().apuntar(
+            RegistroDeAcciones::Que::ALaPapelera, ruta);
+    return bien;
 }
 
 bool Acciones::borrarDelDisco(const QString& ruta) {
     if (ruta.isEmpty() || !QFileInfo::exists(ruta)) return false;
 #ifdef Q_OS_WIN
-    return operacionDeArchivo(ruta, /*aLaPapelera=*/false);
+    const bool bien = operacionDeArchivo(ruta, /*aLaPapelera=*/false);
 #else
     const QFileInfo info(ruta);
-    return info.isDir() ? QDir(ruta).removeRecursively() : QFile::remove(ruta);
+    const bool bien =
+        info.isDir() ? QDir(ruta).removeRecursively() : QFile::remove(ruta);
 #endif
+    if (bien)
+        RegistroDeAcciones::elDelProceso().apuntar(
+            RegistroDeAcciones::Que::Borrado, ruta);
+    return bien;
 }
 
 bool Acciones::mover(const QString& deDonde, const QString& aQueCarpeta) {
@@ -240,11 +260,15 @@ bool Acciones::mover(const QString& deDonde, const QString& aQueCarpeta) {
     if (!QFileInfo::exists(deDonde)) return false;
     if (!crearCarpeta(aQueCarpeta)) return false;
 #ifdef Q_OS_WIN
-    return operacionConDestino(FO_MOVE, deDonde, aQueCarpeta);
+    const bool bien = operacionConDestino(FO_MOVE, deDonde, aQueCarpeta);
 #else
     const QString a = QDir(aQueCarpeta).filePath(QFileInfo(deDonde).fileName());
-    return QFile::rename(deDonde, a);
+    const bool bien = QFile::rename(deDonde, a);
 #endif
+    if (bien)
+        RegistroDeAcciones::elDelProceso().apuntar(
+            RegistroDeAcciones::Que::Movido, deDonde, aQueCarpeta);
+    return bien;
 }
 
 bool Acciones::copiar(const QString& deDonde, const QString& aQueCarpeta) {
@@ -252,11 +276,15 @@ bool Acciones::copiar(const QString& deDonde, const QString& aQueCarpeta) {
     if (!QFileInfo::exists(deDonde)) return false;
     if (!crearCarpeta(aQueCarpeta)) return false;
 #ifdef Q_OS_WIN
-    return operacionConDestino(FO_COPY, deDonde, aQueCarpeta);
+    const bool bien = operacionConDestino(FO_COPY, deDonde, aQueCarpeta);
 #else
     const QString a = QDir(aQueCarpeta).filePath(QFileInfo(deDonde).fileName());
-    return QFile::copy(deDonde, a);
+    const bool bien = QFile::copy(deDonde, a);
 #endif
+    if (bien)
+        RegistroDeAcciones::elDelProceso().apuntar(
+            RegistroDeAcciones::Que::Movido, deDonde, aQueCarpeta);
+    return bien;
 }
 
 bool Acciones::renombrar(const QString& ruta, const QString& nombreNuevo) {

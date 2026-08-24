@@ -47,6 +47,8 @@ add_executable(lemon-tests
   tst_ejemplos.cpp
   tst_permisos_indice.cpp
   tst_remoto.cpp
+  tst_politica.cpp
+  tst_registro.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core Qt6::Test lemon-avisos)
 

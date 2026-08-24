@@ -179,6 +179,10 @@ if ($Msi) {
   # nadie mas.
   $simbolos = Join-Path $instalador "Lemon-$version.wixpdb"
 
+  # Las plantillas de directiva de grupo van dentro del paquete: quien
+  # despliega las quiere donde esta todo lo demas.
+  $politica = Join-Path $instalador 'politica'
+
   Write-Host "Lemon $version  ->  $paquete"
 
   # `-arch x64` importa: sin eso el paquete sale de 32 bits y %ProgramFiles%
@@ -192,6 +196,7 @@ if ($Msi) {
     -d "Bin=$bin" `
     -d "Puente=$puente" `
     -d "Arte=$arte" `
+    -d "Politica=$politica" `
     -d "Icono=$icono" `
     -culture $Culture `
     -pdb $simbolos `

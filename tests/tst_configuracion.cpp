@@ -89,7 +89,15 @@ void PruebaConfiguracion::estanTodasLasOpciones() {
                                   QStringLiteral("search.permissions"),
                                   // Fase C: las unidades de red.
                                   QStringLiteral("network.folders"),
-                                  QStringLiteral("network.content")};
+                                  QStringLiteral("network.content"),
+                                  // Fase D: lo que un TI querria apagar, y el
+                                  // registro de acciones.
+                                  QStringLiteral("clipboard.enabled"),
+                                  QStringLiteral("capture.enabled"),
+                                  QStringLiteral("macros.enabled"),
+                                  QStringLiteral("audit.enabled"),
+                                  QStringLiteral("audit.days"),
+                                  QStringLiteral("audit.maxMB")};
     for (const QString& c : esperadas)
         QVERIFY2(claves.contains(c), qPrintable(QStringLiteral("falta %1").arg(c)));
     for (const QString& c : anadidas)
@@ -133,6 +141,10 @@ void PruebaConfiguracion::cadaOpcionSeGuardaYSeRelee() {
                 nuevo = QStringLiteral("Firefox");
             } else if (clave == QStringLiteral("ui.language")) {
                 nuevo = QStringLiteral("en");
+            } else if (clave == QStringLiteral("audit.days")) {
+                nuevo = 30;
+            } else if (clave == QStringLiteral("audit.maxMB")) {
+                nuevo = 16;
             } else if (clave == QStringLiteral("network.folders")) {
                 // Una lista, que es el unico ajuste que no es un valor suelto.
                 nuevo = QStringList{QStringLiteral("\\\\servidor\\recurso\\Trabajo")};

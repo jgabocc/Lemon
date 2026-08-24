@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lemon — group policy strings, English.
+
+  What is written here is what an administrator reads in the Group Policy
+  editor. It is in plain words, like everything else Lemon says: the person
+  deciding whether to turn off a company's clipboard history should not have to
+  guess what it does.
+-->
+<policyDefinitionResources revision="1.0" schemaVersion="1.0"
+                           xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Lemon</displayName>
+  <description>Settings for Lemon, the desktop search tool.</description>
+  <resources>
+    <stringTable>
+      <string id="SUPPORTED_Lemon1">Lemon 1.0 or later</string>
+      <string id="Lemon">Lemon</string>
+
+      <string id="Commands">Allow running PowerShell commands</string>
+      <string id="Commands_Help">Lemon can run a PowerShell command typed into its bar. Disable this and the command mode is not there, and the switch in the settings is shown greyed out with a note saying the company decides it.
+
+If this policy is not configured, the person using the machine chooses.</string>
+
+      <string id="Clipboard">Allow the clipboard history</string>
+      <string id="Clipboard_Help">Lemon keeps what has been copied so it can be pasted again later. It is kept in memory and never written to disk. Disable this and there is no history at all.
+
+If this policy is not configured, the person using the machine chooses.</string>
+
+      <string id="Capture">Allow screen capture</string>
+      <string id="Capture_Help">LemonShot takes a picture of part of the screen and leaves it on the clipboard. Disable this and the shortcut does nothing.
+
+If this policy is not configured, the person using the machine chooses.</string>
+
+      <string id="Content">Allow searching inside files</string>
+      <string id="Content_Help">Lemon can read the text inside documents so they can be found by what they say and not only by their name. Disable this and only names are searched.
+
+If this policy is not configured, the person using the machine chooses.</string>
+
+      <string id="Macros">Allow macros</string>
+      <string id="Macros_Help">Macros are small programs written in Lua that run in their own process and can only do what they declare. Disable this and none of them run, and the editor is not there.
+
+If this policy is not configured, the person using the machine chooses.</string>
+
+      <string id="Language">Language of the window</string>
+      <string id="Language_Help">Fixes the language Lemon's window speaks. Write "en" or "es". The console is always in English: it is a contract.
+
+If this policy is not configured, the person using the machine chooses.</string>
+
+      <string id="NetworkFolders">Network folders to watch</string>
+      <string id="NetworkFolders_Help">Particular folders on a server, separated by semicolons. Whole drives are not accepted: a company share has millions of files nobody ever searches for.
+
+If this policy is not configured, the person using the machine chooses.</string>
+
+      <string id="ExcludedFolders">Folders that are never indexed</string>
+      <string id="ExcludedFolders_Help">Folders Lemon must not look into, separated by semicolons. What is written here is added to whatever the person using the machine has excluded; it does not replace it.
+
+If this policy is not configured, only the defaults apply.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="Language">
+        <textBox refId="LanguageText"><label>Language ("en" or "es")</label></textBox>
+      </presentation>
+      <presentation id="NetworkFolders">
+        <textBox refId="NetworkFoldersText"><label>Folders, separated by ;</label></textBox>
+      </presentation>
+      <presentation id="ExcludedFolders">
+        <textBox refId="ExcludedFoldersText"><label>Folders, separated by ;</label></textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lemon — plantilla de directiva de grupo.
+
+  Lo que un departamento de TI querría poder apagar, y nada más: comandos,
+  portapapeles, LemonShot, buscar dentro de los archivos, macros, el idioma, las
+  carpetas de red y las carpetas excluidas. Fijar por política el color del tema
+  no le sirve a nadie y convertiría esto en un catálogo ilegible.
+
+  Se copia junto a su `.adml` en `%SystemRoot%\PolicyDefinitions` o en el almacén
+  central del dominio. Lo que fija gana sobre lo que ponga quien usa el equipo, y
+  en la ventana se ve deshabilitado con «Lo decide tu empresa» debajo: una opción
+  que desaparece parece un fallo del programa.
+
+  ── EN ──────────────────────────────────────────────────────────────────────
+  Lemon — group policy template. What an IT department would want to be able to
+  turn off, and nothing more. What it fixes wins over whatever the person using
+  the machine sets, and shows disabled in the window rather than hidden.
+-->
+<policyDefinitions revision="1.0" schemaVersion="1.0"
+                   xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="lemon" namespace="Lemon.Policies.Lemon" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_Lemon1" displayName="$(string.SUPPORTED_Lemon1)" />
+    </definitions>
+  </supportedOn>
+
+  <categories>
+    <category name="Lemon" displayName="$(string.Lemon)" />
+  </categories>
+
+  <policies>
+    <!-- Los comandos de PowerShell. -->
+    <policy name="Commands" class="Machine" displayName="$(string.Commands)"
+            explainText="$(string.Commands_Help)" key="SOFTWARE\Policies\Lemon"
+            valueName="Commands">
+      <parentCategory ref="Lemon" />
+      <supportedOn ref="SUPPORTED_Lemon1" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+
+    <!-- El historial del portapapeles. -->
+    <policy name="Clipboard" class="Machine" displayName="$(string.Clipboard)"
+            explainText="$(string.Clipboard_Help)" key="SOFTWARE\Policies\Lemon"
+            valueName="Clipboard">
+      <parentCategory ref="Lemon" />
+      <supportedOn ref="SUPPORTED_Lemon1" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+
+    <!-- LemonShot, la captura de pantalla. -->
+    <policy name="Capture" class="Machine" displayName="$(string.Capture)"
+            explainText="$(string.Capture_Help)" key="SOFTWARE\Policies\Lemon"
+            valueName="Capture">
+      <parentCategory ref="Lemon" />
+      <supportedOn ref="SUPPORTED_Lemon1" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+
+    <!-- Buscar dentro de los archivos. -->
+    <policy name="Content" class="Machine" displayName="$(string.Content)"
+            explainText="$(string.Content_Help)" key="SOFTWARE\Policies\Lemon"
+            valueName="Content">
+      <parentCategory ref="Lemon" />
+      <supportedOn ref="SUPPORTED_Lemon1" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+
+    <!-- Las macros. -->
+    <policy name="Macros" class="Machine" displayName="$(string.Macros)"
+            explainText="$(string.Macros_Help)" key="SOFTWARE\Policies\Lemon"
+            valueName="Macros">
+      <parentCategory ref="Lemon" />
+      <supportedOn ref="SUPPORTED_Lemon1" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+
+    <!-- El idioma de la ventana. -->
+    <policy name="Language" class="Machine" displayName="$(string.Language)"
+            explainText="$(string.Language_Help)" key="SOFTWARE\Policies\Lemon"
+            presentation="$(presentation.Language)">
+      <parentCategory ref="Lemon" />
+      <supportedOn ref="SUPPORTED_Lemon1" />
+      <elements>
+        <text id="LanguageText" valueName="Language" required="true" />
+      </elements>
+    </policy>
+
+    <!-- Carpetas de red que se miran. -->
+    <policy name="NetworkFolders" class="Machine"
+            displayName="$(string.NetworkFolders)"
+            explainText="$(string.NetworkFolders_Help)"
+            key="SOFTWARE\Policies\Lemon"
+            presentation="$(presentation.NetworkFolders)">
+      <parentCategory ref="Lemon" />
+      <supportedOn ref="SUPPORTED_Lemon1" />
+      <elements>
+        <text id="NetworkFoldersText" valueName="NetworkFolders" required="true" />
+      </elements>
+    </policy>
+
+    <!-- Carpetas que no se indexan. -->
+    <policy name="ExcludedFolders" class="Machine"
+            displayName="$(string.ExcludedFolders)"
+            explainText="$(string.ExcludedFolders_Help)"
+            key="SOFTWARE\Policies\Lemon"
+            presentation="$(presentation.ExcludedFolders)">
+      <parentCategory ref="Lemon" />
+      <supportedOn ref="SUPPORTED_Lemon1" />
+      <elements>
+        <text id="ExcludedFoldersText" valueName="ExcludedFolders" required="true" />
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>
