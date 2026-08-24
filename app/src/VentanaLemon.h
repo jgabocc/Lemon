@@ -12,6 +12,7 @@
 #include <QWidget>
 
 #include "ArbolDeDatos.h"
+#include "MenuDeAcciones.h"
 #include "lemon/Buscador.h"
 #include "lemon/Theme.h"
 
@@ -176,6 +177,13 @@ public:
     bool estaPreguntando() const { return m_preguntando; }
     MensajeConAcciones* elMensaje() const { return m_mensaje; }
 
+    // ── el menú del clic derecho ───────────────────────────────
+    //
+    // Lo mismo que el panel, por otra puerta. La lista de acciones no se decide
+    // aquí: viene de fuera, ya montada, y la ventana solo la pinta.
+    void ensenarElMenu(const QList<Accion>& acciones, const QPoint& dondeEnLaLista);
+    MenuDeAcciones* elMenu() const { return m_menu; }
+
     // La ruedita del pie, mientras Lemon mira el disco.
     void establecerMirandoElDisco(bool mirando, const QString& queCuenta = QString());
 
@@ -258,6 +266,11 @@ signals:
     // Copiar un nodo. Lo hace la aplicacion y no la ventana: el portapapeles
     // tiene sus reglas -las de la fase D2- y estan de aquel lado.
     void copiarDelArbolPedido(const QString& que);
+    // Lo que se eligió en el menú. Quién lo hace es la aplicación: la ventana
+    // no sabe mover archivos, y no tiene por qué.
+    void delMenuPedido(lemon::QueHacer que);
+    // Y que alguien decida que cabe hacer con lo senalado.
+    void menuPedido(const QPoint& donde);
 
 private:
     // Escape pasa por dos sitios: el campo de búsqueda lo atiende cuando
@@ -365,6 +378,7 @@ private:
     Modo m_modo = Modo::Buscando;
     // El arbol de lo que contesto una API o una consulta.
     MensajeConAcciones* m_mensaje = nullptr;
+    MenuDeAcciones* m_menu = nullptr;
     bool m_preguntando = false;
     bool m_pidiendoTexto = false;
     ArbolDeDatos m_arbol;

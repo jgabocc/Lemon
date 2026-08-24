@@ -9,6 +9,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include "lemon/Destinos.h"
 
@@ -68,6 +69,33 @@ public:
     // descargas. Si la carpeta no existe, se crea.
     static bool mover(const QString& deDonde, const QString& aQueCarpeta);
     static bool copiar(const QString& deDonde, const QString& aQueCarpeta);
+
+    // Y varios de una vez, **en una sola operación del shell**.
+    //
+    // No es lo mismo que llamar doce veces a la de arriba: una sola operación es
+    // una sola barra de progreso, un solo deshacer con Ctrl+Z, y un solo diálogo
+    // de permisos si hace falta elevar. Doce llamadas son doce de cada cosa.
+    static bool moverVarios(const QStringList& cuales, const QString& aQueCarpeta);
+    static bool copiarVarios(const QStringList& cuales, const QString& aQueCarpeta);
+
+    // ── el portapapeles de archivos de Windows ──────────────────────
+    //
+    // El del sistema, para que **pegar funcione en el Explorador y venga de él**.
+    // Eso es interoperar, y es lo que la gente espera al pulsar Ctrl+C sobre un
+    // archivo.
+    //
+    // **Y no entra en Lemon Clipboard.** Por ahí pasan contraseñas y la regla 7
+    // dice que eso no se guarda en disco; además un archivo cortado no es algo
+    // copiado, es una operación pendiente.
+    //
+    // `cortar` **no mueve nada todavía**: mueve el pegar. Un «cortar» que ya
+    // borró es el fallo del que se habla en internet.
+    static bool alPortapapelesDeArchivos(const QStringList& cuales, bool cortar);
+    // Lo que haya ahora mismo. `eraCortar` dice si venia de un cortar.
+    static QStringList loQueHayParaPegar(bool* eraCortar);
+    // Pegar en una carpeta lo que hubiera. Devuelve cuantos se movieron o
+    // copiaron; 0 si no habia nada o no se pudo.
+    static int pegarEn(const QString& carpeta, QString* porque = nullptr);
     // Cambiarle el nombre sin sacarlo de su carpeta. `nombreNuevo` es un
     // nombre, no una ruta: una macro no mueve algo con un renombrado.
     static bool renombrar(const QString& ruta, const QString& nombreNuevo);

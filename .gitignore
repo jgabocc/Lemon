@@ -14,3 +14,5 @@ installer/*.wixpdb
 pruebas/ui/casos/*.db
 pruebas/ui/casos/*.json
 pruebas/ui/casos/*.lemonapi
+pruebas/ui/casos/para-mover.lemontxt
+pruebas/ui/casos/llevado/

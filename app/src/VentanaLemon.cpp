@@ -135,6 +135,10 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
         connect(m_detalles, &PanelDetalles::abrirPedido, this, &VentanaLemon::abrirPedido);
         connect(m_detalles, &PanelDetalles::favoritoAlternado, this,
                 &VentanaLemon::favoritoAlternado);
+    // El menu del clic derecho: la lista dice donde, la aplicacion decide que
+    // cabe hacer. La ventana no sabe mover archivos, y no tiene por que.
+    connect(m_lista, &ListaResultados::menuPedido, this,
+            &VentanaLemon::menuPedido);
         connect(m_detalles, &PanelDetalles::desaparecio, this,
                 &VentanaLemon::algoDesaparecio);
         connect(m_detalles, &PanelDetalles::aviso, this, &VentanaLemon::avisoPedido);
@@ -174,6 +178,13 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
         emit avisoPedido(T(Txt::sesion_salidaCopiada));
     });
     connect(m_campo, &CampoBusqueda::cerrarPedido, this, [this] {
+        // **Mientras se pide algo escrito, Escape cancela la pregunta**, no
+        // cierra Lemon. Es el mismo caso que Enter: dos que atienden la misma
+        // tecla y el de detras se lleva la ventana por delante.
+        if (m_pidiendoTexto) {
+            if (m_mensaje) emit m_mensaje->descartado();
+            return;
+        }
         // Con una macro corriendo, Escape la corta y no cierra nada.
         if (seLoLlevoLaMacro()) return;
         // Eligiendo dónde abrir algo, Escape se vuelve a la lista: quien lo
@@ -205,6 +216,14 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     });
 
     connect(m_campo, &CampoBusqueda::aceptarPedido, this, [this] {
+        // **Mientras se pide algo escrito, Enter es de la pregunta.**
+        //
+        // Sin esto lo atendían los dos: la pregunta se quedaba con la respuesta
+        // y la busqueda de detrás abría lo que estuviera señalado, con lo que
+        // Lemon se cerraba a mitad. Se veía como una pregunta que se contesta y
+        // la ventana desaparece.
+        if (m_pidiendoTexto) return;
+
         // Eligiendo dónde se abre algo, Enter lo abre ahí y ya está: la
         // próxima vez sube solo por haberlo usado, sin fijar nada.
         if (m_modo == Modo::Destinos) {
@@ -322,8 +341,13 @@ void VentanaLemon::recolocarContenido() {
                          qMax(10, anchoDentro - anchoDetalles), altoDentro);
     // El mensaje que pide algo ocupa el panel entero: es lo único que hay
     // delante mientras está, y lo de detrás no se puede tocar.
-    if (m_mensaje && m_mensaje->isVisible())
-        m_mensaje->setGeometry(1, 1, qMax(10, anchoDentro), qMax(10, panel.height() - 2));
+    if (m_mensaje && m_mensaje->isVisible()) {
+        m_mensaje->setGeometry(1, 1, qMax(10, anchoDentro),
+                               qMax(10, panel.height() - 2));
+        // Y **encima de todo lo demas**: las pestañas, la lista, los detalles y
+        // el pie estan debajo y no se pueden tocar mientras esto espera.
+        m_mensaje->raise();
+    }
 
     if (m_detalles) {
         m_detalles->setGeometry(1 + anchoDentro - anchoDetalles,
@@ -925,6 +949,24 @@ void VentanaLemon::prepararElSonido() {
     m_sonidoAbrir->setSource(QUrl(QStringLiteral("qrc:/sonidos/abrir.wav")));
 }
 
+// ── el menú del clic derecho ────────────────────────────────
+//
+// Se monta una vez y se reusa. Vive colgado de la ventana —no del panel— para
+// poder salirse de la lista si hace falta: un menú recortado por el borde del
+// panel es un menú con acciones que no se pueden pulsar.
+void VentanaLemon::ensenarElMenu(const QList<Accion>& acciones,
+                                 const QPoint& dondeEnLaLista) {
+    if (acciones.isEmpty() || !m_lista) return;
+
+    if (!m_menu) {
+        m_menu = new MenuDeAcciones(this);
+        m_menu->aplicarTema(m_tema);
+        connect(m_menu, &MenuDeAcciones::elegida, this,
+                &VentanaLemon::delMenuPedido);
+    }
+    m_menu->abrirCon(acciones, m_lista->mapTo(this, dondeEnLaLista));
+}
+
 // ── el mensaje que pide algo ──────────────────────────────────
 //
 // **Espera, y no se va solo.** Un aviso que se fuera solo con un botón dentro
@@ -956,7 +998,10 @@ QString VentanaLemon::preguntarConAcciones(const QString& texto,
     const QString queDijoAntes = m_aviso;
     const Modo comoEstaba = m_modo;
 
-    m_aviso = texto;
+    // **La barra se queda callada.** El texto va en el panel, con los botones
+    // debajo: escribirlo tambien en la barra lo pintaba dos veces, uno encima de
+    // otro, y eso es lo que se ve como un amasijo.
+    m_aviso.clear();
     m_preguntando = true;
     // El aviso que hubiera puesto espera: el que pide algo manda.
     if (m_relojDelAviso) m_relojDelAviso->stop();
@@ -1032,7 +1077,11 @@ bool VentanaLemon::preguntarPorTexto(const QString& pregunta, QString* respuesta
     const Modo comoEstaba = m_modo;
     const QString loQueHabia = consulta();
     const bool dentroDeLaConfig = m_config && m_config->estaDentro();
+    const QString avisoDeAntes = m_aviso;
 
+    // La barra es **el campo donde se escribe la respuesta**: la pregunta va en
+    // el panel. Pintar las dos cosas en el mismo sitio deja una encima de otra.
+    m_aviso.clear();
     m_preguntando = true;
     m_pidiendoTexto = true;
     if (m_relojDelAviso) m_relojDelAviso->stop();
@@ -1083,6 +1132,7 @@ bool VentanaLemon::preguntarPorTexto(const QString& pregunta, QString* respuesta
 
     m_preguntando = false;
     m_pidiendoTexto = false;
+    m_aviso = avisoDeAntes;
     m_mensaje->hide();
     if (isVisible()) {
         if (!dentroDeLaConfig)
@@ -1218,6 +1268,7 @@ void VentanaLemon::aplicarTema(const Tema& tema) {
     if (m_salirSesion) m_salirSesion->aplicarTema(tema);
     if (m_config) m_config->aplicarTema(tema);
     if (m_mensaje) m_mensaje->aplicarTema(tema);
+    if (m_menu) m_menu->aplicarTema(tema);
     update();
 }
 

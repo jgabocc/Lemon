@@ -390,6 +390,24 @@ bool Escenario::teclaMasTarde(const QString& combinacion, int cuandoMs,
     return true;
 }
 
+// Y escribir más tarde, por lo mismo.
+//
+// Lo que pide texto —adónde llevar doce archivos, el nombre de una conexión—
+// espera dentro de un bucle anidado, y ahí el guión no puede dar un paso más: su
+// propio hilo está debajo. Un texto puesto antes en el reloj llega igual, que es
+// exactamente lo que hace una persona.
+bool Escenario::escribirMasTarde(const QString& texto, int cuandoMs,
+                                 QString* porque) {
+    Q_UNUSED(porque);
+    QPointer<VentanaLemon> ventana(m_ventana);
+    QTimer::singleShot(cuandoMs, m_ventana, [this, ventana, texto] {
+        if (!ventana) return;
+        QString daIgual;
+        escribir(texto, &daIgual);
+    });
+    return true;
+}
+
 bool Escenario::tecla(const QString& combinacion, QString* porque) {
     int tecla = 0;
     int mods = 0;

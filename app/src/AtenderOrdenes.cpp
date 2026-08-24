@@ -5,6 +5,7 @@
 // `lemon search` y escribir en la ventana dan exactamente lo mismo.
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QContextMenuEvent>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QDir>
@@ -1075,6 +1076,120 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                                   : r.texto;
                     return false;
                 }
+                return true;
+            }
+            if (verbo == QLatin1String("write-file")) {
+                // Un archivo propio del caso: `write-file: <ruta> | <texto>`.
+                //
+                // **Para que un caso no toque lo que comparten todos.** El de
+                // mover se llevo `prueba.lemontxt` de la carpeta de casos y dejo
+                // sin archivo a los otros cinco que lo usan: verde el suyo, rojos
+                // los demas. Un caso que necesita algo que va a mover o a borrar
+                // se lo hace.
+                const int barra = valor.indexOf(QLatin1Char('|'));
+                const QString donde =
+                    (barra < 0 ? valor : valor.left(barra)).trimmed();
+                const QString que =
+                    barra < 0 ? QStringLiteral("lemon") : valor.mid(barra + 1).trimmed();
+                if (donde.isEmpty()) {
+                    *porque = QStringLiteral("write-file: <ruta> | <texto>");
+                    return false;
+                }
+                QDir().mkpath(QFileInfo(donde).absolutePath());
+                QFile f(donde);
+                if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    *porque = QStringLiteral("no se pudo escribir %1").arg(donde);
+                    return false;
+                }
+                f.write(que.toUtf8());
+                f.close();
+                *leido = donde;
+                return true;
+            }
+            if (verbo == QLatin1String("capture")) {
+                // Una foto de la ventana, en un archivo. Con `--later` sirve
+                // para retratar lo que hay **mientras algo espera dentro de un
+                // bucle anidado**, que es cuando el guion no puede dar un paso.
+                const QString donde = valor.trimmed();
+                if (donde.isEmpty()) {
+                    *porque = QStringLiteral("capture: <archivo>");
+                    return false;
+                }
+                QDir().mkpath(QFileInfo(donde).absolutePath());
+                const QPixmap foto = m_ventana ? m_ventana->grab() : QPixmap();
+                if (foto.isNull() || !foto.save(donde, "PNG")) {
+                    *porque = QStringLiteral("no se pudo guardar en %1").arg(donde);
+                    return false;
+                }
+                *leido = donde;
+                return true;
+            }
+            if (verbo == QLatin1String("file")
+                || verbo == QLatin1String("no-file")) {
+                // Mirar el disco. **Es lo unico que dice si algo se movio.**
+                //
+                // Que una operacion «no diera error» y que el archivo este donde
+                // tenia que estar son dos cosas distintas, y solo la segunda
+                // importa. Sin esto, un caso de mover se quedaba comprobando que
+                // el pie no decia nada raro, que es verde por no haber mirado.
+                const QString cual = valor.trimmed();
+                if (cual.isEmpty()) {
+                    *porque = QStringLiteral("file: <ruta>");
+                    return false;
+                }
+                const bool esta = QFileInfo::exists(cual);
+                *leido = esta ? QStringLiteral("si") : QStringLiteral("no");
+
+                if (verbo == QLatin1String("file") && !esta) {
+                    *porque = QStringLiteral("no esta %1").arg(cual);
+                    return false;
+                }
+                if (verbo == QLatin1String("no-file") && esta) {
+                    *porque = QStringLiteral("esta %1, y no tenia que estar")
+                                  .arg(cual);
+                    return false;
+                }
+                return true;
+            }
+            if (verbo == QLatin1String("menu")) {
+                // Abrir el menu del clic derecho **por donde lo abre el
+                // teclado**: Shift+F10 sobre la fila senalada. Sin esto un caso
+                // tendria que acertarle con el raton a una fila, y una prueba
+                // que depende de donde cae un pixel deja de probar lo que dice
+                // en cuanto cambia el alto de una fila.
+                if (!m_ventana || !m_ventana->lista()) {
+                    *porque = QStringLiteral("no hay lista");
+                    return false;
+                }
+                QContextMenuEvent evento(QContextMenuEvent::Keyboard, QPoint(),
+                                         QPoint());
+                QCoreApplication::sendEvent(m_ventana->lista(), &evento);
+
+                if (!m_ventana->elMenu() || !m_ventana->elMenu()->estaAbierto()) {
+                    *porque = QStringLiteral("el menu no se abrio: fila %1, "
+                                             "elegido %2, menu %3")
+                                  .arg(m_ventana->lista()->filaActual())
+                                  .arg(m_ventana->lista()->elegido() ? 1 : 0)
+                                  .arg(m_ventana->elMenu() ? 1 : 0);
+                    return false;
+                }
+                // Y se puede pedir una accion por su nombre canonico, que no
+                // cambia con el idioma: un caso que buscara «Mover a...» dejaria
+                // de valer al mirarlo en ingles.
+                const QString cual = valor.trimmed();
+                if (!cual.isEmpty()) {
+                    QueHacer que;
+                    if (!LoQueSePuedeHacer::desdeNombre(cual, &que)) {
+                        *porque = QStringLiteral("no se sabe que es %1").arg(cual);
+                        return false;
+                    }
+                    m_ventana->elMenu()->cerrar();
+                    hacerLoDelMenu(que);
+                    *leido = cual;
+                    return true;
+                }
+
+                *leido = m_ventana->elMenu()->laSenalada();
                 return true;
             }
             if (verbo == QLatin1String("hotkey")) {

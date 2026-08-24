@@ -1,6 +1,7 @@
 #include "AplicacionLemon.h"
 
 #include "EsquemaGuardado.h"
+#include "LoQueSePuedeHacer.h"
 #include "Preguntar.h"
 
 #include "AnfitrionDeMacro.h"
@@ -140,6 +141,11 @@ bool AplicacionLemon::arrancar() {
             });
     connect(m_ventana.get(), &VentanaLemon::favoritoAlternado, this,
             &AplicacionLemon::alAlternarFavorito);
+    // El menú del clic derecho: la ventana lo pinta, la aplicación lo hace.
+    connect(m_ventana.get(), &VentanaLemon::delMenuPedido, this,
+            &AplicacionLemon::hacerLoDelMenu);
+    connect(m_ventana.get(), &VentanaLemon::menuPedido, this,
+            &AplicacionLemon::ensenarElMenuDeAcciones);
     connect(m_ventana.get(), &VentanaLemon::comandoPedido, this,
             &AplicacionLemon::alPedirComando);
     connect(m_ventana.get(), &VentanaLemon::destinoPedido, this,
@@ -1600,6 +1606,172 @@ void AplicacionLemon::alAbrirUnaMacro(const MacroEnLaLista& cual) {
     p.opciones.insert(QStringLiteral("source"), m.fuente);
     const Respuesta res = atenderMacros(p);
     decirEnLaVentana(res.texto);
+}
+
+// ── el menú del clic derecho ────────────────────────────────
+//
+// **Lo mismo que el panel, por otra puerta.** La lista sale de un solo sitio.
+
+QStringList AplicacionLemon::loQueEstaSenalado() const {
+    QStringList cuales;
+    if (!m_ventana || !m_ventana->lista()) return cuales;
+    for (const Resultado& r : m_ventana->lista()->todoLoElegido()) {
+        const QString ruta = r.ruta();
+        if (!ruta.isEmpty()) cuales.append(ruta);
+    }
+    return cuales;
+}
+
+void AplicacionLemon::ensenarElMenuDeAcciones(const QPoint& donde) {
+    if (!m_ventana || !m_ventana->lista()) return;
+    const Resultado* r = m_ventana->lista()->elegido();
+    if (!r) return;
+
+    bool daIgual = false;
+    const bool hayQuePegar = !Acciones::loQueHayParaPegar(&daIgual).isEmpty();
+    const int cuantos = qMax(1, m_ventana->lista()->cuantosElegidos());
+
+    m_ventana->ensenarElMenu(LoQueSePuedeHacer::con(*r, cuantos, hayQuePegar),
+                             donde);
+}
+
+// Adónde llevar lo señalado.
+//
+// **Se elige con Lemon, no con un diálogo de carpetas.** Se escribe y salen tus
+// carpetas, del índice que ya existe: es lo que Lemon sabe hacer mejor que nadie,
+// y evita el último diálogo nativo que quedaría.
+QString AplicacionLemon::aQueCarpetaLoLlevo(const QString& pregunta) {
+    if (!m_ventana) return {};
+
+    QString escrito;
+    if (!m_ventana->preguntarPorTexto(pregunta, &escrito)) return {};
+    if (escrito.trimmed().isEmpty()) return {};
+
+    // Lo escrito puede ser una carpeta tal cual —quien la sabe la escribe— o
+    // parte de un nombre: se busca en el índice y se coge la primera carpeta.
+    const QString tal = QDir::toNativeSeparators(escrito.trimmed());
+    if (QFileInfo(tal).isDir()) return tal;
+    // **Y una carpeta que todavia no existe tambien vale**: se crea al llevar
+    // las cosas, igual que hace `mover`. Rechazarla obligaria a ir al
+    // Explorador a crearla antes, que es justo el paso que esto quita.
+    if (QDir::isAbsolutePath(tal) && !QFileInfo(tal).isFile()) return tal;
+
+    Consulta c;
+    c.texto = escrito.trimmed();
+    c.limite = 12;
+    c.archivos = false;
+    c.aplicaciones = false;
+    const Resultados r = m_buscador->buscar(c);
+    for (const Grupo& g : r.grupos)
+        for (const Resultado& uno : g.filas) {
+            const QString ruta = uno.ruta();
+            if (QFileInfo(ruta).isDir()) return ruta;
+        }
+    return {};
+}
+
+void AplicacionLemon::hacerLoDelMenu(QueHacer que) {
+    if (!m_ventana || !m_ventana->lista()) return;
+    const Resultado* elegido = m_ventana->lista()->elegido();
+    if (!elegido) return;
+
+    const QStringList cuales = loQueEstaSenalado();
+    const int cuantos = qMax(1, int(cuales.size()));
+    const Resultado suyo = *elegido;
+
+    switch (que) {
+        case QueHacer::Abrir:
+            alAbrir(suyo);
+            return;
+        case QueHacer::AbrirCon:
+            mostrarLosDestinos();
+            return;
+        case QueHacer::VerLaCarpeta:
+            Acciones::verLaCarpetaQueLoContiene(suyo.ruta());
+            return;
+        case QueHacer::CopiarLaRuta:
+            Acciones::copiarLaRuta(cuales.join(QStringLiteral("\n")));
+            decirEnLaVentana(T(Txt::detalle_rutaCopiada));
+            return;
+        case QueHacer::Favorito:
+            alAlternarFavorito(suyo);
+            return;
+
+        // ── el portapapeles de archivos de Windows ─────────────────
+        case QueHacer::Copiar:
+            if (Acciones::alPortapapelesDeArchivos(cuales, /*cortar=*/false))
+                decirEnLaVentana(F(Txt::menu_copiado, cuantos)
+                                     .con(QStringLiteral("n"), cuantos));
+            return;
+        case QueHacer::Cortar:
+            // **Cortar no mueve nada todavía**: mueve el pegar. Y se dice, porque
+            // un «cortar» que ya borró es el fallo del que se habla en internet.
+            if (Acciones::alPortapapelesDeArchivos(cuales, /*cortar=*/true))
+                decirEnLaVentana(T(Txt::menu_cortadoEspera));
+            return;
+        case QueHacer::PegarAqui: {
+            const int cuantosFueron = Acciones::pegarEn(suyo.ruta());
+            decirEnLaVentana(cuantosFueron > 0
+                                 ? F(Txt::menu_pegado, cuantosFueron)
+                                       .con(QStringLiteral("n"), cuantosFueron)
+                                 : T(Txt::menu_nadaQuePegar));
+            volverABuscar();
+            return;
+        }
+
+        // ── llevar cosas de un sitio a otro ──────────────────────
+        case QueHacer::MoverA:
+        case QueHacer::CopiarEn: {
+            const QString donde = aQueCarpetaLoLlevo(T(Txt::menu_adondeLoLlevo));
+            if (donde.isEmpty()) return;
+
+            // **Mover se deshace y borrar no**, y por eso esta confirmación es
+            // una revisión —cuántos y adónde— y no un aviso. Si todo preguntara
+            // igual, nadie leería ninguna.
+            const bool esMover = que == QueHacer::MoverA;
+            const QString resumen =
+                (esMover ? F(Txt::menu_vasAMover, cuantos)
+                         : F(Txt::menu_vasACopiar, cuantos))
+                    .con(QStringLiteral("n"), cuantos)
+                    .con(QStringLiteral("donde"), donde);
+            if (!Preguntar::siONo(resumen, esMover ? T(Txt::menu_mover)
+                                                   : T(Txt::menu_copiar_confirmar)))
+                return;
+
+            const bool bien = esMover ? Acciones::moverVarios(cuales, donde)
+                                      : Acciones::copiarVarios(cuales, donde);
+            if (!bien) decirEnLaVentana(T(Txt::menu_noSePudo));
+            volverABuscar();
+            return;
+        }
+
+        // ── lo que borra ─────────────────────────────────────
+        case QueHacer::ALaPapelera: {
+            if (!Preguntar::siONo(
+                    F(Txt::detalle_papeleraTitulo)
+                        .con(QStringLiteral("que"),
+                             cuantos > 1 ? QString::number(cuantos) : suyo.nombre()),
+                    T(Txt::detalle_aLaPapelera), T(Txt::detalle_cancelar)))
+                return;
+            for (const QString& una : cuales) Acciones::aLaPapelera(una);
+            volverABuscar();
+            return;
+        }
+        case QueHacer::BorrarDelDisco: {
+            // **Esto no se deshace**, y la frase lo dice. La de la papelera es
+            // una revisión; esta es un aviso.
+            if (!Preguntar::siONo(
+                    F(Txt::detalle_borrarTitulo)
+                        .con(QStringLiteral("que"),
+                             cuantos > 1 ? QString::number(cuantos) : suyo.nombre())
+                        + QLatin1Char('\n') + T(Txt::detalle_noHayVuelta),
+                    T(Txt::detalle_eliminar), T(Txt::detalle_cancelar)))
+                return;
+            for (const QString& una : cuales) Acciones::borrarDelDisco(una);
+            volverABuscar();
+            return;
+        }
+    }
 }
 
 void AplicacionLemon::alAbrir(const Resultado& r) {

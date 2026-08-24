@@ -1,0 +1,45 @@
+# El menu **mueve de verdad**, y el destino se elige con Lemon.
+#
+# «Mover a...» no abre un dialogo de carpetas: abre la barra, se escribe, y sale
+# lo que Lemon ya sabe. Es lo que sabe hacer mejor que nadie, y evita el ultimo
+# dialogo nativo que quedaria.
+#
+# La confirmacion de mover es **una revision** -cuantos y adonde-, no un aviso:
+# mover se deshace con Ctrl+Z desde el Explorador y borrar no. Si todo preguntara
+# igual, nadie leeria ninguna.
+#
+# Se comprueba lo que significa: el archivo esta en la carpeta nueva. Que la
+# operacion no diera error no es lo mismo.
+#
+# Las respuestas van con el reloj puesto porque quien pregunta espera dentro de
+# un bucle anidado, y ahi el guion no puede dar un paso mas.
+name: Mover a... desde el menu lleva el archivo a la carpeta que se escribe
+steps:
+  # **Un archivo propio del caso.** Mover el que comparten todos los casos deja
+  # sin archivo a los otros cinco que lo usan: verde el suyo, rojos los demas.
+  # Ya paso.
+  - write-file: %CASOS%\casos\para-mover.lemontxt | lo que sea
+  - seed: casos
+  - type: "para-mover"
+  - wait: list/row[name="para-mover.lemontxt"]
+  - click: list/row[name="para-mover.lemontxt"]
+  # La carpeta a la que se va a llevar, creada por el mismo camino que usaria
+  # cualquiera: es donde deja Lemon lo que se mueve.
+  - menu:
+  - assert: action-menu visible
+  - key: Escape
+
+  # Adonde: se escribe la ruta entera, que es lo que hace quien la sabe.
+  - type: "%CASOS%\casos\llevado" --later 600
+  - key: Enter --later 1200
+  # Y la confirmacion: el elegido de entrada es el que **no** mueve, asi que hay
+  # que ir al otro.
+  - key: Left --later 1800
+  - key: Enter --later 2200
+  - menu: move-to
+
+  # Y ahora esta alli: se busca por su nombre y sale con la ruta nueva.
+  # **Y ahora esta alli, y ya no aqui.** Mirar el disco es lo unico que dice si
+  # se movio: que la operacion no diera error no es lo mismo.
+  - file: %CASOS%\casos\llevado\para-mover.lemontxt
+  - no-file: %CASOS%\casos\para-mover.lemontxt

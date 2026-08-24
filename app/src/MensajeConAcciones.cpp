@@ -6,6 +6,7 @@
 #include <QPainterPath>
 
 #include "Fuentes.h"
+#include "lemon/Theme.h"
 #include "lemon/Textos.h"
 
 namespace lemon {
@@ -86,16 +87,37 @@ QSize MensajeConAcciones::sizeHint() const {
     return {kAnchoMinimo * 3, kAltoBoton + kMargen * 2};
 }
 
+// Cuánto ocupa el texto con el ancho que hay. Hace falta para centrar el bloque:
+// una pregunta de tres líneas no se coloca donde una de una.
+int MensajeConAcciones::alturaDelTexto() const {
+    if (m_texto.isEmpty()) return 0;
+    const QFontMetrics fm(Fuentes::interfaz(14.0, QFont::Medium));
+    return fm.boundingRect(QRect(0, 0, qMax(40, width() - kMargen * 4), 4000),
+                           Qt::TextWordWrap, m_texto)
+        .height();
+}
+
+// Dónde empieza el bloque —texto más botones— para que quede centrado.
+int MensajeConAcciones::arribaDelBloque() const {
+    const int alto = alturaDelTexto() + kMargen * 2 + kAltoBoton;
+    return qMax(kMargen, (height() - alto) / 2);
+}
+
 QRect MensajeConAcciones::areaDe(int n) const {
     if (n < 0 || n >= m_acciones.size()) return {};
 
     // Reparto a lo ancho, con el mismo ancho para todos: botones de anchos
     // distintos hacen que el ojo tenga que buscar dónde está cada uno.
+    //
+    // Y con un tope: cuatro botones repartidos en toda la ventana son cuatro
+    // botones enormes, y uno solo sería una barra de lado a lado.
     const int cuantos = int(m_acciones.size());
-    const int disponible = width() - kMargen * 2 - kHueco * (cuantos - 1);
-    const int ancho = qMax(40, disponible / cuantos);
-    const int x = kMargen + n * (ancho + kHueco);
-    return {x, height() - kMargen - kAltoBoton, ancho, kAltoBoton};
+    const int disponible = width() - kMargen * 4 - kHueco * (cuantos - 1);
+    const int ancho = qBound(kAnchoMinimo, disponible / cuantos, 220);
+    const int todos = ancho * cuantos + kHueco * (cuantos - 1);
+    const int x = (width() - todos) / 2 + n * (ancho + kHueco);
+    return {x, arribaDelBloque() + alturaDelTexto() + kMargen * 2, ancho,
+            kAltoBoton};
 }
 
 int MensajeConAcciones::cualEstaEn(const QPoint& punto) const {
@@ -109,15 +131,30 @@ void MensajeConAcciones::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setRenderHint(QPainter::TextAntialiasing, true);
 
-    // El texto, arriba y con sitio para varias líneas: «Se van a mover 12
-    // archivos a Documentos» no cabe en una.
+    // **Fondo opaco, y por eso tapa.**
+    //
+    // Sin esto se veían a través la lista, las pestañas, el panel de detalles y
+    // el pie, y el texto caía encima del de las pestañas: un amasijo. Y no es
+    // solo feo: lo de detrás no se puede tocar mientras esto espera, así que
+    // enseñarlo es enseñar algo que no responde.
+    //
+    // Con las esquinas del panel, que es el hueco que ocupa: cuadradas se salían
+    // del vidrio y se veían cuatro picos.
+    p.fillPath(redondeado(QRectF(rect()), medida::panelRadio), m_tema.solido);
+
+    // El texto, **en medio**, y los botones justo debajo.
+    //
+    // Pegado arriba con los botones abajo dejaba media ventana de hueco muerto
+    // para una pregunta de una línea, y lo que hay que leer quedaba lejos de lo
+    // que hay que pulsar.
     if (!m_texto.isEmpty()) {
-        p.setFont(Fuentes::interfaz(13.0));
+        p.setFont(Fuentes::interfaz(14.0, QFont::Medium));
         p.setPen(m_tema.texto);
-        const QRect caja(kMargen, kMargen, width() - kMargen * 2,
-                         height() - kMargen * 3 - kAltoBoton);
-        p.drawText(caja, Qt::AlignLeading | Qt::AlignTop | Qt::TextWordWrap,
-                   m_texto);
+        const QRect caja(kMargen * 2, kMargen,
+                         width() - kMargen * 4,
+                         qMax(20, alturaDelTexto()));
+        p.drawText(QRect(caja.left(), arribaDelBloque(), caja.width(), caja.height()),
+                   Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, m_texto);
     }
 
     for (int n = 0; n < m_acciones.size(); ++n) {

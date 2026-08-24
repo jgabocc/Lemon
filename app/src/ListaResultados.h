@@ -76,9 +76,14 @@ signals:
     void abrirPedido(const lemon::Resultado& r);
     void abrirLaWebPedido();
     void favoritoAlternado(const lemon::Resultado& r);
+    // El menú del clic derecho —y de Shift+F10—, con dónde ponerlo en
+    // coordenadas de la lista. Quién lo pinta y qué hace con lo elegido es la
+    // ventana: aquí solo se sabe **dónde** y **sobre qué**.
+    void menuPedido(const QPoint& donde);
 
 protected:
     void mousePressEvent(QMouseEvent* e) override;
+    void contextMenuEvent(QContextMenuEvent* e) override;
     void mouseDoubleClickEvent(QMouseEvent* e) override;
     void keyPressEvent(QKeyEvent* e) override;
 

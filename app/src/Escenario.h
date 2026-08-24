@@ -82,6 +82,10 @@ public:
     bool tecla(const QString& combinacion, QString* porque);
     // La misma tecla, pero dentro de N milisegundos y sin esperar aquí.
     bool teclaMasTarde(const QString& combinacion, int cuandoMs, QString* porque);
+    // Y escribir mas tarde, por lo mismo: lo que pide texto tambien espera
+    // dentro de un bucle anidado.
+    bool escribirMasTarde(const QString& texto, int cuandoMs,
+                          QString* porque);
     bool escribir(const QString& texto, QString* porque);
     bool rodar(const QString& selector, int cuanto, QString* porque);
 

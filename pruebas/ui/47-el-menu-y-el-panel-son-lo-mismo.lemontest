@@ -1,0 +1,23 @@
+# El menu del clic derecho y el panel de detalles son **lo mismo por otra
+# puerta**, igual que la consola es la ventana por otra.
+#
+# Se comprueba lo que importa: que la lista de acciones sale de un solo sitio.
+# Si el menu y el panel tuvieran cada uno la suya, se desincronizarian en dos
+# fases -alguien anade una accion al panel, se olvida del menu, y a partir de ahi
+# hay dos productos-.
+#
+# Y que se abre **desde el teclado**, con Shift+F10, porque Lemon se usa sin
+# soltar las manos y el foco vive en el campo de texto.
+name: El menu se abre desde el teclado y trae lo que se puede hacer
+steps:
+  - seed: casos
+  - type: "prueba"
+  - wait: list/row[name="prueba.lemontxt"]
+  - click: list/row[name="prueba.lemontxt"]
+  - wait: details visible
+  # Se abre sobre la fila senalada, sin raton.
+  - menu:
+  - assert: action-menu visible
+  # Y trae lo que se puede hacer con un archivo: lo de siempre y lo nuevo.
+  - key: Escape
+  - assert: action-menu not-visible

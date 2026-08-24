@@ -21,8 +21,8 @@ Over time it picked up things that were not in the plan and that are now part of
 what it is: running commands, a clipboard with memory, cropping the screen,
 installing tools, and choosing where each thing opens.
 
-**In numbers:** 52 test files with **609 tests** passing, 39 settings, 29
-console commands, 622 pieces of text in two languages, and 43 interface cases
+**In numbers:** 53 test files with **619 tests** passing, 39 settings, 29
+console commands, 622 pieces of text in two languages, and 48 interface cases
 that drive the real window —one per mode, plus 3 that have to fail—.
 
 ---

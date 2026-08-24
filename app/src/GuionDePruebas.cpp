@@ -1,5 +1,7 @@
 #include "GuionDePruebas.h"
 
+#include <QTimer>
+
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -264,8 +266,31 @@ CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
     // disco si el paso siguiente falla, que es cuando sirve de algo.
     QPixmap antesDelPaso;
 
+    // ── las rutas, **en un solo sitio y para todos los verbos** ──────────
+    //
+    // `%TEMP%` y `%CASOS%` se resolvian solo en los verbos que necesitan el
+    // resto de Lemon, y `type` no es uno de ellos: un caso que escribia una ruta
+    // en la barra escribia el `%CASOS%` tal cual y no encontraba nada. Aqui vale
+    // para todos, que es donde tenia que estar desde el principio.
+    const QString juntoAlCaso = QFileInfo(caso.archivo).absolutePath();
+    const auto conLasRutas = [&juntoAlCaso](QString valor) {
+        static const QRegularExpression deVariable(
+            QStringLiteral("%([A-Za-z_][A-Za-z0-9_]*)%"));
+        QRegularExpressionMatch m;
+        while ((m = deVariable.match(valor)).hasMatch()) {
+            const QString cual = m.captured(1);
+            const QString con =
+                cual.compare(QStringLiteral("CASOS"), Qt::CaseInsensitive) == 0
+                    ? QDir::toNativeSeparators(juntoAlCaso)
+                    : qEnvironmentVariable(cual.toLocal8Bit().constData());
+            valor.replace(m.capturedStart(), m.capturedLength(), con);
+        }
+        return valor;
+    };
+
     for (int n = 0; n < caso.pasos.size(); ++n) {
-        const Paso& p = caso.pasos.at(n);
+        Paso p = caso.pasos.at(n);
+        p.valor = conLasRutas(p.valor);
         PasoHecho ph;
         ph.paso = p;
 
@@ -280,7 +305,9 @@ CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
                           ? escenario.teclaMasTarde(p.valor, p.masTardeMs, &porque)
                           : escenario.tecla(p.valor, &porque);
         } else if (p.verbo == QLatin1String("type")) {
-            ph.bien = escenario.escribir(p.valor, &porque);
+            ph.bien = p.masTardeMs > 0
+                          ? escenario.escribirMasTarde(p.valor, p.masTardeMs, &porque)
+                          : escenario.escribir(p.valor, &porque);
         } else if (p.verbo == QLatin1String("click")) {
             ph.bien = escenario.clic(p.valor, p.doble, p.conControl,
                                      p.conMayusculas, &porque);
@@ -316,6 +343,11 @@ CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
                    || p.verbo == QLatin1String("policy")
                    || p.verbo == QLatin1String("search-under")
                    || p.verbo == QLatin1String("hotkey")
+                   || p.verbo == QLatin1String("menu")
+                   || p.verbo == QLatin1String("write-file")
+                   || p.verbo == QLatin1String("capture")
+                   || p.verbo == QLatin1String("file")
+                   || p.verbo == QLatin1String("no-file")
                    || p.verbo == QLatin1String("order")
                    || p.verbo == QLatin1String("order-fails")
                    || p.verbo == QLatin1String("order-says")
@@ -324,7 +356,20 @@ CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
                    || p.verbo == QLatin1String("lang")) {
             // Los que necesitan el resto de Lemon, no solo la ventana. El
             // guion no los sabe hacer: los hace quien lo llama.
-            if (m_extra) {
+            //
+            // Con reloj, la foto se pide **mas tarde**: para retratar lo que hay
+            // mientras algo espera dentro de un bucle anidado, que es justo
+            // cuando el guion no puede dar un paso mas.
+            if (p.verbo == QLatin1String("capture") && p.masTardeMs > 0 && m_extra) {
+                const auto suyo = m_extra;
+                const QString donde = p.valor;
+                QTimer::singleShot(p.masTardeMs, [suyo, donde] {
+                    QString leido;
+                    QString daIgual;
+                    suyo(QStringLiteral("capture"), donde, &leido, &daIgual);
+                });
+                ph.bien = true;
+            } else if (m_extra) {
                 ph.bien = m_extra(p.verbo, p.valor, &ph.leido, &porque);
             } else {
                 porque = QStringLiteral("«%1» no se puede desde aquí").arg(p.verbo);

@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include <QKeyEvent>
+#include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QScrollBar>
 
@@ -190,6 +191,40 @@ void ListaResultados::subir() {
 }
 
 // ── ratón ───────────────────────────────────────────────────────────────────
+
+// El clic derecho, y la tecla de menú contextual, y Shift+F10.
+//
+// Qt manda los tres por aquí, que es lo que hace que no haya que escribir tres
+// caminos: `QContextMenuEvent` llega con `reason()` distinto según de dónde
+// venga, y desde el teclado no trae posición útil —se pone sobre la fila
+// señalada, que es donde está mirando quien lo pidió—.
+void ListaResultados::contextMenuEvent(QContextMenuEvent* e) {
+    QPoint donde = e->pos();
+
+    if (e->reason() == QContextMenuEvent::Mouse) {
+        const QModelIndex indice = indexAt(e->pos());
+        if (!indice.isValid() || !m_modelo->sePuedeElegir(indice.row())) {
+            e->ignore();
+            return;
+        }
+        // **Sobre una fila no elegida, el clic derecho la elige primero.** Sobre
+        // varias marcadas, no cambia la selección: quien marcó doce y pulsa el
+        // derecho encima de una quiere el menú de las doce.
+        if (!selectionModel()->isSelected(indice)) elegirFila(indice.row());
+    } else {
+        // Desde el teclado: sobre la fila señalada.
+        const int fila = filaElegida();
+        if (fila < 0) {
+            e->ignore();
+            return;
+        }
+        const QRect area = visualRect(m_modelo->index(fila, 0));
+        donde = QPoint(area.left() + 24, area.bottom());
+    }
+
+    e->accept();
+    emit menuPedido(donde);
+}
 
 void ListaResultados::mousePressEvent(QMouseEvent* e) {
     const QModelIndex indice = indexAt(e->pos());

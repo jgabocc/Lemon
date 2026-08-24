@@ -10,6 +10,8 @@
 // cuando la ruta no existe, cuando en el destino ya hay algo con ese nombre, y
 // qué queda en el disco de verdad después.
 #include <QDir>
+#include <QGuiApplication>
+#include <QClipboard>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -47,6 +49,19 @@ private slots:
     void renombrarNoSacaNadaDeSuCarpeta();
     void loQueNoExisteNoSeMueveYSeDice();
     void crearCarpetaQueYaEstaNoEsUnFallo();
+
+    // ── varios de una vez (fase N) ───────────────────────────
+    void moverDoceConUnNombreRepetidoNoPierdeNinguno();
+    void copiarVariosDejaLosOriginales();
+    void cortarNoMueveNadaHastaQueSePega();
+    void loCopiadoSePegaSinQuitarloDeDonde();
+    void sinNadaEnElPortapapelesNoSePegaNada();
+
+    // El portapapeles **es uno solo y es del equipo**, no de esta prueba: lo que
+    // se deje puesto se lo encuentra la siguiente. Ya paso una vez.
+    void cleanupTestCase() {
+        if (QClipboard* p = QGuiApplication::clipboard()) p->clear();
+    }
 };
 
 void PruebaMover::moverLlevaElArchivoYLoQuitaDeDonde() {
@@ -98,6 +113,119 @@ void PruebaMover::siEnElDestinoYaHayUnoConEseNombreNoSePisa() {
     const QStringList hay = QDir(a).entryList(QDir::Files, QDir::Name);
     QCOMPARE(hay.size(), 2);
     QVERIFY2(!QFile::exists(de), "la nueva se quedo sin mover");
+}
+
+// ── varios de una vez ──────────────────────────────────────
+//
+// **El caso que decide si esto vale.** Doce elementos, uno de ellos con el mismo
+// nombre que algo que ya está en el destino. Windows, con
+// `FOF_RENAMEONCOLLISION`, le pone «(2)» en vez de pisarlo; sin esa bandera, el
+// que ya estaba desaparece sin que nadie lo diga.
+//
+// Se cuenta lo que hay antes y después, que es lo único que dice si se perdió
+// algo: que la operación «no diera error» no es lo mismo.
+void PruebaMover::moverDoceConUnNombreRepetidoNoPierdeNinguno() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString de = dir.filePath(QStringLiteral("d/muchos"));
+    const QString a = dir.filePath(QStringLiteral("d/destino"));
+
+    QStringList cuales;
+    for (int n = 0; n < 12; ++n) {
+        const QString ruta =
+            QDir(de).filePath(QStringLiteral("cosa-%1.txt").arg(n));
+        QVERIFY(escribir(ruta, QByteArray::number(n)));
+        cuales.append(ruta);
+    }
+    // Y en el destino, uno que se llama como el primero.
+    QVERIFY(escribir(QDir(a).filePath(QStringLiteral("cosa-0.txt")),
+                     "el que ya estaba"));
+    QCOMPARE(QDir(a).entryList(QDir::Files).size(), 1);
+
+    QVERIFY(Acciones::moverVarios(cuales, a));
+
+    // **Los trece están**: los doce que llegaron y el que ya estaba.
+    QCOMPARE(QDir(a).entryList(QDir::Files, QDir::Name).size(), 13);
+    // El que estaba sigue diciendo lo que decía: no se pisó.
+    QCOMPARE(leer(QDir(a).filePath(QStringLiteral("cosa-0.txt"))),
+             QByteArray("el que ya estaba"));
+    // Y en el origen no queda ninguno: era mover, no copiar.
+    QCOMPARE(QDir(de).entryList(QDir::Files).size(), 0);
+}
+
+void PruebaMover::copiarVariosDejaLosOriginales() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString de = dir.filePath(QStringLiteral("d/origen"));
+    const QString a = dir.filePath(QStringLiteral("d/copias"));
+
+    QStringList cuales;
+    for (int n = 0; n < 3; ++n) {
+        const QString ruta = QDir(de).filePath(QStringLiteral("uno-%1.txt").arg(n));
+        QVERIFY(escribir(ruta));
+        cuales.append(ruta);
+    }
+
+    QVERIFY(Acciones::copiarVarios(cuales, a));
+    QCOMPARE(QDir(a).entryList(QDir::Files).size(), 3);
+    // Y siguen donde estaban.
+    QCOMPARE(QDir(de).entryList(QDir::Files).size(), 3);
+}
+
+// ── el portapapeles de archivos de Windows ────────────────────────
+//
+// **Cortar no mueve nada todavía**: mueve el pegar. Un «cortar» que ya borró es
+// el fallo del que se habla en internet, y por eso se comprueba mirando el disco
+// entre las dos mitades.
+void PruebaMover::cortarNoMueveNadaHastaQueSePega() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString uno = dir.filePath(QStringLiteral("d/origen/hoja.txt"));
+    const QString a = dir.filePath(QStringLiteral("d/destino"));
+    QVERIFY(escribir(uno, "lo de dentro"));
+
+    QVERIFY(Acciones::alPortapapelesDeArchivos({uno}, /*cortar=*/true));
+
+    // **Sigue donde estaba.** Esto es lo que separa a Lemon del fallo del que se
+    // habla en internet.
+    QVERIFY2(QFile::exists(uno), "cortar movio el archivo, y no tenia que hacerlo");
+
+    bool eraCortar = false;
+    const QStringList hay = Acciones::loQueHayParaPegar(&eraCortar);
+    QCOMPARE(hay.size(), 1);
+    QVERIFY2(eraCortar, "no se distinguio cortar de copiar");
+
+    QCOMPARE(Acciones::pegarEn(a), 1);
+    // Y **ahora** si se movio.
+    QVERIFY2(!QFile::exists(uno), "al pegar no se llevo el original");
+    QCOMPARE(leer(QDir(a).filePath(QStringLiteral("hoja.txt"))),
+             QByteArray("lo de dentro"));
+}
+
+// El canario del anterior: copiar **no** se lleva el original.
+void PruebaMover::loCopiadoSePegaSinQuitarloDeDonde() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString uno = dir.filePath(QStringLiteral("d/origen/hoja.txt"));
+    const QString a = dir.filePath(QStringLiteral("d/destino"));
+    QVERIFY(escribir(uno));
+
+    QVERIFY(Acciones::alPortapapelesDeArchivos({uno}, /*cortar=*/false));
+
+    bool eraCortar = true;
+    Acciones::loQueHayParaPegar(&eraCortar);
+    QVERIFY2(!eraCortar, "se tomo un copiar por un cortar");
+
+    QCOMPARE(Acciones::pegarEn(a), 1);
+    QVERIFY2(QFile::exists(uno), "copiar y pegar se llevo el original");
+    QCOMPARE(QDir(a).entryList(QDir::Files).size(), 1);
+}
+
+void PruebaMover::sinNadaEnElPortapapelesNoSePegaNada() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    if (QClipboard* p = QGuiApplication::clipboard()) p->clear();
+    QCOMPARE(Acciones::pegarEn(dir.path()), 0);
 }
 
 void PruebaMover::copiarDejaElOriginalDondeEstaba() {

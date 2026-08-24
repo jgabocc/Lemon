@@ -86,6 +86,8 @@ protected:
     void mouseMoveEvent(QMouseEvent* e) override;
 
 private:
+    int alturaDelTexto() const;
+    int arribaDelBloque() const;
     QRect areaDe(int n) const;
     int cualEstaEn(const QPoint& punto) const;
 

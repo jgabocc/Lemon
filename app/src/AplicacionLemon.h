@@ -19,6 +19,7 @@
 #include "lemon/PuentePowerShell.h"
 #include "lemon/Vigilante.h"
 #include "lemon/Theme.h"
+#include "LoQueSePuedeHacer.h"
 #include "lemon/plataforma/AtajoGlobal.h"
 #include "lemon/plataforma/TemaSistema.h"
 #include "lemon/plataforma/Volumenes.h"
@@ -96,6 +97,18 @@ private slots:
     void alPedirComandoAnterior(int haciaAtras);
     void alEscribir(const QString& texto);
     void alCambiarPestana(lemon::Pestana p);
+    // ── el menú del clic derecho ──────────────────────────────
+    //
+    // Lo que se puede hacer sale de `LoQueSePuedeHacer`, que es la misma lista
+    // que usa el panel de detalles. Aquí solo se hace lo que se eligió.
+    void ensenarElMenuDeAcciones(const QPoint& donde);
+    void hacerLoDelMenu(QueHacer que);
+    // Adónde llevar lo señalado. **Se elige con Lemon**, escribiendo: es lo que
+    // Lemon sabe hacer mejor que nadie, y evita el último diálogo nativo que
+    // quedaría.
+    QString aQueCarpetaLoLlevo(const QString& pregunta);
+    QStringList loQueEstaSenalado() const;
+
     void alAbrir(const lemon::Resultado& r);
     void alAlternarFavorito(const lemon::Resultado& r);
     void alAvanzarElEscaneo(lemon::ProgresoEscaneo estado);

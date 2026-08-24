@@ -3191,3 +3191,91 @@ bytes que llegaron al servidor, que es más fuerte que mirar un mensaje.
 | con la salida cortada | **609 verdes, 0 rojas, 0 saltadas** |
 | casos de interfaz | **43**, 0 con fallo |
 | los tres que tienen que fallar | 3, y fallan |
+
+## Fase N — normalización
+
+No añade capacidades: unifica cómo Lemon habla y cómo se actúa sobre lo que
+encuentra.
+
+### Parte 1 — los mensajes con acciones
+
+Un aviso aparece, dice algo y se va solo. Un mensaje con acciones **espera**: un
+aviso que se fuera solo con un botón dentro sería un botón que desaparece
+mientras alguien lo lee. Los dos son el mismo modo de ventana —misma animación,
+misma barra, mismo pie—: no hay pantalla nueva.
+
+Y **una sola puerta**, `Preguntar`. Antes cada sitio levantaba su cuadro: el
+panel de detalles, la configuración, las macros, los comandos, los permisos, las
+peticiones. Siete sitios con la misma idea escrita siete veces es donde uno se
+queda con el botón peligroso elegido de entrada mientras los otros seis se
+arreglan.
+
+Lo que pide texto usa **la barra de siempre**. Levantar un cuadro con su propia
+caja de texto era, además de un cuadro gris, un segundo sitio donde escribir
+dentro del mismo programa.
+
+`ask` y `message` quedan unificados: con opciones son las acciones del mensaje;
+sin opciones, una pregunta que se contesta escribiendo.
+
+**Y esto no es un cambio de estilo, es una función que se gana.** Un cuadro
+nativo se traga el bucle de eventos: mientras está delante, `lemon test` no puede
+dar un paso. Los casos 44, 45 y 46 son la demostración de que ya no, y por eso
+salen de `VERIFY-WINDOWS`, que ahora solo pide ojo para el selector de archivos.
+
+`PruebaSinCuadros` vigila que no vuelva a entrar ninguno: recorre el código
+entero con las carpetas sacadas del CMake, con su canario, y con las tres
+excepciones escritas por su nombre —el selector del sistema, la elevación, y los
+dos cuadros que se levantan antes de que exista la ventana—. Cazó un
+`QInputDialog` que se había quedado vivo.
+
+### Parte 2 — el menú contextual
+
+Lo mismo que el panel, por otra puerta. **Una sola lista de acciones**
+—`LoQueSePuedeHacer`— y dos formas de enseñarla: si cada uno tuviera la suya, se
+desincronizarían en dos fases.
+
+Lo nuevo: copiar, cortar, copiar en…, mover a… y pegar aquí.
+
+- **El destino se elige con Lemon**, escribiendo, no con un diálogo de carpetas.
+  Y una carpeta que todavía no existe vale: se crea al llevar las cosas.
+- **Cortar y copiar usan el portapapeles de archivos de Windows** —`CF_HDROP` y
+  `Preferred DropEffect`—, para que pegar funcione en el Explorador y venga de
+  él. **Y no entra en Lemon Clipboard**: por ahí pasan contraseñas y la regla 7
+  dice que eso no se guarda en disco.
+- **Cortar no mueve nada todavía**: mueve el pegar, y se dice en el pie. Un
+  «cortar» que ya borró es el fallo del que se habla en internet.
+- Varios elementos van en **una sola operación del shell**: una barra de
+  progreso, un solo deshacer con Ctrl+Z, y un solo diálogo de permisos si hay
+  que elevar.
+- Se abre con el clic derecho y **desde el teclado**, con Shift+F10 o la tecla de
+  menú. Sobre una fila no elegida la elige primero; sobre varias marcadas no
+  cambia la selección.
+- Las confirmaciones pesan distinto: **borrar del disco no se deshace y mover
+  sí**. La de borrar avisa; la de mover es una revisión —cuántos y adónde—. Si
+  todo preguntara igual, nadie leería ninguna.
+
+### Tres fallos que salieron por el camino
+
+**El texto se pintaba dos veces.** El mensaje escribía su texto en la barra *y*
+en el panel, y el widget era transparente: se veían a través la lista, las
+pestañas y el pie, con el texto encima del de las pestañas. Lo vio quien estaba
+mirando la pantalla, no una prueba: las pruebas comprobaban que la respuesta
+llegaba, y llegaba.
+
+**Enter lo atendían dos.** La pregunta se quedaba con la respuesta y la búsqueda
+de detrás abría lo que estuviera señalado, con lo que Lemon se cerraba a mitad.
+Escape tenía el mismo problema. Lo cazó el caso de mover, que mira el disco.
+
+**Y un caso se llevó el archivo que comparten todos.** El de mover movió
+`prueba.lemontxt` fuera de la carpeta de casos: verde el suyo, rojos los otros
+cinco que lo usan. Ahora un caso que va a mover o a borrar algo **se hace su
+propio archivo**, con `write-file`.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias | **619 verdes, 0 rojas, 0 saltadas** |
+| casos de interfaz | **48**, 0 con fallo |
+| los tres que tienen que fallar | 3, y fallan |
+| cuadros de Windows dentro de Lemon | **0**, y una prueba que lo vigila |

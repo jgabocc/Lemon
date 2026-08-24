@@ -3129,3 +3129,85 @@ the server, which is stronger than looking at a message.
 | with the way out cut | **609 green, 0 red, 0 skipped** |
 | interface cases | **43**, 0 failed |
 | the three that have to fail | 3, and they fail |
+
+## Phase N — normalisation
+
+It adds no capabilities: it unifies how Lemon speaks and how you act on what it
+finds.
+
+### Part 1 — messages with actions
+
+A notice appears, says something and leaves on its own. A message with actions
+**waits**: a notice that left on its own with a button inside would be a button
+vanishing while somebody reads it. Both are the same window mode —same
+animation, same bar, same footer—: there is no new screen.
+
+And **one single door**, `Preguntar`. Every place used to raise its own box: the
+details panel, the settings, macros, commands, permissions, requests. Seven
+places with the same idea written seven times is where one of them keeps the
+dangerous button as the default while the other six get fixed.
+
+Anything asking for text uses **the same bar as always**.
+
+`ask` and `message` are now one: with options they are the message's actions;
+with none, a question answered by typing.
+
+**And this is not a style change, it is a feature earned.** A native box eats the
+event loop: while it is up, `lemon test` cannot take a step. Cases 44, 45 and 46
+are the proof that it no longer does, and that is why they leave
+`VERIFY-WINDOWS`, which now only asks for an eye on the file picker.
+
+`PruebaSinCuadros` watches that none comes back: it walks the whole codebase with
+the folders read from CMake, with its canary, and with the three exceptions named
+one by one. It caught a `QInputDialog` still alive.
+
+### Part 2 — the context menu
+
+The same as the panel, through another door. **One single action list**
+—`LoQueSePuedeHacer`— and two ways to show it: if each had its own, they would
+drift apart within two phases.
+
+What is new: copy, cut, copy to…, move to… and paste here.
+
+- **The destination is chosen with Lemon**, by typing, not with a folder dialog.
+  A folder that does not exist yet is fine: it is created when the things move.
+- **Cut and copy use Windows' file clipboard** —`CF_HDROP` and
+  `Preferred DropEffect`— so pasting works in Explorer and comes from it. **And
+  it does not enter Lemon Clipboard**: passwords go through there and rule 7 says
+  that is not kept on disk.
+- **Cut moves nothing yet**: the paste moves it, and the footer says so. A "cut"
+  that already deleted is the bug people write about on the internet.
+- Several items go in **one single shell operation**: one progress bar, one undo
+  with Ctrl+Z, and one permission dialog if elevation is needed.
+- It opens with right-click and **from the keyboard**, with Shift+F10 or the menu
+  key. On an unselected row it selects it first; on several marked ones it does
+  not change the selection.
+- Confirmations weigh differently: **deleting from disk cannot be undone and
+  moving can**. The delete one warns; the move one is a review —how many and
+  where—. If everything asked the same way, nobody would read any of them.
+
+### Three bugs found on the way
+
+**The text was painted twice.** The message wrote its text in the bar *and* in
+the panel, and the widget was transparent: the list, the tabs and the footer
+showed through, with the text on top of the tabs'. It was spotted by whoever was
+looking at the screen, not by a test: the tests checked that the answer arrived,
+and it did.
+
+**Enter was answered by two.** The question kept the answer and the search behind
+opened whatever was selected, so Lemon closed mid-question. Escape had the same
+problem. The move case caught it, because it looks at the disk.
+
+**And one case took away the file every case shares.** The move one moved
+`prueba.lemontxt` out of the cases folder: green for it, red for the other five
+that use it. Now a case that is going to move or delete something **makes its own
+file**, with `write-file`.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests | **619 green, 0 red, 0 skipped** |
+| interface cases | **48**, 0 failed |
+| the three that have to fail | 3, and they fail |
+| Windows boxes inside Lemon | **0**, and a test that watches |
