@@ -1,0 +1,37 @@
+# Una consulta se ve **en la lista de siempre**, y Escape la cierra.
+#
+# El argumento de venta de la fase G es mirar una base sin abrir SSMS ni DBeaver,
+# desde la misma barra donde se buscan archivos. Si el resultado saliera en otra
+# ventana seria un cliente de SQL mas, y no habria nada que vender.
+#
+# Se comprueba lo que significa: que las filas salen **con el nombre de su
+# columna delante** -una fila de valores sueltos no dice de que es cada uno-, que
+# escribir filtra el arbol en vez de buscar archivos, y que Escape vuelve a la
+# busqueda sin cerrar Lemon.
+#
+# La base es de verdad y se crea por el mismo camino que usaria cualquiera: una
+# conexion escribible y dos sentencias. SQLite crea el archivo al abrirlo.
+name: Lo que trae una consulta sale en la lista, y se filtra
+steps:
+  - order: db add ventas "sqlite:///%CASOS%/casos/ventas-de-prueba.db" --writable
+  - order: db query ventas "CREATE TABLE IF NOT EXISTS clientes (id INTEGER PRIMARY KEY, nombre TEXT)"
+  - order: db query ventas "DELETE FROM clientes WHERE id > 0"
+  - order: db query ventas "INSERT INTO clientes (nombre) VALUES ('Ana'),('Beto'),('Caro')"
+  - order: db query ventas "SELECT id, nombre FROM clientes ORDER BY id"
+  - wait: list/row[name="nombre"] exists
+  - assert: mode is "response"
+  # Con el nombre de su columna delante, no como valores sueltos.
+  - assert: list/row[name="id"] exists
+  # Escribir filtra el arbol; si buscara archivos, «Beto» no dejaria ninguna fila
+  # del arbol en pie y el modo habria cambiado.
+  - type: "Beto"
+  - wait: list/row[name="nombre"] exists
+  - assert: mode is "response"
+  # Y el canario: algo que no esta en la respuesta no deja nada.
+  - type: "Zutano"
+  - assert: list/row[name="nombre"] not-exists
+  # Escape cierra el arbol y vuelve a la busqueda, sin cerrar Lemon.
+  - type: ""
+  - key: Escape
+  - assert: window visible
+  - assert: mode is "searching"

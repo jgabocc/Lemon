@@ -14,6 +14,7 @@ add_library(lemon-app STATIC
   src/Rodaja.h          src/Rodaja.cpp
   src/Recursos.h        src/Recursos.cpp
   src/ProveedorIconos.h src/ProveedorIconos.cpp
+  src/ArbolDeDatos.h    src/ArbolDeDatos.cpp
   src/ModeloResultados.h src/ModeloResultados.cpp
   src/DelegadoResultado.h src/DelegadoResultado.cpp
   src/Escenario.h       src/Escenario.cpp

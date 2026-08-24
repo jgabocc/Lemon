@@ -9,6 +9,7 @@
 #include <QAbstractListModel>
 #include <QList>
 
+#include "ArbolDeDatos.h"
 #include "lemon/Buscador.h"
 
 namespace lemon {
@@ -22,6 +23,9 @@ public:
         Resultado,  // una cosa del disco o una aplicación
         Web,        // "Buscar «lo que sea» en la web"
         Vacio,      // el texto de cuando no hay nada
+        // Un nodo de un árbol de datos: una respuesta de una API o las filas
+        // de una consulta. **El árbol es la lista**, no un visor nuevo.
+        Nodo,
     };
 
     struct Fila {
@@ -29,6 +33,12 @@ public:
         QString titulo;      // en las cabeceras y en el texto de vacío
         QString detalle;     // el "· 12 coincidencias · 4,5 MB" de la cabecera
         lemon::Resultado resultado;
+
+        // Lo del árbol, cuando la fila es un nodo.
+        int nivel = 0;
+        bool tieneHijos = false;
+        bool plegado = false;
+
         bool sePuedeElegir() const { return tipo != TipoFila::Cabecera && tipo != TipoFila::Vacio; }
     };
 
@@ -39,6 +49,9 @@ public:
     explicit ModeloResultados(QObject* padre = nullptr);
 
     void establecer(const Resultados& resultados, const QString& consulta);
+    // El árbol como lista. `cabecera` es la línea de arriba —código, tiempo y
+    // tamaño de una respuesta; filas y tiempo de una consulta—.
+    void establecerArbol(const ArbolDeDatos& arbol, const QString& cabecera);
     void limpiar();
 
     int rowCount(const QModelIndex& padre = QModelIndex()) const override;

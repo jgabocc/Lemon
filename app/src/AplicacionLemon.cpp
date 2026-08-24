@@ -133,6 +133,19 @@ bool AplicacionLemon::arrancar() {
             &AplicacionLemon::alPedirComandoAnterior);
     connect(m_ventana.get(), &VentanaLemon::revisionIndicePedida, this,
             &AplicacionLemon::revisarElIndice);
+    // Escape sobre un arbol corta lo que lo estuviera trayendo. Una consulta
+    // viva al otro lado se sigue comiendo el servidor y sigue con sus
+    // bloqueos puestos mientras quien la lanzo cree que la paro.
+    connect(m_ventana.get(), &VentanaLemon::arbolCerrado, this,
+            [this] { m_cortarLaConsulta = true; });
+    // Copiar un nodo del arbol va al portapapeles **por la puerta de siempre**,
+    // y por eso pasa por las reglas de la fase D2: si lo copiado lleva algo
+    // reservado, no entra. Una respuesta de una API es de los sitios donde mas
+    // probable es que haya un token dentro.
+    connect(m_ventana.get(), &VentanaLemon::copiarDelArbolPedido, this,
+            [](const QString& que) {
+                if (QClipboard* p = QGuiApplication::clipboard()) p->setText(que);
+            });
     connect(m_ventana.get(), &VentanaLemon::cortarLaMacroPedido, this,
             [this](bool* seCorto) { *seCorto = cortarLaMacro(); });
     connect(m_ventana.get(), &VentanaLemon::fijarPedido, this,
@@ -761,6 +774,16 @@ void AplicacionLemon::alEscribir(const QString& texto) {
     if (m_ventana->modo() == VentanaLemon::Modo::EnSesion) return;
     // Y en el portapapeles la barra es para editar lo elegido, no para buscar.
     if (estoyEnElPortapapeles()) return;
+
+    // Sobre un arbol, lo que se escribe **filtra el arbol**. Es el mismo gesto
+    // que filtra los resultados: no hay una segunda forma de llegar a lo mismo,
+    // y una barra que buscara archivos mientras se mira una respuesta seria
+    // perder la respuesta por escribir.
+    if (m_ventana->ensenandoUnArbol()) {
+        m_ventana->elArbol().filtrar(texto);
+        m_ventana->redibujarElArbol();
+        return;
+    }
 
     // Eligiendo dónde abrir algo, lo que se escribe filtra destinos. Es el
     // operador de texto: no hay una segunda forma de llegar a lo mismo.

@@ -266,6 +266,9 @@ public:
     // Lo que una macro le pregunta a una base, por la misma puerta que la
     // consola: `lemon db`. Ahi dentro estan las reglas de escritura, la
     // conexion de por defecto y el registro.
+    // Lo que trae una consulta, en la lista. Con la ventana cerrada no hace
+    // nada: la consola ya contesta con su texto.
+    void ensenarLoDeLaBase(const Peticion& orden, const Respuesta& r);
     bool preguntarALaBaseDesdeLaMacro(const QJsonObject& que, QJsonObject* resultado,
                                       QString* porque);
     bool correrDesdeLaMacro(const QString& comando, QJsonObject* resultado,

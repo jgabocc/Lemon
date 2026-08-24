@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QWidget>
 
+#include "ArbolDeDatos.h"
 #include "lemon/Buscador.h"
 #include "lemon/Theme.h"
 
@@ -81,11 +82,25 @@ public:
         Portapapeles,
         Destinos,  // eligiendo dónde abrir lo que estaba elegido
         Aviso,
+        // Lo que contestó una API o una consulta, como árbol. **La misma
+        // lista, la misma barra y el mismo pie**: no es una ventana nueva.
+        Respuesta,
     };
 
     void establecerModo(Modo modo);
     Modo modo() const { return m_modo; }
     VistaComandos* comandos() const { return m_comandos; }
+
+    // ── el árbol de una respuesta ──────────────────────────────────
+    //
+    // Lo usan las dos fases: la respuesta de una petición (F) y las filas de una
+    // consulta (G). El mismo árbol, la misma lista y el mismo filtro al escribir.
+    void ensenarElArbol(const QJsonValue& que, const QString& cabecera);
+    void salirDelArbol();
+    ArbolDeDatos& elArbol() { return m_arbol; }
+    bool ensenandoUnArbol() const { return m_modo == Modo::Respuesta; }
+    // Escape sobre un árbol lo cierra; sobre una consulta corriendo, la corta.
+    void redibujarElArbol();
     // El texto del pie cambia con el modo.
     // El prefijo que hay que teclear. Se enseña en el pie y en la chapa de la
     // sesión, y cambia si alguien lo cambia en la configuración.
@@ -213,6 +228,13 @@ signals:
     // Escape con una macro en marcha la corta, y no cierra nada. Quien
     // sabe si hay alguna es la aplicacion, no la ventana.
     void cortarLaMacroPedido(bool* seCorto);
+    // Escape sobre un arbol lo cierra, y **corta lo que lo estuviera
+    // trayendo**: una consulta viva al otro lado se sigue comiendo el
+    // servidor mientras quien la lanzo cree que la paro.
+    void arbolCerrado();
+    // Copiar un nodo. Lo hace la aplicacion y no la ventana: el portapapeles
+    // tiene sus reglas -las de la fase D2- y estan de aquel lado.
+    void copiarDelArbolPedido(const QString& que);
 
 private:
     // Escape pasa por dos sitios: el campo de búsqueda lo atiende cuando
@@ -318,6 +340,9 @@ private:
     QString m_prefijoComandos = QStringLiteral(">");
     bool m_configCaducada = false;
     Modo m_modo = Modo::Buscando;
+    // El arbol de lo que contesto una API o una consulta.
+    ArbolDeDatos m_arbol;
+    QString m_cabeceraDelArbol;
     Ajustes* m_ajustes = nullptr;
     Indice* m_indice = nullptr;
     ProveedorIconos* m_iconos = nullptr;

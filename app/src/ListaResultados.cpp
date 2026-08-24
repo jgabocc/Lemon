@@ -128,6 +128,14 @@ QList<Resultado> ListaResultados::todoLoElegido() const {
 int ListaResultados::filaConNombre(const QString& nombre) const {
     for (int n = 0; n < m_modelo->rowCount(); ++n) {
         const ModeloResultados::Fila& f = m_modelo->filaEn(n);
+        // Un nodo de un arbol se senala por su clave: es lo que se lee de el.
+        // Sin esto, un caso podia comprobar que una busqueda trae un archivo
+        // pero no que una respuesta trae un campo, y la mitad de la fase F y de
+        // la G se quedaba sin poder probarse desde la ventana.
+        if (f.tipo == ModeloResultados::TipoFila::Nodo) {
+            if (f.titulo == nombre) return n;
+            continue;
+        }
         if (f.tipo != ModeloResultados::TipoFila::Resultado) continue;
         if (f.resultado.nombre() == nombre) return n;
     }

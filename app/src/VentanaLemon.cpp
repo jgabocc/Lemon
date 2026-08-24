@@ -427,6 +427,36 @@ void VentanaLemon::establecerModo(Modo modo) {
     update();
 }
 
+// ── el árbol de una respuesta ───────────────────────────────────
+//
+// **La misma lista de siempre**, con un nivel por fila. No hay visor nuevo, ni
+// ventana aparte, ni un árbol de Qt con su propio aspecto: escribir filtra como
+// filtra los resultados, las flechas pliegan, y Escape cierra.
+void VentanaLemon::ensenarElArbol(const QJsonValue& que, const QString& cabecera) {
+    m_cabeceraDelArbol = cabecera;
+    m_arbol.poner(que);
+    // La barra se queda vacía: lo que se escriba a partir de ahora **filtra el
+    // árbol**, no busca archivos.
+    limpiarConsulta();
+    establecerModo(Modo::Respuesta);
+    redibujarElArbol();
+    if (m_lista) m_lista->ponerLaFila(m_cabeceraDelArbol.isEmpty() ? 0 : 1);
+}
+
+void VentanaLemon::redibujarElArbol() {
+    if (!m_lista || !m_lista->modelo()) return;
+    m_lista->modelo()->establecerArbol(m_arbol, m_cabeceraDelArbol);
+}
+
+void VentanaLemon::salirDelArbol() {
+    if (m_modo != Modo::Respuesta) return;
+    m_arbol.limpiar();
+    m_cabeceraDelArbol.clear();
+    establecerModo(Modo::Buscando);
+    limpiarConsulta();
+    emit consultaCambio(QString());
+}
+
 void VentanaLemon::volverAEmpezar() {
     establecerModo(Modo::Buscando);
     limpiarConsulta();
@@ -481,6 +511,15 @@ void VentanaLemon::actualizarPie() {
             {QStringLiteral("Ctrl+Enter"), T(Txt::atajo_siempreAsi)},
             {QStringLiteral("Esc"), T(Txt::atajo_volverALista)},
         });
+        return;
+    }
+    if (m_modo == Modo::Respuesta) {
+        m_pie->establecerAtajos({
+            {QStringLiteral("←→"), T(Txt::atajo_pliega)},
+            {QStringLiteral("Ctrl+C"), T(Txt::atajo_copiaNodo)},
+            {QStringLiteral("Esc"), T(Txt::atajo_cierraElArbol)},
+        });
+        m_pie->establecerResumen(m_cabeceraDelArbol);
         return;
     }
     if (m_modo == Modo::VistaPrevia) {
@@ -1046,6 +1085,50 @@ void VentanaLemon::keyPressEvent(QKeyEvent* e) {
         e->accept();
         descartarElAviso();
         return;
+    }
+
+    // Sobre un árbol, Escape **cierra el árbol**, no Lemon. Cerrar del todo
+    // sería perder lo que se acaba de traer, que es justo lo que se estaba
+    // mirando.
+    if (e->key() == Qt::Key_Escape && m_modo == Modo::Respuesta) {
+        e->accept();
+        emit arbolCerrado();
+        salirDelArbol();
+        return;
+    }
+
+    // Ctrl+C copia lo que esté señalado: el valor de una hoja, o la rama entera
+    // con su sangría, que es lo que se pega en un ticket.
+    //
+    // **Va al portapapeles por la puerta de siempre**, y por eso pasa por las
+    // reglas de la fase D2: si lo que se copia lleva algo reservado, no entra.
+    // Una respuesta de una API es de los sitios donde más probable es que haya
+    // un token dentro.
+    if (m_modo == Modo::Respuesta && e->key() == Qt::Key_C
+        && (e->modifiers() & Qt::ControlModifier)) {
+        const int fila = m_lista ? m_lista->filaActual() : -1;
+        const int nodo = m_cabeceraDelArbol.isEmpty() ? fila : fila - 1;
+        const QString que = m_arbol.comoTexto(nodo);
+        if (!que.isEmpty()) {
+            e->accept();
+            emit copiarDelArbolPedido(que);
+            return;
+        }
+    }
+
+    // Y las flechas pliegan y despliegan, que es lo que hace que sea un árbol.
+    if (m_modo == Modo::Respuesta && m_lista
+        && (e->key() == Qt::Key_Left || e->key() == Qt::Key_Right)) {
+        const int fila = m_lista->filaActual();
+        // La cabecera no es un nodo: se le descuenta para dar con el índice del
+        // árbol. Sin esto se pliega siempre el de arriba.
+        const int nodo = m_cabeceraDelArbol.isEmpty() ? fila : fila - 1;
+        if (nodo >= 0 && m_arbol.plegar(nodo, e->key() == Qt::Key_Left)) {
+            e->accept();
+            redibujarElArbol();
+            m_lista->ponerLaFila(fila);
+            return;
+        }
     }
 
     if (e->key() == Qt::Key_Escape) {

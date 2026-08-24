@@ -51,6 +51,13 @@ public:
 
     // Para poder senalar una fila por su nombre desde una prueba.
     const ModeloResultados* modelo() const { return m_modelo; }
+    // Y para llenarla: el arbol de una respuesta se pone aqui igual que se pone
+    // el resultado de una busqueda.
+    ModeloResultados* modelo() { return m_modelo; }
+    // Elegir una fila desde fuera. Hace falta para el arbol: al plegar, la fila
+    // que estaba elegida tiene que seguir estandolo, o cada flecha manda el foco
+    // al principio y no se puede recorrer nada.
+    void ponerLaFila(int n) { elegirFila(n); }
     int filaConNombre(const QString& nombre) const;
     int filaActual() const;
     int cuantosElegidos() const;

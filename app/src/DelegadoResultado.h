@@ -37,6 +37,8 @@ private:
     void pintarVacio(QPainter* p, const QRect& area, const QModelIndex& indice) const;
     void pintarWeb(QPainter* p, const QStyleOptionViewItem& opcion,
                    const QModelIndex& indice) const;
+    void pintarNodo(QPainter* p, const QStyleOptionViewItem& opcion,
+                    const QModelIndex& indice) const;
     void pintarResultado(QPainter* p, const QStyleOptionViewItem& opcion,
                          const QModelIndex& indice) const;
     void pintarFondoDeFila(QPainter* p, const QStyleOptionViewItem& opcion) const;

@@ -57,6 +57,12 @@ QSize DelegadoResultado::sizeHint(const QStyleOptionViewItem& opcion,
                 fm.boundingRect(QRect(0, 0, ancho, 1000), Qt::TextWordWrap, f.titulo);
             return {opcion.rect.width(), caja.height() + 34};
         }
+        // Un nodo es **una linea**, y por eso ocupa menos: un arbol con la
+        // altura de un resultado de busqueda cabe a la mitad en la ventana, y
+        // lo que se mira en un arbol es la forma, que se pierde si hay que
+        // desplazarse.
+        case ModeloResultados::TipoFila::Nodo:
+            return {opcion.rect.width(), 22};
         default:
             return {opcion.rect.width(), kAltoFila};
     }
@@ -487,6 +493,58 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
                 recortar(QFontMetrics(fRuta), debajo, anchoTexto));
 }
 
+// Un nodo del arbol: sangria, flecha si tiene hijos, clave y valor.
+//
+// La sangria es lo que hace que se lea como un arbol; la flecha dice que hay
+// algo debajo. Sin ninguna de las dos serian lineas sueltas sin jerarquia, que
+// es lo que pasa cuando se pinta un JSON como si fuera texto.
+void DelegadoResultado::pintarNodo(QPainter* p, const QStyleOptionViewItem& opcion,
+                                   const QModelIndex& indice) const {
+    const auto* modelo = qobject_cast<const ModeloResultados*>(indice.model());
+    const ModeloResultados::Fila& f = modelo->filaEn(indice.row());
+
+    pintarFondoDeFila(p, opcion);
+    const QRect area = opcion.rect;
+
+    const int sangria = kSangriaTexto + f.nivel * 14;
+    int x = area.left() + sangria;
+
+    if (f.tieneHijos) {
+        // El triangulito, hacia abajo si esta abierto y hacia la derecha si no.
+        p->setPen(Qt::NoPen);
+        p->setBrush(m_tema.textoTenue);
+        const QPointF c(x + 5, area.center().y());
+        QPolygonF flecha;
+        if (f.plegado)
+            flecha << QPointF(c.x() - 3, c.y() - 4) << QPointF(c.x() + 3, c.y())
+                   << QPointF(c.x() - 3, c.y() + 4);
+        else
+            flecha << QPointF(c.x() - 4, c.y() - 2) << QPointF(c.x() + 4, c.y() - 2)
+                   << QPointF(c.x(), c.y() + 3);
+        p->drawPolygon(flecha);
+    }
+    x += 14;
+
+    p->setFont(Fuentes::interfaz(tipo::nombreResultado, QFont::Medium));
+    const QFontMetrics fmClave(p->font());
+    const int anchoClave = qMin(fmClave.horizontalAdvance(f.titulo),
+                                qMax(60, area.width() / 3));
+    p->setPen(m_tema.texto);
+    p->drawText(QRect(x, area.top(), anchoClave, area.height()),
+                Qt::AlignLeading | Qt::AlignVCenter,
+                recortar(fmClave, f.titulo, anchoClave));
+
+    // El valor con la fuente de datos: numeros y textos alineados se leen, y
+    // aqui casi todo lo que se mira son numeros y codigos.
+    p->setFont(Fuentes::datos(tipo::ruta));
+    p->setPen(m_tema.textoTenue);
+    const int valorX = x + anchoClave + kHueco;
+    const int anchoValor = qMax(20, area.right() - valorX - kSangriaTexto);
+    p->drawText(QRect(valorX, area.top(), anchoValor, area.height()),
+                Qt::AlignLeading | Qt::AlignVCenter,
+                recortar(QFontMetrics(p->font()), f.detalle, anchoValor));
+}
+
 void DelegadoResultado::paint(QPainter* p, const QStyleOptionViewItem& opcion,
                               const QModelIndex& indice) const {
     const auto* modelo = qobject_cast<const ModeloResultados*>(indice.model());
@@ -509,6 +567,9 @@ void DelegadoResultado::paint(QPainter* p, const QStyleOptionViewItem& opcion,
             break;
         case ModeloResultados::TipoFila::Resultado:
             pintarResultado(p, opcion, indice);
+            break;
+        case ModeloResultados::TipoFila::Nodo:
+            pintarNodo(p, opcion, indice);
             break;
     }
     p->restore();

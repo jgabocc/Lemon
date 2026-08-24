@@ -140,6 +140,7 @@ QString nombreDelModo(VentanaLemon::Modo m) {
         {int(VentanaLemon::Modo::Portapapeles), QStringLiteral("clipboard")},
         {int(VentanaLemon::Modo::Destinos), QStringLiteral("destinations")},
         {int(VentanaLemon::Modo::Aviso), QStringLiteral("notice")},
+        {int(VentanaLemon::Modo::Respuesta), QStringLiteral("response")},
     };
     return kModos.value(int(m));
 }

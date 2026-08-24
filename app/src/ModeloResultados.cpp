@@ -52,6 +52,45 @@ void ModeloResultados::limpiar() {
     endResetModel();
 }
 
+// El árbol, como filas.
+//
+// **La misma lista de siempre**: no hay un visor nuevo, ni una ventana aparte,
+// ni un árbol de Qt con su propio aspecto. Un nivel por fila, con su sangría,
+// y las flechas pliegan. Lo que se mueve por debajo —aplanar, plegar, filtrar,
+// cortar los arreglos largos— vive en `ArbolDeDatos`, que se prueba sin ventana.
+void ModeloResultados::establecerArbol(const ArbolDeDatos& arbol,
+                                       const QString& cabecera) {
+    beginResetModel();
+    m_filas.clear();
+    m_consulta.clear();
+
+    if (!cabecera.isEmpty()) {
+        Fila c;
+        c.tipo = TipoFila::Cabecera;
+        c.titulo = cabecera;
+        m_filas.append(c);
+    }
+
+    for (const ArbolDeDatos::Nodo& n : arbol.loQueSeVe()) {
+        Fila f;
+        f.tipo = TipoFila::Nodo;
+        f.titulo = n.clave;
+        f.detalle = n.valor;
+        f.nivel = n.nivel;
+        f.tieneHijos = n.tieneHijos;
+        f.plegado = n.plegado;
+        m_filas.append(f);
+    }
+
+    if (m_filas.isEmpty() || (m_filas.size() == 1 && !cabecera.isEmpty())) {
+        Fila v;
+        v.tipo = TipoFila::Vacio;
+        v.titulo = T(Txt::arbol_nadaQueEnsenar);
+        m_filas.append(v);
+    }
+    endResetModel();
+}
+
 void ModeloResultados::establecer(const Resultados& resultados, const QString& consulta) {
     beginResetModel();
     m_filas.clear();

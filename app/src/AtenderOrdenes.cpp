@@ -128,9 +128,17 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
     // Las bases de datos las atiende quien las atiende **sin ventana**, y la
     // ventana solo pone lo suyo: el Escape que corta la consulta en el
     // servidor. Dos caminos a lo mismo seria uno de los dos quedandose corto.
-    if (que == QLatin1String("db"))
-        return OrdenesDeBase::atender(
+    if (que == QLatin1String("db")) {
+        m_cortarLaConsulta = false;
+        const Respuesta r = OrdenesDeBase::atender(
             orden, [this] { return m_cortarLaConsulta; });
+        m_cortarLaConsulta = false;
+
+        // Y si hay ventana, **lo que trae se ve**. La consola contesta con su
+        // texto igual: son dos formas de mirar lo mismo, no dos caminos.
+        ensenarLoDeLaBase(orden, r);
+        return r;
+    }
     if (que == QLatin1String("run") || que == QLatin1String("session"))
         return atenderComandos(orden);
     if (que == QLatin1String("config")) return atenderConfiguracion(orden);
@@ -956,15 +964,41 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 // producto, y hay pasos -poner un alias- que en la ventana
                 // abren un dialogo modal que dejaria la suite esperando para
                 // siempre.
-                const QStringList trozos =
-                    valor.trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                // Se parte **como parte la consola**: las comillas mantienen
+                // juntas las palabras y `--bandera` es una bandera, no un
+                // argumento. Sin esto, `db query ventas "SELECT id, nombre"`
+                // llegaba hecho trizas y el caso probaba otra cosa.
+                QStringList trozos;
+                QString actual;
+                bool entreComillas = false;
+                for (const QChar c : valor.trimmed()) {
+                    if (c == QLatin1Char('"')) {
+                        entreComillas = !entreComillas;
+                        continue;
+                    }
+                    if (c.isSpace() && !entreComillas) {
+                        if (!actual.isEmpty()) trozos.append(actual);
+                        actual.clear();
+                        continue;
+                    }
+                    actual.append(c);
+                }
+                if (!actual.isEmpty()) trozos.append(actual);
+
                 if (trozos.isEmpty()) {
                     *porque = QStringLiteral("order: <orden> [argumentos]");
                     return false;
                 }
+
+                // Y se entiende con el analizador de la consola, que es quien
+                // sabe de banderas: un segundo analizador aqui seria el que se
+                // queda corto el dia que la consola aprenda algo.
                 Peticion p;
-                p.nombre = trozos.first();
-                p.argumentos = trozos.mid(1);
+                QString noSeEntiende;
+                if (!analizarOrden(trozos, &p, &noSeEntiende)) {
+                    *porque = noSeEntiende;
+                    return false;
+                }
                 const Respuesta r = atenderOrden(p);
                 *leido = r.texto;
                 if (r.codigo != salida::bien) {
@@ -1493,6 +1527,49 @@ Respuesta AplicacionLemon::atenderUnPaso(const Peticion& orden) {
         return Respuesta::error(F(Txt::cli_casoRoto).con(QStringLiteral("porque"),
                                                          porque));
     return Respuesta::ok(porque, datos);
+}
+
+// Lo que trae una consulta, en la lista de siempre.
+//
+// **El arbol es la lista.** Una fila por fila, columnas dentro, y Enter abre el
+// detalle. No hay un visor nuevo: escribir filtra, las flechas pliegan y Escape
+// cierra y corta lo que estuviera corriendo.
+void AplicacionLemon::ensenarLoDeLaBase(const Peticion& orden,
+                                        const Respuesta& r) {
+    if (!m_ventana || !m_ventana->isVisible()) return;
+    if (!r.bien()) return;
+
+    const QString que = orden.argumentos.value(0);
+    if (que != QLatin1String("query") && que != QLatin1String("schema")) return;
+
+    const QJsonObject datos = r.datos.toObject();
+
+    if (que == QLatin1String("schema")) {
+        m_ventana->ensenarElArbol(datos, r.texto.section(QLatin1Char('\n'), 0, 0));
+        return;
+    }
+
+    // Las filas se enseñan **con el nombre de su columna delante**: una fila de
+    // valores sueltos no dice de qué es cada uno, y contar columnas con el dedo
+    // es lo que hace que la gente vuelva a abrir SSMS.
+    QStringList columnas;
+    for (const QJsonValue& v : datos.value(QStringLiteral("columns")).toArray())
+        columnas.append(v.toString());
+
+    QJsonArray filas;
+    for (const QJsonValue& v : datos.value(QStringLiteral("rows")).toArray()) {
+        const QJsonArray celdas = v.toArray();
+        QJsonObject fila;
+        for (int n = 0; n < celdas.size(); ++n)
+            fila.insert(n < columnas.size() ? columnas.at(n)
+                                            : QString::number(n),
+                        celdas.at(n));
+        filas.append(fila);
+    }
+
+    QJsonObject raiz;
+    raiz.insert(QStringLiteral("rows"), filas);
+    m_ventana->ensenarElArbol(raiz, r.texto.section(QLatin1Char('\n'), -1));
 }
 
 // Mete los archivos de una carpeta en el indice, uno a uno.
