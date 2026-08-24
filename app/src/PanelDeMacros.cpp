@@ -9,7 +9,7 @@
 
 #include "EditorDeMacro.h"
 #include "Fuentes.h"
-#include "AplicacionLemon.h"   // queSignifica(Permiso)
+#include "AnfitrionDeMacro.h"   // queSignifica(Permiso)
 #include "QueHaceCadaVerbo.h"
 #include "lemon/Indice.h"
 #include "lemon/Textos.h"

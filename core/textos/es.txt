@@ -680,3 +680,4 @@ editor.sinMacros = Todavía no hay ninguna macro
 editor.nombre = Nombre
 editor.alias = Alias
 config.macros = Macros
+cli.noSeMurio = El Lemon de prueba anterior no se cerró a tiempo; lo que salga puede venir de él.

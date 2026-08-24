@@ -123,6 +123,37 @@ bool levantarLemon() {
     return false;
 }
 
+// Espera a que el Lemon de prueba se muera de verdad.
+//
+// **Sin esto el aislamiento es de mentira.** `quit` se atiende en cola: el Lemon
+// contesta y se muere despues, y la tuberia de pruebas tiene **un solo nombre**
+// para todos. Si el siguiente arranca antes de que el anterior suelte la
+// tuberia, la orden del archivo siguiente entra en el Lemon de antes -que ya
+// tiene un `quit` esperando en su cola-, y a mitad de un paso el proceso entero
+// se va.
+//
+// Se veia como una macro que acaba en cero milisegundos sin decir como. No era
+// la macro: era `QCoreApplication::quit()`, que saca de golpe **todos** los
+// bucles de eventos del hilo, incluido el que esperaba a la macro.
+//
+// ── EN ──────────────────────────────────────────────────────────────────────
+// Waits for the test Lemon to actually die. Without this the isolation is a
+// pretence: `quit` is queued and the test pipe has a single name for all of
+// them, so the next file's order can land in the previous Lemon with a `quit`
+// already waiting in its queue.
+bool esperarAQueSeMuera(int topeMs = 10000) {
+    QElapsedTimer reloj;
+    reloj.start();
+    while (reloj.elapsed() < topeMs) {
+        QLocalSocket sonda;
+        sonda.connectToServer(laTuberia());
+        if (!sonda.waitForConnected(100)) return true;
+        sonda.abort();
+        QThread::msleep(50);
+    }
+    return false;
+}
+
 // Los archivos de casos que hay en una ruta, que puede ser uno solo.
 QStringList archivosDeCasos(const QString& donde) {
     const QFileInfo info(donde);
@@ -299,6 +330,14 @@ int main(int argc, char** argv) {
                 Peticion cerrar;
                 cerrar.nombre = QStringLiteral("quit");
                 preguntarALemon(cerrar, nullptr);
+
+                // Y se espera a que se muera de verdad antes de seguir. Un
+                // aislamiento que no espera no aisla nada.
+                if (!esperarAQueSeMuera()) {
+                    salidaDeErrores() << T(Txt::cli_noSeMurio)
+                                      << QLatin1Char('\n');
+                    salidaDeErrores().flush();
+                }
                 QDir(carpetaDeLaPrueba()).removeRecursively();
 
                 if (!enJson && !suyaR.texto.isEmpty()) {

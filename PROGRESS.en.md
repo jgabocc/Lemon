@@ -2211,3 +2211,55 @@ pixel lands stops testing what it claims the moment the width changes.
 | interface cases | **25**, four new, **0 failed** |
 | `lemon-macro.exe`, Lua inside | **231 KB** (was 215; +16 for `revisar`) |
 | what Lua adds to `lemon.exe` | **0 bytes**, as before |
+
+---
+
+## The per-file isolation was not isolating: it waited wrong
+
+What was delivered in "Isolation in `lemon test`" was **half done**, and the
+report I wrote claimed it reset things that sometimes it did not. It showed up
+when the suite was run several times in a row: two or three different cases
+failed each time, always on a macro step, always looking the same.
+
+### What the failure said, which was nothing
+
+    macro:
+
+That was all. A red case with not one line explaining anything. The first thing
+fixed was **that**, not the fault: an empty answer became "the macro finished
+without saying how (0 ms)", and with that sentence the rest was direct.
+
+### Zero milliseconds
+
+A macro does not finish in zero milliseconds. What finished was the event loop
+waiting for it, and what pulled it out was `QCoreApplication::quit()`, which
+**pulls every loop in the thread out at once**, nested ones included.
+
+Who asked to quit? The previous file. `quit` is served **from the queue** —Lemon
+answers and dies afterwards— and the test pipe has **a single name** for all of
+them. The next Lemon started before the previous one let go of the pipe, so the
+next file's order landed in the earlier Lemon, which already had a `quit` waiting
+its turn. Halfway through a step, the whole process went away.
+
+The 19 leftover data folders in the temp directory were saying the same thing and
+I did not read them: they could not be deleted because the process still had the
+files open.
+
+### What was done
+
+Wait for it to actually die —the pipe stops accepting— before starting the next
+one, with a ceiling and a warning if it does not. Isolation that does not wait
+isolates nothing.
+
+### Measured
+
+| | |
+|---|---|
+| before | 2–4 red cases per run, different ones each time |
+| after | **five runs in a row, 25 of 25** |
+| data folders left undeleted | from 19 to **1** (the last one) |
+
+**And phase 2.6 did not cause it.** Before touching anything I went back to the
+previous commit and the suite failed the same way: the race came from the
+isolation brief, not from the new work. Checking took two minutes and saved
+looking where it was not.

@@ -30,6 +30,7 @@
 #include "ReporteDePruebas.h"
 #include "ModeloResultados.h"
 #include "VentanaLemon.h"
+#include "AnfitrionDeMacro.h"
 #include "VistaConfiguracion.h"
 #include "lemon/Exclusiones.h"
 #include "lemon/PuentePowerShell.h"
@@ -863,7 +864,12 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 const Respuesta r = atenderMacros(p);
                 *leido = r.texto;
                 if (r.codigo != salida::bien) {
-                    *porque = r.texto;
+                    // Un fallo sin motivo no sirve de nada: si la respuesta no
+                    // trae texto, al menos se dice con que codigo se fue.
+                    *porque = r.texto.isEmpty()
+                                  ? QStringLiteral("la orden fallo con codigo %1")
+                                        .arg(r.codigo)
+                                  : r.texto;
                     return false;
                 }
                 return true;
@@ -977,7 +983,11 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 const Respuesta r = atenderMacros(p);
                 *leido = r.texto;
                 if (r.codigo != salida::bien) {
-                    *porque = r.texto;
+                    // Un fallo sin motivo no sirve de nada.
+                    *porque = r.texto.isEmpty()
+                                  ? QStringLiteral("la macro fallo con codigo %1")
+                                        .arg(r.codigo)
+                                  : r.texto;
                     return false;
                 }
                 // Y se vuelve a decir, que es lo que hace el paso siguiente
@@ -1845,6 +1855,16 @@ Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
     }
     if (!acabo) espera.exec();
     disconnect(c1); disconnect(c2); disconnect(c3); disconnect(c4); disconnect(c5);
+
+    // **Una macro que falla siempre dice por que.**
+    //
+    // Sin esto, un final sin motivo sale como una respuesta vacia, y lo que se
+    // ve arriba es un caso que falla sin una linea que explique nada. Costo una
+    // tarde: el fallo estaba, y lo unico que decia era su codigo.
+    if (!acabo) porque = QStringLiteral("la macro acabo sin decir como (%1 ms)")
+                             .arg(cuanto);
+    else if (!bien && !cortada && !agotada && porque.trimmed().isEmpty())
+        porque = T(Txt::macro_seCayo);
 
     QJsonObject datos;
     datos.insert(QStringLiteral("ms"), cuanto);

@@ -692,3 +692,4 @@ editor.sinMacros = There are no macros yet
 editor.nombre = Name
 editor.alias = Alias
 config.macros = Macros
+cli.noSeMurio = The previous test Lemon did not close in time; what follows may come from it.

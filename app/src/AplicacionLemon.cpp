@@ -1,5 +1,7 @@
 #include "AplicacionLemon.h"
 
+#include "AnfitrionDeMacro.h"
+
 #include <QApplication>
 #include <QKeySequence>
 #include <QThread>

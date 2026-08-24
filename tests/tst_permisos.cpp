@@ -272,7 +272,7 @@ void PruebaPermisos::elInterpreteNoSabeNadaDePermisos() {
 
     // Y el canario: si esto no mirara nada, la misma busqueda sobre el archivo
     // que **si** los comprueba tendria que encontrarlos.
-    QFile donde(raiz.filePath(QStringLiteral("app/src/VerbosDeMacro.cpp")));
+    QFile donde(raiz.filePath(QStringLiteral("app/src/AnfitrionDeMacro.cpp")));
     QVERIFY(donde.open(QIODevice::ReadOnly));
     const QString elQueDecide = QString::fromUtf8(donde.readAll());
     QVERIFY2(elQueDecide.contains(QStringLiteral("Permiso::Ninguno")),

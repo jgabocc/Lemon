@@ -26,17 +26,13 @@
 #include "Guardadas.h"
 #include "Permisos.h"
 
-namespace lemon {
-// Lo que un permiso significa, en lenguaje llano. Vive en `VerbosDeMacro.cpp`.
-QString queSignifica(Permiso p);
-}
-
 class QProcess;
 class QThread;
 class QTimer;
 
 namespace lemon {
 
+class AnfitrionDeMacro;
 class Bienvenida;
 class VigilanteDelPortapapeles;
 class Recorte;
@@ -248,6 +244,11 @@ public:
 
     // Lo que una macro pide, hecho aquí. **El intérprete pide; Lemon hace**
     // (`MACROS.md` §4). Vive en `VerbosDeMacro.cpp`.
+    // El anfitrión, montado la primera vez que hace falta. Los verbos viven
+    // ahí y no aquí: eso es lo que deja que la consola los atienda sin ventana.
+    AnfitrionDeMacro& anfitrionDeMacros() const;
+    mutable std::unique_ptr<AnfitrionDeMacro> m_anfitrion;
+
     bool atenderVerboDeMacro(const QString& verbo, const QJsonObject& args,
                              QJsonValue* valor, QString* porque);
     // Las macros marcadas con la estrella, en su propio grupo.

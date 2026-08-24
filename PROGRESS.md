@@ -2192,3 +2192,54 @@ cambia el ancho.
 | casos de interfaz | **25**, cuatro nuevos, **0 con fallo** |
 | `lemon-macro.exe`, Lua dentro | **231 KB** (eran 215; +16 por `revisar`) |
 | lo que Lua le añade a `lemon.exe` | **0 bytes**, como antes |
+
+---
+
+## El aislamiento por archivo no aislaba: esperaba mal
+
+Lo entregado en «Aislamiento en `lemon test`» estaba **a medias**, y el informe
+que escribí decía que reiniciaba cosas que a veces no reiniciaba. Se vio al
+correr la suite varias veces seguidas: fallaban dos o tres casos distintos cada
+vez, siempre en un paso de macro, siempre con la misma pinta.
+
+### Lo que decía el fallo, que era nada
+
+    macro:
+
+Eso era todo. Un caso rojo sin una línea que explicara nada. Lo primero fue
+arreglar **eso**, no el fallo: una respuesta vacía se convirtió en «la macro
+acabó sin decir cómo (0 ms)», y con esa frase el resto fue directo.
+
+### Cero milisegundos
+
+Una macro no acaba en cero milisegundos. Lo que acababa era el bucle de eventos
+que la esperaba, y lo sacaba de ahí `QCoreApplication::quit()`, que **saca de
+golpe todos los bucles del hilo**, incluidos los anidados.
+
+¿Quién pedía salir? El archivo anterior. `quit` se atiende **en cola** —Lemon
+contesta y se muere después— y la tubería de pruebas tiene **un solo nombre**
+para todos. El siguiente Lemon arrancaba antes de que el anterior soltara la
+tubería, así que la orden del archivo siguiente entraba en el Lemon de antes,
+que ya tenía un `quit` esperando su turno. A mitad de un paso, el proceso entero
+se iba.
+
+Los 19 restos de carpetas de datos en el temporal decían lo mismo y no los leí:
+no se podían borrar porque el proceso seguía con los archivos abiertos.
+
+### Lo que se hizo
+
+Esperar a que se muera de verdad —la tubería deja de aceptar— antes de arrancar
+el siguiente, con su tope y su aviso si no muere. Un aislamiento que no espera no
+aísla nada.
+
+### Medido
+
+| | |
+|---|---|
+| antes | 2–4 casos rojos por pasada, distintos cada vez |
+| después | **cinco pasadas seguidas, 25 de 25** |
+| carpetas de datos que quedan sin borrar | de 19 a **1** (la última) |
+
+**Y no lo causó la fase 2.6.** Antes de tocar nada volví al commit anterior y la
+suite falló igual: la carrera venía del encargo del aislamiento, no del trabajo
+nuevo. Comprobarlo costó dos minutos y evitó buscar donde no estaba.
