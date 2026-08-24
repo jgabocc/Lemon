@@ -3023,11 +3023,37 @@ first. Case 39 was clicking a switch on the dying view and reading its state:
 **green, measuring a corpse**. It surfaced through the canary —with `guardar()`
 made a no-op, the case stayed green— which is exactly what canaries are for.
 
+## And with the way out really cut
+
+With an administrator console, `sin-internet.ps1` could finally run: it creates
+three firewall rules —the tests, the window and the console— runs the whole
+suite with outbound traffic blocked, and removes them afterwards.
+
+Two came up red, and they were not about the block. Both clipboard ones:
+`loQueSeCopiaLlegaSolo` and `loReservadoNoGeneraNiLinea`. The variable was
+isolated by running the same thing with `-platform offscreen` **without**
+blocking anything, and they failed just the same: the platform was to blame, not
+the firewall.
+
+Qt's `offscreen` platform brings its own in-memory clipboard, which does not
+report changes: `dataChanged` never arrives and the watcher sees nothing. It is
+not a Lemon bug —it always runs with a session— nor a test bug: there is nothing
+to watch there. They now say so and skip, with the reason written out.
+
+**And the script counts what was skipped.** It said “570 green, 0 red” without
+mentioning that two had been skipped: a summary that counts as covered what was
+never run is worse than one that fails. It now says how many, and which ones.
+
+Along the way, with administrator rights the four tests that needed elevation
+run too —the startup task, the disk's master table, the USN journal and the
+machine's own administrative share—. It is the first time the whole suite runs
+**without skipping a single one**.
+
 ### Measured
 
 | | |
 |---|---|
-| unit tests | **569 green, 0 red, 3 skipped without elevation** |
+| unit tests, with a session and elevated | **572 green, 0 red, 0 skipped** |
+| the outbound-blocked suite | **570 green, 0 red**, 2 skipped and named |
 | interface cases | **39**, 0 failed |
 | the three that have to fail | 3, and they fail |
-| the outbound-blocked suite | **could not be run**: it needs an administrator console, and this session has none |

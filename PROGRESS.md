@@ -3086,11 +3086,36 @@ estado: **verde midiendo un cadáver**. Se descubrió con el canario —dejando
 `guardar()` sin hacer nada, el caso seguía verde—, que es exactamente para lo
 que está el canario.
 
+## Y con la salida cortada de verdad
+
+Con una consola de administrador ya se pudo correr `sin-internet.ps1`, que crea
+tres reglas de cortafuegos —las pruebas, la ventana y la consola—, corre la
+suite entera con la salida bloqueada, y las retira al terminar.
+
+Salieron **dos rojas**, y no eran del bloqueo. Las dos del portapapeles:
+`loQueSeCopiaLlegaSolo` y `loReservadoNoGeneraNiLinea`. Se aisló la variable
+corriendo lo mismo con `-platform offscreen` **sin** bloquear nada, y fallaban
+igual: la culpa era de la plataforma, no del cortafuegos.
+
+La plataforma `offscreen` de Qt trae un portapapeles propio, en memoria, que no
+avisa de los cambios: `dataChanged` no llega nunca y el vigilante no ve nada.
+No es un fallo de Lemon —que siempre corre con sesión— ni de las pruebas: ahí
+no hay nada que vigilar. Ahora se dicen y se saltan, con la razón escrita.
+
+**Y el guión cuenta las saltadas.** Decía «570 verdes, 0 rojas» sin mencionar
+que dos se habían saltado: un resumen que da por cubierto lo que no se corrió es
+peor que uno que falla. Ahora dice cuántas y cuáles, una por una.
+
+De paso, con administrador corren también las cuatro que pedían elevación —la
+tarea de arranque, la tabla maestra del disco, el diario USN y el recurso
+administrativo del propio equipo—. Es la primera vez que la suite entera corre
+**sin saltarse ni una**.
+
 ### Medido
 
 | | |
 |---|---|
-| pruebas unitarias | **569 verdes, 0 rojas, 3 saltadas sin elevación** |
+| pruebas unitarias, con sesión y elevadas | **572 verdes, 0 rojas, 0 saltadas** |
+| la suite con la salida cortada | **570 verdes, 0 rojas**, 2 saltadas y dichas |
 | casos de interfaz | **39**, 0 con fallo |
 | los tres que tienen que fallar | 3, y fallan |
-| la suite sin salida a internet | **no se pudo correr**: pide una consola de administrador, y esta sesión no la tiene |

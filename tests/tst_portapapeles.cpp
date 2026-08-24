@@ -8,6 +8,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QGuiApplication>
 
 #include "VigilanteDelPortapapeles.h"
 #include "lemon/Indice.h"
@@ -143,6 +144,20 @@ void PruebaPortapapeles::laFilaSeLeeAunqueElTextoEmpieceConSaltos() {
 
 // Copiar de verdad tiene que llegar a la lista sin que nadie lo empuje.
 void PruebaPortapapeles::loQueSeCopiaLlegaSolo() {
+    // **Sin sesion grafica no hay portapapeles del sistema.**
+    //
+    // La plataforma `offscreen` de Qt trae un portapapeles propio, en memoria,
+    // que no avisa de los cambios: `dataChanged` no llega nunca y el vigilante
+    // no ve nada. No es un fallo de Lemon -que siempre corre con sesion- ni de
+    // la prueba: es que ahi no hay que vigilar. Se dice y se salta, en vez de
+    // quedar roja y hacer creer que el vigilante se estropeo.
+    //
+    // La suite con la salida cortada -`sin-internet.ps1`- corre asi, y es la
+    // unica que lo hace.
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("el portapapeles de «offscreen» no avisa de los cambios: esta "
+              "prueba pide una sesion grafica de verdad");
+
     Portapapeles p;
     VigilanteDelPortapapeles vigia(p);
     vigia.arrancar();

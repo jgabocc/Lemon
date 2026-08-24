@@ -23,6 +23,7 @@
 #include <QTemporaryDir>
 #include <QApplication>
 #include <QClipboard>
+#include <QGuiApplication>
 #include <QtTest>
 
 #ifdef Q_OS_WIN
@@ -236,6 +237,20 @@ private slots:
 #ifndef Q_OS_WIN
         QSKIP("el formato reservado es de Windows");
 #else
+    // **Sin sesion grafica no hay portapapeles del sistema.**
+    //
+    // La plataforma `offscreen` de Qt trae un portapapeles propio, en memoria,
+    // que no avisa de los cambios: `dataChanged` no llega nunca y el vigilante
+    // no ve nada. No es un fallo de Lemon -que siempre corre con sesion- ni de
+    // la prueba: es que ahi no hay que vigilar. Se dice y se salta, en vez de
+    // quedar roja y hacer creer que el vigilante se estropeo.
+    //
+    // La suite con la salida cortada -`sin-internet.ps1`- corre asi, y es la
+    // unica que lo hace.
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("el portapapeles de «offscreen» no avisa de los cambios: esta "
+              "prueba pide una sesion grafica de verdad");
+
         RegistroDeAcciones& r = RegistroDeAcciones::elDelProceso();
         r.establecerEncendido(true);
 

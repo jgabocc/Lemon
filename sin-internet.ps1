@@ -101,8 +101,19 @@ try {
   } else {
     $pasan  = (Select-String -Path $informe -Pattern '^PASS' -AllMatches).Count
     $fallan = (Select-String -Path $informe -Pattern '^FAIL' -AllMatches).Count
+    # Y **las que se saltaron, dichas una por una**.
+    #
+    # Sin esto la linea decia "570 verdes, 0 rojas" con dos pruebas del
+    # portapapeles saltandose en silencio: un resumen que da por cubierto lo que
+    # no se corrio es peor que uno que falla.
+    $saltan = (Select-String -Path $informe -Pattern '^SKIP' -AllMatches).Count
     Write-Output ''
-    Write-Output "Sin internet: $pasan verdes, $fallan rojas."
+    Write-Output "Sin internet: $pasan verdes, $fallan rojas, $saltan saltadas."
+    if ($saltan -gt 0) {
+      Write-Output ''
+      Write-Output 'Saltadas, y por que:'
+      Select-String -Path $informe -Pattern '^SKIP' | ForEach-Object { '  ' + $_.Line }
+    }
     if ($fallan -gt 0) {
       Write-Output ''
       Select-String -Path $informe -Pattern '^FAIL' | ForEach-Object { $_.Line }
