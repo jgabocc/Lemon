@@ -63,6 +63,14 @@ struct LoQuePide {
     // regla no permite. Sin lista, la macro no llega a ninguna parte.
     QStringList dominios;
 
+    // Y las conexiones que declara `db`, con la misma forma:
+    // `-- requires: db(ventas, almacen)`. Sin lista no entra en ninguna, por lo
+    // mismo que `net` sin lista no llega a ningún sitio.
+    QStringList conexiones;
+
+    // ¿Puede esta macro entrar en esta base?
+    bool puedeConLaBase(const QString& conexion) const;
+
     // ¿Puede esta macro hablar con este sitio?
     bool alcanzaA(const QString& anfitrion) const;
 

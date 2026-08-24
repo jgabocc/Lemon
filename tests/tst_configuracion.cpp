@@ -102,7 +102,15 @@ void PruebaConfiguracion::estanTodasLasOpciones() {
                                   QStringLiteral("clipboard.block"),
                                   QStringLiteral("clipboard.audit"),
                                   QStringLiteral("clipboard.patterns"),
-                                  QStringLiteral("audit.pseudonym")};
+                                  QStringLiteral("audit.pseudonym"),
+                                  // Fase G: las bases de datos guardadas y
+                                  // cual es la de siempre. Son ajustes de
+                                  // verdad —y no un archivo aparte— para que la
+                                  // politica pueda fijarlas: una empresa que
+                                  // despliega Lemon quiere poner las conexiones
+                                  // de la casa y que nadie las cambie.
+                                  QStringLiteral("db.connections"),
+                                  QStringLiteral("db.default")};
     for (const QString& c : esperadas)
         QVERIFY2(claves.contains(c), qPrintable(QStringLiteral("falta %1").arg(c)));
     for (const QString& c : anadidas)
@@ -152,6 +160,14 @@ void PruebaConfiguracion::cadaOpcionSeGuardaYSeRelee() {
                 nuevo = 30;
             } else if (clave == QStringLiteral("audit.maxMB")) {
                 nuevo = 16;
+            } else if (clave == QStringLiteral("db.connections")) {
+                // Lo guardado es la lista entera en JSON. **Ni una contrasena
+                // aqui dentro**: lo que se guarda de la credencial es su
+                // nombre, y el valor vive en el Almacen de Windows.
+                nuevo = QStringLiteral(
+                    "[{\"name\":\"ventas\",\"engine\":\"sqlite\"}]");
+            } else if (clave == QStringLiteral("db.default")) {
+                nuevo = QStringLiteral("ventas");
             } else if (clave == QStringLiteral("network.folders")) {
                 // Una lista, que es el unico ajuste que no es un valor suelto.
                 nuevo = QStringList{QStringLiteral("\\\\servidor\\recurso\\Trabajo")};

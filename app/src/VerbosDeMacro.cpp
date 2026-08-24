@@ -19,6 +19,7 @@
 #include "AnfitrionDeMacro.h"
 #include "AplicacionLemon.h"
 #include "VentanaLemon.h"
+#include "OrdenesDeBase.h"
 #include "SalidaALaRed.h"
 #include "VistaComandos.h"
 #include "lemon/PuentePowerShell.h"
@@ -75,17 +76,68 @@ AnfitrionDeMacro& AplicacionLemon::anfitrionDeMacros() const {
                                QString* porque) {
             return SalidaALaRed::disparar(que, resultado, porque);
         };
+        // Y las bases, por **la misma puerta que la consola**: `lemon db`. Las
+        // reglas de escritura, la de por defecto y el registro estan ahi
+        // dentro, y que lo pida una macro no la convierte en otra cosa.
+        voces.preguntarALaBase = [yo](const QJsonObject& que, QJsonObject* resultado,
+                                      QString* porque) {
+            return yo->preguntarALaBaseDesdeLaMacro(que, resultado, porque);
+        };
 
         m_anfitrion = std::make_unique<AnfitrionDeMacro>(piezas, std::move(voces));
     }
     m_anfitrion->establecerPermisos(m_permisosDeLaMacro);
     m_anfitrion->establecerDominios(m_dominiosDeLaMacro);
+    m_anfitrion->establecerConexiones(m_conexionesDeLaMacro);
     return *m_anfitrion;
 }
 
 }  // namespace lemon
 
 namespace lemon {
+
+// Lo que una macro le pregunta a una base.
+//
+// **Por la misma puerta que la consola**, no por una suya: `OrdenesDeBase` es
+// donde estan las reglas de escritura, la conexion de por defecto y la linea de
+// registro. Dos caminos a lo mismo es uno de los dos quedandose corto, y el que
+// se queda corto siempre es el que menos se mira.
+//
+// Escape corta igual que corta un comando, y corta **en el servidor**.
+bool AplicacionLemon::preguntarALaBaseDesdeLaMacro(const QJsonObject& que,
+                                                   QJsonObject* resultado,
+                                                   QString* porque) {
+    Peticion orden;
+    orden.nombre = QStringLiteral("db");
+    orden.argumentos = {que.value(QStringLiteral("do")).toString(),
+                        que.value(QStringLiteral("connection")).toString()};
+
+    if (que.value(QStringLiteral("do")).toString() == QLatin1String("query")) {
+        orden.argumentos.append(que.value(QStringLiteral("sql")).toString());
+        if (que.contains(QStringLiteral("limit")))
+            orden.opciones.insert(
+                QStringLiteral("limit"),
+                QString::number(que.value(QStringLiteral("limit")).toInt()));
+        if (que.contains(QStringLiteral("confirm")))
+            orden.opciones.insert(
+                QStringLiteral("confirm"),
+                que.value(QStringLiteral("confirm")).toString());
+    } else {
+        orden.argumentos.append(que.value(QStringLiteral("table")).toString());
+    }
+
+    m_cortarLaConsulta = false;
+    const Respuesta r =
+        OrdenesDeBase::atender(orden, [this] { return m_cortarLaConsulta; });
+    m_cortarLaConsulta = false;
+
+    if (!r.bien()) {
+        *porque = r.texto;
+        return false;
+    }
+    *resultado = r.datos.toObject();
+    return true;
+}
 
 // `lemon.run` desde la ventana: por el puente de PowerShell que ya existe.
 //

@@ -45,6 +45,7 @@ public:
         Abierto,       // se abrió con algo
         Macro,         // corrió una macro
         Portapapeles,  // entró algo al portapapeles
+        Consulta,      // se preguntó algo a una base de datos
     };
 
     // Dónde vive. Junto al índice, en la carpeta de datos.

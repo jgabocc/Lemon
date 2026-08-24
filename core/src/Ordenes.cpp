@@ -197,6 +197,27 @@ QList<DefinicionOrden> construirCatalogo() {
                QStringLiteral("lemon audit export --user ana"),
                QStringLiteral("lemon audit purge --user ana")}});
 
+    // ── las bases de datos ──────────────────────────────────────
+    //
+    // Tiene que valer **sin la ventana**: en un agente de integracion
+    // continua no hay sesion grafica, y ahi es donde mas vale poder
+    // preguntarle algo a una base sin instalar un cliente entero.
+    c.append({QStringLiteral("db"), T(Txt::ayuda_db),
+              QStringLiteral("lemon db add|list|rm|default|test|schema|query [...]"),
+              1, 3,
+              {conValor(QStringLiteral("limit"), T(Txt::ayuda_dbLimit),
+                        QStringLiteral("200")),
+               conValor(QStringLiteral("confirm"), T(Txt::ayuda_dbConfirm),
+                        QStringLiteral("name")),
+               sinValor(QStringLiteral("writable"), T(Txt::ayuda_dbWritable)),
+               sinValor(QStringLiteral("production"), T(Txt::ayuda_dbProduction)),
+               enJson()},
+              {QStringLiteral("lemon db add sales \"postgres://ana@server/sales\""),
+               QStringLiteral("lemon db list --json"),
+               QStringLiteral("lemon db test sales"),
+               QStringLiteral("lemon db schema sales customers"),
+               QStringLiteral("lemon db query sales \"SELECT * FROM customers\"")}});
+
     // ── comandos ────────────────────────────────────────────────────────
     c.append({QStringLiteral("run"), T(Txt::ayuda_run),
               QStringLiteral("lemon run \"<command>\" [--stream]"), 1, 1,
@@ -261,6 +282,7 @@ QHash<QString, QStringList> aliasDeLasOrdenes() {
         {QStringLiteral("macro"), {QStringLiteral("macros")}},
         {QStringLiteral("clip"), {QStringLiteral("portapapeles")}},
         {QStringLiteral("index"), {QStringLiteral("indice")}},
+        {QStringLiteral("db"), {QStringLiteral("base"), QStringLiteral("bd")}},
         {QStringLiteral("install"), {QStringLiteral("instalar")}},
         {QStringLiteral("run"), {QStringLiteral("ejecutar")}},
         {QStringLiteral("session"), {QStringLiteral("sesion")}},

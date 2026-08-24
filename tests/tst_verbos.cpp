@@ -48,12 +48,38 @@ struct CarteroDeMentira {
 // canónico y por su alias.
 QStringList loQueDebeHaber() {
     QStringList l;
+    QStringList familias;
     for (const DefinicionVerbo& d : catalogoDeVerbos()) {
-        l.append(QString::fromLatin1(d.nombre));
+        const QString nombre = QString::fromLatin1(d.nombre);
+        l.append(nombre);
         l.append(QString::fromLatin1(d.alias));
+
+        // Las familias que ademas se ven con punto —`lemon.db.query`— ponen su
+        // nombre en la tabla de arriba. Salen del catalogo y no de una lista
+        // escrita aqui: si manana hay una familia mas, esta prueba se entera
+        // sola en vez de quedarse corta en silencio.
+        for (const char* familia : {"api", "db"}) {
+            const QString prefijo = QString::fromLatin1(familia) + QLatin1Char('_');
+            if (nombre.startsWith(prefijo) && !familias.contains(familia))
+                familias.append(QString::fromLatin1(familia));
+        }
     }
+    l.append(familias);
     l.sort();
     return l;
+}
+
+// Y que la forma con punto **llega al mismo sitio** que la del guion bajo.
+//
+// Tenerla en la tabla no dice nada: lo que hay que comprobar es que
+// `lemon.db.query` es el verbo `db_query` y no otra cosa que se llama parecido.
+bool laFamiliaLlevaAlMismoVerbo(Interprete& i, CarteroDeMentira& cartero,
+                                const char* conPunto, const char* canonico) {
+    cartero.ultimoVerbo.clear();
+    const Interprete::Resultado r = i.correr(
+        QStringLiteral("lemon.%1(\"x\")").arg(QString::fromLatin1(conPunto)));
+    if (!r.bien) return false;
+    return cartero.ultimoVerbo == QLatin1String(canonico);
 }
 
 }  // namespace
@@ -111,14 +137,26 @@ void PruebaVerbos::laTablaLemonEsExactamenteElCatalogo() {
                             .arg(deMas.join(QStringLiteral(", ")))));
     QCOMPARE(hay, debe);
 
+    // Y las dos formas llevan al mismo verbo. `lemon.db.query` tiene que ser
+    // `db_query`: una tabla con el nombre puesto y nada detras seria una
+    // documentacion que miente.
+    QVERIFY(laFamiliaLlevaAlMismoVerbo(i, cartero, "db.query", "db_query"));
+    QVERIFY(laFamiliaLlevaAlMismoVerbo(i, cartero, "db.schema", "db_schema"));
+    QVERIFY(laFamiliaLlevaAlMismoVerbo(i, cartero, "api.run", "api_run"));
+
     // `run` **si** esta desde la 2.8: es la salida a Windows, y va la ultima a
     // proposito porque es todo el riesgo junto. Que este en la tabla no quiere
     // decir que una macro pueda usarlo: su permiso no se concede nunca en
     // silencio, y eso se comprueba aparte.
     QVERIFY(hay.contains(QStringLiteral("run")));
     QVERIFY(hay.contains(QStringLiteral("ejecutar")));
-    // Ni `api`, que es la fase de APIs.
-    QVERIFY(!hay.contains(QStringLiteral("api")));
+    // `api` **ya si**, desde la fase F, pero como familia y no como verbo: lo
+    // que hay bajo ese nombre es una tabla con `run` y `request` dentro, que es
+    // como esta escrito en `MACROS.md`. Que este ahi no quiere decir que una
+    // macro pueda usarlo: `net` no se concede nunca en silencio, y sin lista de
+    // dominios no llega a ninguna parte.
+    QVERIFY(hay.contains(QStringLiteral("api")));
+    QVERIFY(hay.contains(QStringLiteral("db")));
 }
 
 // Una prueba de seguridad que nunca se ha visto fallar no es una prueba.

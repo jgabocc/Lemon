@@ -1,8 +1,10 @@
 #include "lemon/Conexiones.h"
 
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QStringList>
+#include <QUrl>
 
 #include "lemon/Ajustes.h"
 #include "lemon/Credenciales.h"
@@ -157,6 +159,62 @@ Conexion Conexiones::desdeCadena(const QString& cadena, QString* contrasenaFuera
     Conexion c;
     QStringList sobra;
 
+    // ── la forma de dirección ──────────────────────────────────────
+    //
+    //     postgres://ana:clave@servidor:5432/ventas
+    //     sqlite:///D:/datos/tuyo.db
+    //
+    // Es como se escriben en todas partes y es lo que alguien va a teclear.
+    // La otra forma —`Server=…;Database=…`— es la de ODBC y sigue valiendo:
+    // es la que trae pegada quien copia una cadena de una aplicación vieja.
+    const QString limpia = cadena.trimmed();
+    const int dosPuntos = limpia.indexOf(QStringLiteral("://"));
+    if (dosPuntos > 0) {
+        c.motor = limpia.left(dosPuntos).toLower();
+
+        QString resto = limpia.mid(dosPuntos + 3);
+
+        // SQLite no tiene servidor ni usuario: lo que hay detrás es la ruta del
+        // archivo, y punto. Tratarla como un anónimo «anfitrión» partiría
+        // `D:/datos/tuyo.db` por la primera barra.
+        if (c.comoLoLlamaQt() == QLatin1String("QSQLITE")) {
+            c.base = QDir::fromNativeSeparators(resto);
+            // `sqlite:///ruta` lleva una barra de más por la parte de anfitrión
+            // vacía, que es como se escribe una ruta absoluta en una dirección.
+            if (c.base.startsWith(QLatin1Char('/')) && c.base.size() > 2
+                && c.base.at(2) == QLatin1Char(':'))
+                c.base.remove(0, 1);
+            return c;
+        }
+
+        const int barra = resto.indexOf(QLatin1Char('/'));
+        if (barra >= 0) {
+            c.base = resto.mid(barra + 1);
+            resto = resto.left(barra);
+        }
+
+        // La arroba **por la derecha**: una contraseña puede llevar arrobas, y
+        // un anfitrión no.
+        const int arroba = resto.lastIndexOf(QLatin1Char('@'));
+        if (arroba >= 0) {
+            const QString quien = resto.left(arroba);
+            resto = resto.mid(arroba + 1);
+            const int dosP = quien.indexOf(QLatin1Char(':'));
+            if (dosP >= 0) {
+                c.usuario = QUrl::fromPercentEncoding(quien.left(dosP).toUtf8());
+                // **Aquí es donde se corta.** La contraseña sale de la cadena y
+                // no vuelve a entrar: quien llame la guarda en el Almacén.
+                if (contrasenaFuera)
+                    *contrasenaFuera =
+                        QUrl::fromPercentEncoding(quien.mid(dosP + 1).toUtf8());
+            } else {
+                c.usuario = QUrl::fromPercentEncoding(quien.toUtf8());
+            }
+        }
+        c.servidor = resto;
+        return c;
+    }
+
     for (const QString& trozo :
          cadena.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
         const int igual = trozo.indexOf(QLatin1Char('='));
@@ -185,6 +243,12 @@ Conexion Conexiones::desdeCadena(const QString& cadena, QString* contrasenaFuera
         }
     }
     c.opciones = sobra.join(QLatin1Char(';'));
+
+    // Una cadena de ODBC sin motor escrito **es** ODBC: es la única que se
+    // escribe así. Sin esto la conexión se guardaba sin motor y luego no había
+    // con qué abrirla, diciendo solo «no se sabe hablar con «»».
+    if (c.motor.isEmpty() && !cadena.trimmed().isEmpty())
+        c.motor = QStringLiteral("odbc");
     return c;
 }
 

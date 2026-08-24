@@ -19,17 +19,34 @@
 // servidor caído bloquea una conexión durante minutos**. Si eso pasara dentro de
 // la ventana, la ventana estaría muerta ese rato.
 //
+// ── cortar es cortar en el servidor ─────────────────────────────────────────
+//
+// Escape no puede ser «dejo de escuchar». Una consulta que sigue viva al otro
+// lado se sigue comiendo la CPU del servidor y sigue con sus bloqueos puestos,
+// y quien la lanzó cree que la paró. Por eso al conectar se apunta **el número
+// de sesión** y al cortar se abre una **segunda conexión** que le dice al motor
+// que la mate, cada uno en su idioma:
+//
+// | motor | quién es | cómo se mata |
+// |---|---|---|
+// | PostgreSQL | `pg_backend_pid()` | `pg_cancel_backend(pid)` |
+// | MySQL/MariaDB | `CONNECTION_ID()` | `KILL QUERY id` |
+// | SQL Server | `@@SPID` | `KILL id` —hace falta permiso— |
+// | SQLite | no hay servidor | el archivo es local: basta con soltarlo |
+//
 // Lo que entra, una línea de JSON por mensaje:
 //     {"do":"test","conn":{…}}
 //     {"do":"schema","conn":{…},"table":"clientes"}
 //     {"do":"query","conn":{…},"sql":"SELECT …","limit":200}
 //     {"do":"cancel"}
+//     {"do":"bye"}
 //
 // Lo que sale:
 //     {"ready":true}
 //     {"ok":true,"ms":12}
 //     {"tables":[…]}  {"columns":[…]}
 //     {"rows":[…],"columns":[…],"more":true,"ms":31}
+//     {"cancelled":true}
 //     {"failed":true,"why":"…"}
 //
 // ── EN ──────────────────────────────────────────────────────────────────────
@@ -42,10 +59,16 @@
 //
 // It lives in its own process because of the third rule, which here is not
 // theoretical: **a server that is down blocks a connection for minutes**.
+//
+// And cancelling means cancelling **on the server**: a query still alive on the
+// other side keeps burning CPU and holding its locks while whoever fired it
+// believes it stopped. The session id is recorded on connect and a second
+// connection tells the engine to kill it.
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QJsonArray>
+#include <QMetaType>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSqlDatabase>
@@ -149,6 +172,106 @@ QSqlDatabase abrir(const lemon::Conexion& cual, QString* porque) {
     return db;
 }
 
+void cerrar(QSqlDatabase& db) {
+    if (!db.isValid()) return;
+    const QString nombre = db.connectionName();
+    if (db.isOpen()) db.close();
+    db = QSqlDatabase();
+    QSqlDatabase::removeDatabase(nombre);
+}
+
+// ── quién soy al otro lado ──────────────────────────────────────────────────
+//
+// Se pregunta **al conectar**, no al cortar: cuando hay que cortar, la conexión
+// está ocupada con la consulta y no acepta una pregunta más.
+QString comoMePregunto(const QString& controlador) {
+    if (controlador == QLatin1String("QPSQL"))
+        return QStringLiteral("SELECT pg_backend_pid()");
+    if (controlador == QLatin1String("QMYSQL"))
+        return QStringLiteral("SELECT CONNECTION_ID()");
+    if (controlador == QLatin1String("QODBC"))
+        return QStringLiteral("SELECT @@SPID");
+    return {};   // SQLite no tiene servidor a quien preguntarle
+}
+
+QString comoSeMata(const QString& controlador, const QString& quien) {
+    if (controlador == QLatin1String("QPSQL"))
+        return QStringLiteral("SELECT pg_cancel_backend(%1)").arg(quien);
+    if (controlador == QLatin1String("QMYSQL"))
+        return QStringLiteral("KILL QUERY %1").arg(quien);
+    if (controlador == QLatin1String("QODBC"))
+        return QStringLiteral("KILL %1").arg(quien);
+    return {};
+}
+
+// Lo que hace falta para poder matar: quién soy, y con qué conexión volver.
+struct Sesion {
+    lemon::Conexion cual;
+    QString controlador;
+    QString quien;              // el número de sesión, vacío si no hay servidor
+};
+Sesion laSesion;
+std::mutex deLaSesion;
+
+// **La segunda conexión.** No se puede usar la primera: está ocupada.
+void matarLaConsultaEnElServidor() {
+    Sesion mia;
+    {
+        std::lock_guard<std::mutex> cerrado(deLaSesion);
+        mia = laSesion;
+    }
+    if (mia.quien.isEmpty()) return;   // SQLite, o no se supo preguntar
+
+    const QString sentencia = comoSeMata(mia.controlador, mia.quien);
+    if (sentencia.isEmpty()) return;
+
+    QString porque;
+    QSqlDatabase otra = abrir(mia.cual, &porque);
+    if (!otra.isOpen()) return;   // no se pudo: al menos se deja de escuchar
+    QSqlQuery(otra).exec(sentencia);
+    cerrar(otra);
+}
+
+// De qué tipo es una columna, **en palabras**.
+//
+// Qt contesta con el nombre de su tipo —`QString`, `qlonglong`—, que es el
+// nombre de una clase de C++ y no se lo dice a nadie que esté mirando una tabla.
+// Cada motor llama a lo suyo de otra forma —`VARCHAR2`, `NVARCHAR`, `TEXT`— y
+// repetir el nombre del motor tampoco ayuda a quien viene del otro. Lo que hace
+// falta saber es qué cabe ahí dentro.
+QString enLlano(QMetaType tipo) {
+    switch (tipo.id()) {
+        case QMetaType::QString:
+        case QMetaType::QChar:
+            return QStringLiteral("text");
+        case QMetaType::Int:
+        case QMetaType::UInt:
+        case QMetaType::LongLong:
+        case QMetaType::ULongLong:
+        case QMetaType::Short:
+        case QMetaType::UShort:
+            return QStringLiteral("number");
+        case QMetaType::Double:
+        case QMetaType::Float:
+            return QStringLiteral("decimal");
+        case QMetaType::Bool:
+            return QStringLiteral("yes/no");
+        case QMetaType::QDate:
+            return QStringLiteral("date");
+        case QMetaType::QTime:
+            return QStringLiteral("time");
+        case QMetaType::QDateTime:
+            return QStringLiteral("date and time");
+        case QMetaType::QByteArray:
+            return QStringLiteral("bytes");
+        default:
+            break;
+    }
+    // Lo que no se sepa se dice tal cual, que es mejor que callarse: quien lo
+    // vea al menos puede buscarlo.
+    return QString::fromLatin1(tipo.name());
+}
+
 // El esquema: qué tablas hay, y qué columnas tiene una.
 //
 // **Se cachea el esquema, jamás los datos** —eso lo hace quien llama—: ahí hay
@@ -168,7 +291,7 @@ void contarElEsquema(QSqlDatabase& db, const QString& tabla) {
         const QSqlField f = ficha.field(n);
         QJsonObject o;
         o.insert(QStringLiteral("name"), f.name());
-        o.insert(QStringLiteral("type"), QString::fromLatin1(f.metaType().name()));
+        o.insert(QStringLiteral("type"), enLlano(f.metaType()));
         o.insert(QStringLiteral("nullable"), f.requiredStatus() != QSqlField::Required);
         if (f.length() >= 0) o.insert(QStringLiteral("length"), f.length());
         columnas.append(o);
@@ -182,6 +305,35 @@ void contarElEsquema(QSqlDatabase& db, const QString& tabla) {
            {QStringLiteral("key"), clave},
            {QStringLiteral("table"), tabla}});
 }
+
+// ── el hilo que escucha mientras se trabaja ─────────────────────────────────
+//
+// La consulta corre en el hilo principal y puede tardar minutos. La orden de
+// cortar tiene que llegar **mientras tanto**, así que la entrada se lee en otro
+// hilo. Es lo mismo que hace `lemon-http`.
+class Oreja : public QThread {
+public:
+    void run() override {
+        std::string linea;
+        while (std::getline(std::cin, linea)) {
+            const QJsonObject o =
+                QJsonDocument::fromJson(QByteArray::fromStdString(linea)).object();
+            const QString que = o.value(QStringLiteral("do")).toString();
+            if (que == QLatin1String("cancel")) {
+                hayQueCortar.store(true, std::memory_order_relaxed);
+                matarLaConsultaEnElServidor();
+                continue;
+            }
+            if (que == QLatin1String("bye")) {
+                hayQueCortar.store(true, std::memory_order_relaxed);
+                return;
+            }
+        }
+        // La entrada se cerró: quien nos lanzó se fue. No tiene sentido seguir
+        // ocupando un servidor para nadie.
+        hayQueCortar.store(true, std::memory_order_relaxed);
+    }
+};
 
 }  // namespace
 
@@ -202,22 +354,53 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    decir({{QStringLiteral("ready"), true}});
-
     QString porque;
     QElapsedTimer reloj;
     reloj.start();
 
     QSqlDatabase db = abrir(cual, &porque);
     if (!db.isOpen()) {
+        decir({{QStringLiteral("ready"), true}});
         fallo(porque);
         return 3;
     }
 
+    // Quién soy al otro lado, **antes de ponerme a trabajar**.
+    {
+        const QString pregunta = comoMePregunto(cual.comoLoLlamaQt());
+        QString quien;
+        if (!pregunta.isEmpty()) {
+            QSqlQuery q(db);
+            if (q.exec(pregunta) && q.next()) quien = q.value(0).toString();
+        }
+        std::lock_guard<std::mutex> cerrado(deLaSesion);
+        laSesion = {cual, cual.comoLoLlamaQt(), quien};
+    }
+
+    // ── y se dice **si esto se puede cortar por dentro** ───────────────
+    //
+    // Con un servidor detrás, sí: hay una sesión que matar desde otra conexión,
+    // y el motor devuelve el control aunque la consulta esté dentro de `exec`.
+    //
+    // Con SQLite, **no**: no hay servidor, y todo el tiempo se va dentro de una
+    // llamada que no mira nada mientras corre. La única forma de parar eso es
+    // que quien nos lanzó nos corte la luz —y puede: el archivo es local y se
+    // suelta al morir el proceso—. Decírselo es lo que le deja esperar poco en
+    // vez de esperar por si acaso.
+    decir({{QStringLiteral("ready"), true},
+           {QStringLiteral("cancellable"), !laSesion.quien.isEmpty()}});
+
+    // Y a partir de aquí se puede cortar.
+    Oreja oreja;
+    oreja.start();
+
+    int codigo = 0;
+
     if (que == QLatin1String("test")) {
         decir({{QStringLiteral("ok"), true},
                {QStringLiteral("ms"), reloj.elapsed()},
-               {QStringLiteral("driver"), cual.comoLoLlamaQt()}});
+               {QStringLiteral("driver"), cual.comoLoLlamaQt()},
+               {QStringLiteral("session"), laSesion.quien}});
     } else if (que == QLatin1String("schema")) {
         contarElEsquema(db, orden.value(QStringLiteral("table")).toString());
     } else if (que == QLatin1String("query")) {
@@ -240,52 +423,73 @@ int main(int argc, char** argv) {
                                        "ejecuta nunca")
                       : QStringLiteral("contra producción hay que escribir el "
                                        "nombre de la conexión"));
-            return 4;
-        }
+            codigo = 4;
+        } else {
+            // Cuántas filas se traen. **Nunca una tabla entera a memoria.**
+            const int tope =
+                qBound(1, orden.value(QStringLiteral("limit")).toInt(200), 100000);
 
-        // Cuántas filas se traen. **Nunca una tabla entera a memoria.**
-        const int tope = qBound(1, orden.value(QStringLiteral("limit")).toInt(200),
-                                100000);
+            QSqlQuery consulta(db);
+            consulta.setForwardOnly(true);
+            if (!consulta.exec(sentencia)) {
+                // Cortada a mitad, el motor devuelve un error suyo. Decir «falló»
+                // sería mentir sobre lo que pasó.
+                if (hayQueCortar.load(std::memory_order_relaxed))
+                    decir({{QStringLiteral("cancelled"), true},
+                           {QStringLiteral("ms"), reloj.elapsed()}});
+                else
+                    fallo(consulta.lastError().text().trimmed());
+                codigo = 5;
+            } else {
+                QJsonArray columnas;
+                const QSqlRecord ficha = consulta.record();
+                for (int n = 0; n < ficha.count(); ++n)
+                    columnas.append(ficha.fieldName(n));
 
-        QSqlQuery consulta(db);
-        consulta.setForwardOnly(true);
-        if (!consulta.exec(sentencia)) {
-            fallo(consulta.lastError().text().trimmed());
-            return 5;
-        }
+                QJsonArray filas;
+                int cuantas = 0;
+                bool hayMas = false;
+                bool cortada = false;
+                while (consulta.next()) {
+                    if (hayQueCortar.load(std::memory_order_relaxed)) {
+                        cortada = true;
+                        break;
+                    }
+                    if (cuantas >= tope) {
+                        hayMas = true;
+                        break;
+                    }
+                    QJsonArray fila;
+                    for (int n = 0; n < ficha.count(); ++n)
+                        fila.append(QJsonValue::fromVariant(consulta.value(n)));
+                    filas.append(fila);
+                    ++cuantas;
+                }
 
-        QJsonArray columnas;
-        const QSqlRecord ficha = consulta.record();
-        for (int n = 0; n < ficha.count(); ++n) columnas.append(ficha.fieldName(n));
-
-        QJsonArray filas;
-        int cuantas = 0;
-        bool hayMas = false;
-        while (consulta.next()) {
-            if (hayQueCortar.load(std::memory_order_relaxed)) break;
-            if (cuantas >= tope) {
-                hayMas = true;
-                break;
+                if (cortada) {
+                    decir({{QStringLiteral("cancelled"), true},
+                           {QStringLiteral("ms"), reloj.elapsed()}});
+                    codigo = 5;
+                } else {
+                    decir({{QStringLiteral("rows"), filas},
+                           {QStringLiteral("columns"), columnas},
+                           {QStringLiteral("more"), hayMas},
+                           {QStringLiteral("affected"), consulta.numRowsAffected()},
+                           {QStringLiteral("ms"), reloj.elapsed()}});
+                }
             }
-            QJsonArray fila;
-            for (int n = 0; n < ficha.count(); ++n)
-                fila.append(QJsonValue::fromVariant(consulta.value(n)));
-            filas.append(fila);
-            ++cuantas;
         }
-
-        decir({{QStringLiteral("rows"), filas},
-               {QStringLiteral("columns"), columnas},
-               {QStringLiteral("more"), hayMas},
-               {QStringLiteral("affected"), consulta.numRowsAffected()},
-               {QStringLiteral("ms"), reloj.elapsed()}});
     } else {
         fallo(QStringLiteral("no se entiende «%1»").arg(que));
+        codigo = 6;
     }
 
-    const QString nombre = db.connectionName();
-    db.close();
-    db = QSqlDatabase();
-    QSqlDatabase::removeDatabase(nombre);
-    return 0;
+    cerrar(db);
+
+    // La oreja está bloqueada leyendo. No se la espera: el trabajo ya está
+    // hecho y dicho, y quedarse aquí sería dejar el proceso vivo hasta que a
+    // quien nos lanzó le apeteciera cerrar la tubería.
+    oreja.terminate();
+    oreja.wait(200);
+    return codigo;
 }

@@ -238,6 +238,9 @@ private:
     QSet<Permiso> m_permisosDeLaMacro;
     // Y a qué sitios puede ir, si declaró `net`. Sin lista, a ninguno.
     QStringList m_dominiosDeLaMacro;
+    // Y a que bases. **Sin lista, ninguna**: es la misma regla que los
+    // dominios, y por lo mismo.
+    QStringList m_conexionesDeLaMacro;
     QueContestar m_queContestar = QueContestar::Preguntar;
     void asegurarElProcesoDeMacro();
 
@@ -260,6 +263,11 @@ public:
     // Windows sin nadie que lo pare.
     qint64 m_comandoDeLaMacro = 0;
 
+    // Lo que una macro le pregunta a una base, por la misma puerta que la
+    // consola: `lemon db`. Ahi dentro estan las reglas de escritura, la
+    // conexion de por defecto y el registro.
+    bool preguntarALaBaseDesdeLaMacro(const QJsonObject& que, QJsonObject* resultado,
+                                      QString* porque);
     bool correrDesdeLaMacro(const QString& comando, QJsonObject* resultado,
                             QString* porque);
 
@@ -284,6 +292,11 @@ public:
     qint64 m_cuantasBusquedas = 0;
     qint64 m_ultimaBusquedaMirada = -1;
     QString m_consultaDeLaUltimaBusqueda;
+    // Escape puesto mientras una consulta corre. Lo lee el puente, que se
+    // lo dice al proceso, que **la mata en el servidor**: una consulta viva
+    // al otro lado sigue comiendose la CPU y con sus bloqueos puestos
+    // mientras quien la lanzo cree que la paro.
+    bool m_cortarLaConsulta = false;
 
 public:
     qint64 msDeLaUltimaBusqueda() const { return m_msDeLaUltimaBusqueda; }

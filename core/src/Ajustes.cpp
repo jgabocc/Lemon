@@ -243,6 +243,18 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
     // De fabrica, ninguna: quien tenga un servidor lo dira.
     declarar(QStringLiteral("network.folders"), QStringList(), validarLista);
 
+    // Las bases de datos guardadas (fase G) y cual es la de siempre.
+    //
+    // Se declaran aqui como cualquier otro ajuste —y no en un archivo aparte—
+    // porque **la politica tiene que poder fijarlas**: una empresa que despliega
+    // Lemon quiere poner las conexiones de la casa y que nadie las cambie. Un
+    // archivo suelto se quedaria fuera de ese camino.
+    //
+    // **Ninguna contrasena vive aqui.** Lo guardado es el *nombre* de la
+    // credencial; el valor esta en el Almacen de Windows.
+    declarar(QStringLiteral("db.connections"), QString(), nullptr);
+    declarar(QStringLiteral("db.default"), QString(), nullptr);
+
     // Y el contenido por dentro, **apagado en remoto**. Leer doscientos gigas
     // por SMB para buscar dentro no es aceptable; se enciende a sabiendas.
     declarar(QStringLiteral("network.content"), false, validarBooleano);

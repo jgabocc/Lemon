@@ -16,6 +16,7 @@ const Par kPermisos[] = {
     {Permiso::Papelera, "trash"},    {Permiso::Favoritos, "favorites"},
     {Permiso::Portapapeles, "clipboard"}, {Permiso::Ejecutar, "run"},
     {Permiso::Red, "net"},
+    {Permiso::Base, "db"},
 };
 
 }  // namespace
@@ -104,6 +105,19 @@ const QList<DefinicionVerbo>& catalogoDeVerbos() {
         // sin decir a donde es un permiso para ir a cualquier sitio.
         {"api_run", "api_ejecutar", Permiso::Red, 1, 2},
         {"api_request", "api_peticion", Permiso::Red, 1, 1},
+
+        // ── las bases de datos (fase G) ───────────────────────
+        //
+        // `db` es un permiso declarado **con su lista de conexiones**, igual
+        // que `net` lo es con su lista de dominios: un permiso de base de datos
+        // sin decir a cual es un permiso para entrar en todas, y en una de
+        // ellas estan los clientes.
+        //
+        // Y las escrituras respetan las mismas reglas que la consola: si la
+        // conexion no es escribible, la macro tampoco escribe. Que lo pida una
+        // macro no la convierte en otra cosa.
+        {"db_query", "db_consulta", Permiso::Base, 1, 3},
+        {"db_schema", "db_esquema", Permiso::Base, 1, 2},
 
         {"add_favorite", "anadir_favorito", Permiso::Favoritos, 1, 2},
         {"remove_favorite", "quitar_favorito", Permiso::Favoritos, 1, 1},

@@ -293,6 +293,37 @@ void Interprete::montarLaTablaLemon() {
         lua_pushcclosure(m_L, llamarAlVerbo, 1);
         lua_setfield(m_L, -2, d.alias);
     }
+
+    // ── y las familias, con punto ───────────────────────────────
+    //
+    // `lemon.db.query` ademas de `lemon.db_query`. Es como esta escrito en
+    // `MACROS.md` y como lo escribe cualquiera que venga de otro lenguaje;
+    // tener las dos formas cuesta una tabla y evita que la documentacion y el
+    // codigo digan cosas distintas, que es lo que pasaba.
+    //
+    // **La lista es explicita a proposito.** Partir por el primer guion bajo
+    // convertiria `add_favorite` en `lemon.add.favorite`, que no significa
+    // nada.
+    static const char* const kFamilias[] = {"api", "db"};
+    for (const char* familia : kFamilias) {
+        const QByteArray prefijo = QByteArray(familia) + '_';
+        lua_newtable(m_L);
+        bool hayAlguno = false;
+        for (const DefinicionVerbo& d : catalogoDeVerbos()) {
+            const QByteArray nombre(d.nombre);
+            if (!nombre.startsWith(prefijo)) continue;
+            hayAlguno = true;
+            lua_pushstring(m_L, d.nombre);
+            lua_pushcclosure(m_L, llamarAlVerbo, 1);
+            lua_setfield(m_L, -2, nombre.mid(prefijo.size()).constData());
+        }
+        if (hayAlguno) {
+            lua_setfield(m_L, -2, familia);
+        } else {
+            lua_pop(m_L, 1);
+        }
+    }
+
     lua_setglobal(m_L, "lemon");
 }
 

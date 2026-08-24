@@ -40,6 +40,7 @@ enum class Permiso {
     Portapapeles,// clipboard
     Ejecutar,    // run — llega en 2.8
     Red,         // net — llega en la fase de APIs
+    Base,        // db  — las bases de datos, con su lista de conexiones
 };
 
 // `QSet<Permiso>` lo necesita: un `enum class` no trae `qHash` de serie.

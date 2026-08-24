@@ -52,6 +52,7 @@ add_executable(lemon-tests
   tst_portapapeles_auditoria.cpp
   tst_api.cpp
   tst_sql.cpp
+  tst_db.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core Qt6::Test Qt6::Network Qt6::Sql lemon-avisos)
 

@@ -32,6 +32,11 @@ QString RegistroDeAcciones::comoSeLlama(Que que) {
         case Que::Abierto: return QStringLiteral("open");
         case Que::Macro: return QStringLiteral("macro");
         case Que::Portapapeles: return QStringLiteral("clipboard");
+        // **Lo que se pregunto, nunca lo que contesto.** Quien, cuando, que
+        // conexion y que sentencia es lo que hace falta para saber quien toco
+        // que; las filas son datos de clientes y no van a un archivo de
+        // registro.
+        case Que::Consulta: return QStringLiteral("query");
     }
     return QStringLiteral("other");
 }

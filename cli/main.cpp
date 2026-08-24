@@ -20,6 +20,7 @@
 #include <QTextStream>
 
 #include "lemon/Ajustes.h"
+#include "OrdenesDeBase.h"
 #include "SinVentana.h"
 #include "lemon/Ordenes.h"
 #include "lemon/Textos.h"
@@ -424,6 +425,26 @@ int main(int argc, char** argv) {
                 bool sePudo = false;
                 const int codigo = macroSinVentana(orden, enJson, &sePudo);
                 if (sePudo) return codigo;
+            }
+            // Y las bases de datos, que **no necesitan ninguna ventana**: la
+            // lista de conexiones esta en la configuracion y quien habla con el
+            // servidor es otro proceso. En un agente de integracion continua es
+            // donde mas vale poder preguntarle algo a una base sin instalar un
+            // cliente entero.
+            if (orden.nombre == QLatin1String("db")) {
+                respuesta = OrdenesDeBase::atender(orden);
+                if (enJson) {
+                    salidaNormal()
+                        << QString::fromUtf8(QJsonDocument(respuesta.aJson())
+                                                 .toJson(QJsonDocument::Compact))
+                        << QLatin1Char('\n');
+                    salidaNormal().flush();
+                } else if (!respuesta.texto.isEmpty()) {
+                    (respuesta.bien() ? salidaNormal() : salidaDeErrores())
+                        << respuesta.texto << QLatin1Char('\n');
+                    (respuesta.bien() ? salidaNormal() : salidaDeErrores()).flush();
+                }
+                return respuesta.codigo;
             }
 
             const QString queja =

@@ -117,6 +117,23 @@ bool AnfitrionDeMacro::alcanzaA(const QString& anfitrion) const {
     return false;
 }
 
+bool AnfitrionDeMacro::puedeConLaBase(const QString& conexion) const {
+    // **Sin lista, ninguna.** Es la misma regla que los dominios: un permiso
+    // `db` a secas seria un permiso para entrar en todas las bases
+    // configuradas, y en una de ellas estan los clientes.
+    if (m_conexiones.isEmpty()) return false;
+
+    // Sin nombre, la macro esta pidiendo la de por defecto. Solo vale si la
+    // declaro por su nombre: dejar pasar un hueco seria dejar que la lista
+    // dependa de que tenga puesto quien la corre.
+    const QString suya = conexion.trimmed().toLower();
+    if (suya.isEmpty()) return false;
+
+    for (const QString& una : m_conexiones)
+        if (una.trimmed().toLower() == suya) return true;
+    return false;
+}
+
 bool AnfitrionDeMacro::noLlegaAhi(const QString& ruta, QString* porque) const {
     if (ruta.trimmed().isEmpty()) return false;
 
@@ -460,6 +477,53 @@ bool AnfitrionDeMacro::atender(const QString& verbo, const QJsonObject& args,
 
         QJsonObject resultado;
         if (!m_voces.pedirALaRed(que, &resultado, porque)) return false;
+        *valor = resultado;
+        return true;
+    }
+
+    // ── las bases de datos ────────────────────────────────────
+    //
+    // Igual que la red: el permiso `db` no basta, hace falta que la conexion
+    // este en la lista que la macro declaro. Y se comprueba **de este lado**:
+    // el proceso de la macro puede escribir lo que quiera en la tuberia y
+    // rebota igual.
+    if (nombre == QLatin1String("db_query")
+        || nombre == QLatin1String("db_schema")) {
+        if (!m_voces.preguntarALaBase) {
+            *porque = T(Txt::macro_sinBase);
+            return false;
+        }
+
+        const QString conexion = comoTexto(args, 1);
+        if (!puedeConLaBase(conexion)) {
+            *porque = F(Txt::macro_baseNoDeclarada)
+                          .con(QStringLiteral("donde"),
+                               conexion.isEmpty() ? QStringLiteral("*") : conexion);
+            return false;
+        }
+
+        QJsonObject que;
+        que.insert(QStringLiteral("connection"), conexion);
+        if (nombre == QLatin1String("db_query")) {
+            que.insert(QStringLiteral("do"), QStringLiteral("query"));
+            que.insert(QStringLiteral("sql"), comoTexto(args, 2));
+            const QJsonValue opciones = comoEsta(args, 3);
+            if (opciones.isObject()) {
+                const QJsonObject o = opciones.toObject();
+                if (o.contains(QStringLiteral("limit")))
+                    que.insert(QStringLiteral("limit"),
+                               o.value(QStringLiteral("limit")).toInt());
+                if (o.contains(QStringLiteral("confirm")))
+                    que.insert(QStringLiteral("confirm"),
+                               o.value(QStringLiteral("confirm")).toString());
+            }
+        } else {
+            que.insert(QStringLiteral("do"), QStringLiteral("schema"));
+            que.insert(QStringLiteral("table"), comoTexto(args, 2));
+        }
+
+        QJsonObject resultado;
+        if (!m_voces.preguntarALaBase(que, &resultado, porque)) return false;
         *valor = resultado;
         return true;
     }

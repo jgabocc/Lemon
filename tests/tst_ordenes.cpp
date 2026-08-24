@@ -54,6 +54,8 @@ void PruebaOrdenes::estanTodasLasDeLaEspecificacion() {
         QStringLiteral("doctor"),    QStringLiteral("version"),
         // Fase D: el registro de la empresa.
         QStringLiteral("audit"),
+        // Fase G: las bases de datos, que valen **sin la ventana**.
+        QStringLiteral("db"),
     };
     for (const QString& e : esperadas)
         QVERIFY2(buscarOrden(e) != nullptr,

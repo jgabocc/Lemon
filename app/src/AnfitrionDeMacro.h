@@ -86,6 +86,12 @@ public:
         // `atender`, del lado de Lemon, igual que los permisos. El intérprete
         // pide; Lemon mira si le corresponde.
         std::function<bool(const QJsonObject&, QJsonObject*, QString*)> pedirALaRed;
+        // `db_query` y `db_schema`: hablar con una base, por `lemon-sql.exe`.
+        //
+        // Igual que con la red, la comprobación de **a cuál** puede ir la macro
+        // no está aquí: está en `atender`, del lado de Lemon. El intérprete
+        // pide; Lemon mira si le corresponde.
+        std::function<bool(const QJsonObject&, QJsonObject*, QString*)> preguntarALaBase;
     };
 
     AnfitrionDeMacro(Piezas piezas, Voces voces);
@@ -97,6 +103,10 @@ public:
     // un permiso de red sin decir a dónde es un permiso para ir a cualquier
     // sitio, y eso es lo que la octava regla no permite.
     void establecerDominios(const QStringList& cuales) { m_dominios = cuales; }
+    // Y a qué bases, si declaró `db`. **Sin lista no entra en ninguna**: un
+    // permiso de base de datos sin decir a cuál es un permiso para entrar en
+    // todas, y en una de ellas están los clientes.
+    void establecerConexiones(const QStringList& cuales) { m_conexiones = cuales; }
     const QSet<Permiso>& permisos() const { return m_permisos; }
 
     // Atender una petición. Devuelve falso y llena `porque` si no se puede.
@@ -107,12 +117,15 @@ public:
     bool noLlegaAhi(const QString& ruta, QString* porque) const;
     // ¿Puede esta macro hablar con este sitio?
     bool alcanzaA(const QString& anfitrion) const;
+    // ¿Y con esta base?
+    bool puedeConLaBase(const QString& conexion) const;
 
 private:
     Piezas m_piezas;
     Voces m_voces;
     QSet<Permiso> m_permisos;
     QStringList m_dominios;
+    QStringList m_conexiones;
 };
 
 }  // namespace lemon

@@ -27,6 +27,8 @@
 
 #include "Acciones.h"
 #include "AplicacionLemon.h"
+
+#include "OrdenesDeBase.h"
 #include "Escenario.h"
 #include "ListaResultados.h"
 #include "GuionDePruebas.h"
@@ -123,6 +125,12 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
     if (que == QLatin1String("clip")) return atenderPortapapeles(orden);
     if (que == QLatin1String("macro")) return atenderMacros(orden);
     if (que == QLatin1String("audit")) return atenderRegistro(orden);
+    // Las bases de datos las atiende quien las atiende **sin ventana**, y la
+    // ventana solo pone lo suyo: el Escape que corta la consulta en el
+    // servidor. Dos caminos a lo mismo seria uno de los dos quedandose corto.
+    if (que == QLatin1String("db"))
+        return OrdenesDeBase::atender(
+            orden, [this] { return m_cortarLaConsulta; });
     if (que == QLatin1String("run") || que == QLatin1String("session"))
         return atenderComandos(orden);
     if (que == QLatin1String("config")) return atenderConfiguracion(orden);
@@ -1875,6 +1883,7 @@ bool AplicacionLemon::asegurarLosPermisos(const QString& fuente, QString* porque
     if (!faltaAlguno) {
         m_permisosDeLaMacro = pide.permisos;
         m_dominiosDeLaMacro = pide.dominios;
+        m_conexionesDeLaMacro = pide.conexiones;
         return true;
     }
 
@@ -1891,6 +1900,7 @@ bool AplicacionLemon::asegurarLosPermisos(const QString& fuente, QString* porque
     m_indice.concederALaMacro(cual, comoSeGuardan);
     m_permisosDeLaMacro = pide.permisos;
     m_dominiosDeLaMacro = pide.dominios;
+    m_conexionesDeLaMacro = pide.conexiones;
     return true;
 }
 

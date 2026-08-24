@@ -54,6 +54,21 @@ bool LoQuePide::alcanzaA(const QString& anfitrion) const {
     return false;
 }
 
+// Y con esta base.
+//
+// Se compara el nombre entero, sin parecidos: una conexion no es un dominio y
+// aqui no hay subdominios que valgan. `ventas` no da acceso a `ventas-prod`.
+bool LoQuePide::puedeConLaBase(const QString& conexion) const {
+    if (!permisos.contains(Permiso::Base)) return false;
+    if (conexiones.isEmpty()) return false;   // `db` sin lista no entra en nada
+
+    const QString suya = conexion.trimmed().toLower();
+    if (suya.isEmpty()) return false;
+    for (const QString& una : conexiones)
+        if (una.trimmed().toLower() == suya) return true;
+    return false;
+}
+
 LoQuePide loQuePideLaMacro(const QString& fuente) {
     LoQuePide fuera;
 
@@ -74,19 +89,27 @@ LoQuePide loQuePideLaMacro(const QString& fuente) {
 
         fuera.hayDeclaracion = true;
 
-        // `net(a.com, b.com)` se saca antes de partir por comas: la lista de
-        // dominios lleva comas dentro y partirla la haria trizas.
+        // `net(a.com, b.com)` y `db(ventas, almacen)` se sacan **antes** de
+        // partir por comas: la lista de dentro lleva comas y partirla la haria
+        // trizas.
+        //
+        // Los dos permisos con lista se sacan con la misma vuelta: escribir el
+        // mismo bucle dos veces con otra palabra es donde uno de los dos se
+        // queda sin arreglar cuando se arregla el otro.
         QString resto = m.captured(2);
-        static const QRegularExpression conDominios(
-            QStringLiteral("\\bnet\\s*\\(([^)]*)\\)"),
+        static const QRegularExpression conLista(
+            QStringLiteral("\\b(net|db)\\s*\\(([^)]*)\\)"),
             QRegularExpression::CaseInsensitiveOption);
-        const QRegularExpressionMatch conLista = conDominios.match(resto);
-        if (conLista.hasMatch()) {
-            for (const QString& d : conLista.captured(1).split(QLatin1Char(','),
-                                                               Qt::SkipEmptyParts))
-                if (!d.trimmed().isEmpty()) fuera.dominios.append(d.trimmed());
-            resto.replace(conLista.capturedStart(), conLista.capturedLength(),
-                          QStringLiteral("net"));
+        QRegularExpressionMatch conParentesis;
+        while ((conParentesis = conLista.match(resto)).hasMatch()) {
+            const QString cual = conParentesis.captured(1).toLower();
+            QStringList* donde =
+                cual == QLatin1String("db") ? &fuera.conexiones : &fuera.dominios;
+            for (const QString& d : conParentesis.captured(2).split(
+                     QLatin1Char(','), Qt::SkipEmptyParts))
+                if (!d.trimmed().isEmpty()) donde->append(d.trimmed());
+            resto.replace(conParentesis.capturedStart(),
+                          conParentesis.capturedLength(), cual);
         }
 
         const QStringList cuales = resto.split(QLatin1Char(','),
