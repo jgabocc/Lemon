@@ -20,6 +20,7 @@ add_library(lemon-anfitrion STATIC
   ../app/src/OrdenesDeBase.h     ../app/src/OrdenesDeBase.cpp
   ../app/src/EsquemaGuardado.h   ../app/src/EsquemaGuardado.cpp
   ../app/src/OrdenesDeApi.h      ../app/src/OrdenesDeApi.cpp
+  ../app/src/Preguntar.h         ../app/src/Preguntar.cpp
 )
 target_include_directories(lemon-anfitrion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../app/src)
 # Qt6::Gui **solo** por el portapapeles y por abrir con el shell de Windows. No

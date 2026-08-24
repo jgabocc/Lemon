@@ -4,7 +4,6 @@
 #include <QFileInfo>
 #include <QLabel>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QHBoxLayout>
@@ -14,6 +13,7 @@
 #include <QVBoxLayout>
 
 #include "Acciones.h"
+#include "Preguntar.h"
 #include "BotonAccion.h"
 #include "Fuentes.h"
 #include "Miniaturas.h"
@@ -471,16 +471,16 @@ void PanelDetalles::confirmarPapelera() {
     if (!m_hayAlgo) return;
     const QString ruta = m_actual.entrada.ruta;
 
-    QMessageBox caja(this);
-    caja.setWindowTitle(QStringLiteral("Lemon"));
-    caja.setText(F(Txt::detalle_papeleraTitulo).con(QStringLiteral("que"), m_actual.nombre()));
-    caja.setInformativeText(F(Txt::detalle_papeleraDetalle).con(QStringLiteral("ruta"), ruta));
-    // El botón que no borra es el que está elegido de entrada.
-    QPushButton* si = caja.addButton(T(Txt::detalle_aLaPapelera), QMessageBox::AcceptRole);
-    QPushButton* no = caja.addButton(T(Txt::detalle_cancelar), QMessageBox::RejectRole);
-    caja.setDefaultButton(no);
-    caja.exec();
-    if (caja.clickedButton() != si) return;
+    // **La papelera se deshace**, así que esta pregunta es una revisión: qué y
+    // dónde. La de borrar del disco es otra cosa y se escribe distinto: si todo
+    // pregunta igual, nadie lee ninguna.
+    if (!Preguntar::siONo(
+            F(Txt::detalle_papeleraTitulo).con(QStringLiteral("que"),
+                                               m_actual.nombre())
+                + QLatin1Char('\n')
+                + F(Txt::detalle_papeleraDetalle).con(QStringLiteral("ruta"), ruta),
+            T(Txt::detalle_aLaPapelera), T(Txt::detalle_cancelar)))
+        return;
 
     if (Acciones::aLaPapelera(ruta)) {
         emit desaparecio(ruta);
@@ -494,16 +494,15 @@ void PanelDetalles::confirmarBorrado() {
     if (!m_hayAlgo) return;
     const QString ruta = m_actual.entrada.ruta;
 
-    QMessageBox caja(this);
-    caja.setWindowTitle(QStringLiteral("Lemon"));
-    caja.setText(F(Txt::detalle_borrarTitulo).con(QStringLiteral("que"), m_actual.nombre()));
-    caja.setInformativeText(
-        F(Txt::detalle_borrarDetalle).con(QStringLiteral("ruta"), ruta));
-    QPushButton* si = caja.addButton(T(Txt::detalle_eliminar), QMessageBox::DestructiveRole);
-    QPushButton* no = caja.addButton(T(Txt::detalle_cancelar), QMessageBox::RejectRole);
-    caja.setDefaultButton(no);
-    caja.exec();
-    if (caja.clickedButton() != si) return;
+    // **Esto no se deshace**, y por eso la frase lo dice. Lo de la papelera es
+    // una revisión; esto es un aviso.
+    if (!Preguntar::siONo(
+            F(Txt::detalle_borrarTitulo).con(QStringLiteral("que"),
+                                             m_actual.nombre())
+                + QLatin1Char('\n')
+                + F(Txt::detalle_borrarDetalle).con(QStringLiteral("ruta"), ruta),
+            T(Txt::detalle_eliminar), T(Txt::detalle_cancelar)))
+        return;
 
     if (Acciones::borrarDelDisco(ruta)) {
         emit desaparecio(ruta);

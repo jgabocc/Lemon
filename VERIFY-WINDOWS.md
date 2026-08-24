@@ -359,19 +359,19 @@ tocarla: los casos dicen de antemano qué contestar. Lo que se ve hay que mirarl
 4. Conceder, y volver a lanzar la misma macro: **no vuelve a preguntar**.
    Cambiarle un permiso y lanzarla: **pregunta otra vez**.
 
-**Una macro que pregunta, con la ventana delante.** `lemon.ask` abre un
-diálogo modal, y un diálogo modal para el bucle de eventos: `lemon test` se
-quedaría esperando un clic que nadie va a dar. Con la ventana **cerrada** sí está
-automatizado —devuelve `nil` en el acto—; con la ventana delante hay que mirarlo.
+**Una macro que pregunta.** ~~Con la ventana delante hay que mirarlo a mano.~~
+**Ya no**: desde la fase N no hay diálogo modal que valga, el mensaje lo pinta
+Lemon dentro de su ventana, y por eso `lemon test` puede darle teclas. Está
+automatizado en los casos 44, 45 y 46 —la respuesta llega, Escape descarta, y con
+la ventana cerrada devuelve `nil` sin abrirla—.
 
-1. Con Lemon abierto: `lemon macro run --source "return lemon.ask('¿Seguimos?', {'si','no'})"`.
-   Sale el diálogo con las dos opciones. Elige una: la macro devuelve esa.
-2. Repite y **cierra el diálogo sin elegir**. La macro devuelve `nil` y no se
-   queda colgada.
-3. Lo mismo con `lemon.pick_file()`.
-4. Y con la ventana escondida —`lemon hide` antes—: no sale ningún diálogo, la
-   macro sigue y devuelve `nil`. **La ventana no se abre sola**, que es la
-   regla 4.
+Lo que **sí** sigue pidiendo ojo, porque el diálogo lo pinta Windows y así se
+queda:
+
+1. `lemon.pick_file()` con la ventana delante: sale el selector del sistema,
+   elige un archivo y la macro lo recibe. Cáncelalo y devuelve `nil`.
+2. Elegir un programa del disco en la configuración (fase A), que usa el mismo
+   selector.
 
 **La densidad por monitor.** Con dos monitores a escalas distintas —100 % y
 150 %, por ejemplo—:

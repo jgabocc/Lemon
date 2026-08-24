@@ -32,6 +32,7 @@ class Miniaturas;
 class PanelDetalles;
 class ListaResultados;
 class PieVentana;
+class MensajeConAcciones;
 class VistaComandos;
 class VistaConfiguracion;
 class ProveedorIconos;
@@ -152,6 +153,28 @@ public:
     // prueba: la animación esconde la ventana **después**, cuando termina, y
     // el caso siguiente se la encontraba escondida sin que nadie la cerrara.
     void olvidarElAviso();
+
+    // ── el mensaje que pide algo ───────────────────────────────
+    //
+    // El mismo modo, la misma animación, la misma barra y el mismo pie: **no hay
+    // pantalla nueva**. Lo que cambia es que este espera, y que descartarlo
+    // equivale a no hacer nada.
+    //
+    // Devuelve la acción elegida, o vacío si se descartó. **Con la ventana
+    // cerrada no se abre para preguntar** —regla 4—: devuelve vacío y quien
+    // llame decide, que es el mismo criterio que se escribió para `ask`.
+    QString preguntarConAcciones(const QString& texto, const QStringList& acciones,
+                                 const QString& segura = QString(),
+                                 bool copiable = false);
+    // Y a pedir texto escrito, **con la barra de siempre**.
+    //
+    // La barra ya es el campo de Lemon: para escribir una respuesta no hace
+    // falta inventar otro, ni levantar un cuadro del sistema con su propia caja
+    // de texto. Enter acepta, Escape cancela. Devuelve si se aceptó.
+    bool preguntarPorTexto(const QString& pregunta, QString* respuesta,
+                           const QString& valorInicial = QString());
+    bool estaPreguntando() const { return m_preguntando; }
+    MensajeConAcciones* elMensaje() const { return m_mensaje; }
 
     // La ruedita del pie, mientras Lemon mira el disco.
     void establecerMirandoElDisco(bool mirando, const QString& queCuenta = QString());
@@ -341,6 +364,9 @@ private:
     bool m_configCaducada = false;
     Modo m_modo = Modo::Buscando;
     // El arbol de lo que contesto una API o una consulta.
+    MensajeConAcciones* m_mensaje = nullptr;
+    bool m_preguntando = false;
+    bool m_pidiendoTexto = false;
     ArbolDeDatos m_arbol;
     QString m_cabeceraDelArbol;
     Ajustes* m_ajustes = nullptr;

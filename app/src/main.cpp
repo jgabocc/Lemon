@@ -1,6 +1,15 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
+// **Los dos unicos cuadros de Windows que quedan en Lemon**, y estan aqui por
+// una razon que no tiene vuelta: se levantan **antes de que exista la ventana**.
+// Uno cuando `--nueva-carpeta` falla y Lemon se va sin abrir nada; el otro
+// cuando arrancar falla y no hay ni bandeja. No hay donde decirlo con la voz de
+// Lemon porque Lemon todavia no esta.
+//
+// `PruebaSinCuadros` exime este archivo **por su nombre**, igual que
+// `PruebaSinInternet` exime `http` y `sql`: si aparece un tercero en cualquier
+// otro sitio, la prueba lo caza.
 #include <QMessageBox>
 
 #include "Acciones.h"

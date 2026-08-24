@@ -21,9 +21,7 @@
 #include <QUrl>
 
 #include <QFileDialog>
-#include <QMessageBox>
 #include <QPushButton>
-#include <QInputDialog>
 #include <QJsonArray>
 #include <QLineEdit>
 
@@ -31,6 +29,7 @@
 #include "AplicacionLemon.h"
 
 #include "OrdenesDeApi.h"
+#include "Preguntar.h"
 #include "OrdenesDeBase.h"
 #include "Escenario.h"
 #include "ListaResultados.h"
@@ -977,12 +976,31 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 return true;
             }
             if (verbo == QLatin1String("order")
-                || verbo == QLatin1String("order-fails")) {
+                || verbo == QLatin1String("order-fails")
+                || verbo == QLatin1String("order-says")) {
                 // Una orden de la consola, por **la misma puerta** que la
                 // consola. No es un atajo por debajo: es la otra mitad del
                 // producto, y hay pasos -poner un alias- que en la ventana
                 // abren un dialogo modal que dejaria la suite esperando para
                 // siempre.
+                // `order-says: <lo que tiene que decir> | <orden>`.
+                //
+                // Sin esto, un caso puede comprobar que una orden **no fallo**
+                // pero no que contesto lo que tenia que contestar, y eso deja
+                // fuera justo lo que interesa cuando la ventana esta cerrada y
+                // no hay pie donde mirar.
+                QString loQueTieneQueDecir;
+                QString laOrden = valor.trimmed();
+                if (verbo == QLatin1String("order-says")) {
+                    const int barra = laOrden.indexOf(QLatin1Char('|'));
+                    if (barra < 0) {
+                        *porque = QStringLiteral("order-says: <texto> | <orden>");
+                        return false;
+                    }
+                    loQueTieneQueDecir = laOrden.left(barra).trimmed();
+                    laOrden = laOrden.mid(barra + 1).trimmed();
+                }
+
                 // Se parte **como parte la consola**: las comillas mantienen
                 // juntas las palabras y `--bandera` es una bandera, no un
                 // argumento. Sin esto, `db query ventas "SELECT id, nombre"`
@@ -990,7 +1008,7 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 QStringList trozos;
                 QString actual;
                 bool entreComillas = false;
-                for (const QChar c : valor.trimmed()) {
+                for (const QChar c : laOrden) {
                     if (c == QLatin1Char('"')) {
                         entreComillas = !entreComillas;
                         continue;
@@ -1025,6 +1043,21 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 // que fallar tambien se comprueba**. Sin esto, una regla que
                 // dejara de rechazar lo que rechaza se descubriria en casa de
                 // alguien.
+                if (verbo == QLatin1String("order-says")) {
+                    if (r.codigo != salida::bien) {
+                        *porque = r.texto;
+                        return false;
+                    }
+                    if (!r.texto.contains(loQueTieneQueDecir,
+                                          Qt::CaseInsensitive)) {
+                        *porque = QStringLiteral("contesto [%1], y tenia que "
+                                                 "llevar [%2]")
+                                      .arg(r.texto, loQueTieneQueDecir);
+                        return false;
+                    }
+                    return true;
+                }
+
                 if (verbo == QLatin1String("order-fails")) {
                     if (r.codigo == salida::bien) {
                         *porque = QStringLiteral("la orden salio bien, y tenia "
@@ -1691,21 +1724,16 @@ void AplicacionLemon::ensenarLoDeLaBase(const Peticion& orden,
 bool AplicacionLemon::preguntarAntesDeDisparar(const QString& resumen) {
     if (!m_ventana || !m_ventana->isVisible()) return false;
 
-    // Las pruebas contestan sin ensenar nada, como con los permisos: un cuadro
-    // de dialogo dentro de la suite la deja esperando para siempre.
+    // Las pruebas pueden contestar sin ensenar nada, como con los permisos.
+    // **Ya no hace falta para no colgarse** —el mensaje de Lemon no se traga el
+    // bucle de eventos— pero sigue valiendo para los casos que no van de esto.
     if (m_queContestar == QueContestar::Negar) return false;
     if (m_queContestar == QueContestar::Conceder) return true;
 
-    QMessageBox caja(m_ventana.get());
-    caja.setWindowTitle(QStringLiteral("Lemon"));
-    caja.setText(F(Txt::api_vasADisparar).con(QStringLiteral("que"), resumen));
-    caja.setIcon(QMessageBox::Warning);
-    QPushButton* si = caja.addButton(T(Txt::macro_ejecutar), QMessageBox::AcceptRole);
-    QPushButton* no = caja.addButton(T(Txt::macro_noGracias), QMessageBox::RejectRole);
     // El que **no** dispara es el elegido de entrada.
-    caja.setDefaultButton(no);
-    caja.exec();
-    return caja.clickedButton() == si;
+    return Preguntar::siONo(
+        F(Txt::api_vasADisparar).con(QStringLiteral("que"), resumen),
+        T(Txt::macro_ejecutar), T(Txt::macro_noGracias));
 }
 
 // Lo que contesto una peticion, en la lista de siempre.
@@ -2186,21 +2214,16 @@ bool AplicacionLemon::preguntarPorLosPermisos(const QString& cual,
         if (p == Permiso::Ejecutar || p == Permiso::Red) hayDeLosGordos = true;
     }
 
-    QMessageBox caja(m_ventana.get());
-    caja.setWindowTitle(QStringLiteral("Lemon"));
-    caja.setText(F(Txt::macro_permisosTitulo).con(QStringLiteral("macro"), cual));
-    caja.setInformativeText(lineas.join(QStringLiteral("\n"))
-                            + (hayDeLosGordos
-                                   ? QStringLiteral("\n\n") + T(Txt::macro_permisosOjo)
-                                   : QString()));
-    if (hayDeLosGordos) caja.setIcon(QMessageBox::Warning);
+    // **Esto lo pinta Lemon y solo Lemon.** Una macro no puede fabricar un
+    // mensaje que se parezca a esta pantalla: pone contenido, no diseño.
+    const QString todo =
+        F(Txt::macro_permisosTitulo).con(QStringLiteral("macro"), cual)
+        + QLatin1Char('\n') + lineas.join(QStringLiteral("\n"))
+        + (hayDeLosGordos ? QStringLiteral("\n\n") + T(Txt::macro_permisosOjo)
+                          : QString());
 
-    QPushButton* si = caja.addButton(T(Txt::macro_permitir), QMessageBox::AcceptRole);
-    QPushButton* no = caja.addButton(T(Txt::macro_noGracias), QMessageBox::RejectRole);
     // El que **no** concede es el elegido de entrada.
-    caja.setDefaultButton(no);
-    caja.exec();
-    return caja.clickedButton() == si;
+    return Preguntar::siONo(todo, T(Txt::macro_permitir), T(Txt::macro_noGracias));
 }
 
 // `ask` y `pick_file`.
@@ -2222,28 +2245,44 @@ bool AplicacionLemon::preguntarDesdeLaMacro(const QString& verbo,
         return true;
     }
 
-    // `ask`: la pregunta y, si las hay, las opciones entre las que elegir.
+    // `ask` y `message` son **lo mismo** desde que el mensaje tiene botones.
+    //
+    // Con opciones, son las acciones del mensaje. Sin opciones, es una pregunta
+    // que se contesta escribiendo, y para escribir ya está la barra. Dos verbos
+    // parecidos en la superficie se pagan cada vez que alguien la lee.
     const QString pregunta = args.value(QStringLiteral("1")).toString();
     const QJsonValue opciones = args.value(QStringLiteral("2"));
 
     if (opciones.isArray() && !opciones.toArray().isEmpty()) {
         QStringList cuales;
         for (const QJsonValue& v : opciones.toArray()) cuales.append(v.toString());
-        bool dijoQueSi = false;
-        const QString r = QInputDialog::getItem(m_ventana.get(),
-                                                T(Txt::macro_pregunta), pregunta,
-                                                cuales, 0, false, &dijoQueSi);
-        if (!dijoQueSi) return false;
+        // La última es la segura: es donde va «cancelar» por costumbre, y una
+        // macro que ponga otra cosa ahí sabrá lo que hace.
+        const QString r = m_ventana->preguntarConAcciones(pregunta, cuales,
+                                                          cuales.last());
+        if (r.isEmpty()) return false;
         *elegido = r;
         return true;
     }
 
-    bool dijoQueSi = false;
-    const QString r = QInputDialog::getText(m_ventana.get(), T(Txt::macro_pregunta),
-                                            pregunta, QLineEdit::Normal, QString(),
-                                            &dijoQueSi);
-    if (!dijoQueSi) return false;
-    *elegido = r;
+    // El que trae `copyable`: la macro devuelve algo que hace falta después y
+    // ofrece copiarlo, en vez de que alguien lo transcriba de una frase que se
+    // va sola.
+    const QJsonValue acciones = args.value(QStringLiteral("actions"));
+    if (acciones.isArray() && !acciones.toArray().isEmpty()) {
+        QStringList cuales;
+        for (const QJsonValue& v : acciones.toArray()) cuales.append(v.toString());
+        const QString r = m_ventana->preguntarConAcciones(
+            pregunta, cuales, args.value(QStringLiteral("safe")).toString(),
+            args.value(QStringLiteral("copyable")).toBool());
+        if (r.isEmpty()) return false;
+        *elegido = r;
+        return true;
+    }
+
+    QString escrito;
+    if (!m_ventana->preguntarPorTexto(pregunta, &escrito)) return false;
+    *elegido = escrito;
     return true;
 }
 

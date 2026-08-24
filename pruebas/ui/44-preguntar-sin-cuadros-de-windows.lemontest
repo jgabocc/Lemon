@@ -1,0 +1,38 @@
+# Preguntar **sin cuadros de Windows**, y por eso se puede automatizar.
+#
+# Esto no es un cambio de estilo: es una funcion que se gana. Un cuadro nativo se
+# traga el bucle de eventos, y mientras esta delante la herramienta de pruebas no
+# puede dar un paso. Todo lo que preguntaba se quedaba sin poder probarse, y este
+# caso es la demostracion de que ya no.
+#
+# Se comprueba lo que significa, no como se pinta: que el mensaje **espera** -no
+# se va solo-, que el elegido de entrada es el que no hace dano, y que la
+# respuesta llega a quien pregunto.
+#
+# La tecla va puesta en el reloj porque quien pregunta esta esperando dentro de
+# un bucle anidado: es el mismo mecanismo que ya usaba el caso 30 para cortar una
+# macro, y es lo que hace falta cuando el guion no puede seguir dando pasos.
+name: Una macro pregunta y la respuesta llega, sin ningun cuadro del sistema
+steps:
+  - permissions: allow
+  - macro-save: pregunta||-- Preguntar\n-- requires: read\nlocal cual = lemon.ask("Cual quieres", {"uno", "otro"})\nreturn "elegiste " .. tostring(cual)
+  - macro-star: pregunta
+  - type: "Pregunt"
+  - wait: list/row[name="Preguntar"]
+  - click: list/row[name="Preguntar"]
+  # La flecha mueve al primero y Enter lo confirma. Sin las dos teclas puestas en
+  # el reloj, el guion se quedaria parado con la pregunta delante.
+  - key: Left --later 700
+  - key: Enter --later 1100
+  - key: Enter
+  # Y la macro contesta con lo que se eligio, no con nil.
+  - wait: footer contains "elegiste uno" --timeout 9000
+
+  # Y el canario del elegido de entrada: **sin mover la flecha, sale el otro**.
+  # El que no hace dano va el ultimo y es el que responde a Enter, asi que quien
+  # pulse Enter sin leer no rompe nada. Si la flecha no hiciera nada, las dos
+  # mitades de este caso darian lo mismo y no probarian nada.
+  - click: list/row[name="Preguntar"]
+  - key: Enter --later 700
+  - key: Enter
+  - wait: footer contains "elegiste otro" --timeout 9000

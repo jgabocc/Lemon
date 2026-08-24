@@ -408,6 +408,55 @@ y la misma animación.
 
 ---
 
+### 2.10 Lo que Lemon dice, y lo que Lemon pregunta
+
+Dos cosas, y no son la misma:
+
+- **Aviso.** Aparece, dice algo, se va solo. No roba el foco, no pide nada, y no
+  se puede fallar al ignorarlo. Es lo de «copiado» o «captura guardada».
+- **Mensaje con acciones.** Botones, y **no se va solo**: espera. Un aviso que se
+  fuera solo con un botón dentro sería un botón que desaparece mientras alguien
+  lo lee.
+
+Los dos son el mismo modo de ventana, con la misma animación, la misma barra y el
+mismo pie. **No hay pantalla nueva.**
+
+Cómo se comporta el que pregunta:
+
+- **El teclado manda.** Flechas o Tab entre botones, Enter confirma el elegido,
+  Escape es siempre la salida segura. El foco vive en el campo de texto: el
+  mensaje lo toma prestado y lo devuelve al irse.
+- **El elegido de entrada es el que no hace daño.** Quien pulse Enter sin leer no
+  rompe nada.
+- **Clic fuera cierra Lemon y no hace nada.** Un destructivo no se dispara por un
+  clic mal dado ni por perder el foco.
+- **Con la ventana cerrada no hay mensaje con acciones.** No se abre para
+  preguntar —regla 4—: lo que pida confirmación sin ventana delante se rechaza.
+- **Nunca dos a la vez.** Una torre de confirmaciones apiladas es peor que la
+  pregunta que se quería hacer.
+
+### 2.11 Lo que se queda nativo, y por qué
+
+Dentro de Lemon **no hay ni un cuadro de Windows**. Y esto no es cuestión de
+estilo: un cuadro nativo se traga el bucle de eventos, y mientras está delante
+`lemon test` no puede dar un paso —todo lo que preguntaba se quedaba sin poder
+automatizarse—. Quitarlos es una función que se gana.
+
+«Nada nativo» tiene un límite, y conviene escribirlo para que no parezca un
+descuido:
+
+- **El selector de archivos y de carpetas del sistema.** Reemplazarlo es escribir
+  un explorador entero, y el del sistema conoce bibliotecas, redes y accesos
+  recientes.
+- **La elevación de permisos y el instalador.** Los pinta Windows.
+- **Dos cuadros de `app/src/main.cpp`**, que se levantan *antes de que exista la
+  ventana*: no hay dónde decirlo con la voz de Lemon porque Lemon todavía no
+  está.
+
+Los tres están escritos con nombre propio en `PruebaSinCuadros`, que recorre el
+código entero —con las carpetas sacadas del CMake, no de una lista a mano— y falla
+si aparece un cuarto.
+
 ## 3. Comandos de PowerShell
 
 ### 3.1 Interacción

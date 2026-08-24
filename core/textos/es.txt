@@ -798,3 +798,7 @@ config.anadirEntorno = Añadir un entorno
 config.entornoSinBase = Sin dirección de partida.
 config.direccionBase = La dirección de partida, por ejemplo https://pruebas.ejemplo.com
 config.comoSeEscribe = Como en un archivo .lemonapi: el verbo, la dirección, las cabeceras, y el cuerpo después de una línea en blanco.
+mensaje.copiar = Copiar
+mensaje.entendido = Entendido
+mensaje.cancelar = Cancelar
+mensaje.aceptar = Aceptar

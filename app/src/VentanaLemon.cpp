@@ -25,6 +25,8 @@
 #include "ModeloResultados.h"
 #include "PanelDetalles.h"
 #include "BotonBarra.h"
+#include "MensajeConAcciones.h"
+#include <QEventLoop>
 #include "PieVentana.h"
 #include "VistaComandos.h"
 #include "VistaConfiguracion.h"
@@ -299,8 +301,13 @@ void VentanaLemon::recolocarContenido() {
     // barra con la frase.
     const QRect panelAhora = areaPanel().toAlignedRect();
     m_cajaPanel->setGeometry(panelAhora);
-    m_cajaPanel->setVisible(m_modo != Modo::Aviso);
-    if (m_campo) m_campo->setVisible(m_modo != Modo::Aviso);
+    // En modo aviso no hay panel… salvo cuando el aviso **pide algo**: ahí es
+    // donde van los botones.
+    m_cajaPanel->setVisible(m_modo != Modo::Aviso || m_preguntando);
+    // La barra se esconde en modo aviso… salvo mientras se pide algo escrito,
+    // que es justo cuando hace falta.
+    if (m_campo)
+        m_campo->setVisible(m_modo != Modo::Aviso || m_pidiendoTexto);
     if (m_engranaje) m_engranaje->setVisible(m_modo != Modo::Aviso && m_ajustes);
 
     const int anchoDentro = panel.width() - 2;
@@ -313,6 +320,11 @@ void VentanaLemon::recolocarContenido() {
         qMax(10, panel.height() - medida::pestanasAlto - medida::pieAlto - 2);
     m_lista->setGeometry(1, 1 + medida::pestanasAlto,
                          qMax(10, anchoDentro - anchoDetalles), altoDentro);
+    // El mensaje que pide algo ocupa el panel entero: es lo único que hay
+    // delante mientras está, y lo de detrás no se puede tocar.
+    if (m_mensaje && m_mensaje->isVisible())
+        m_mensaje->setGeometry(1, 1, qMax(10, anchoDentro), qMax(10, panel.height() - 2));
+
     if (m_detalles) {
         m_detalles->setGeometry(1 + anchoDentro - anchoDetalles,
                                 1 + medida::pestanasAlto, medida::detallesAncho,
@@ -913,6 +925,176 @@ void VentanaLemon::prepararElSonido() {
     m_sonidoAbrir->setSource(QUrl(QStringLiteral("qrc:/sonidos/abrir.wav")));
 }
 
+// ── el mensaje que pide algo ──────────────────────────────────
+//
+// **Espera, y no se va solo.** Un aviso que se fuera solo con un botón dentro
+// sería un botón que desaparece mientras alguien lo lee.
+//
+// Se espera con un bucle de eventos anidado, como lo hacía el cuadro de Windows
+// al que sustituye. La diferencia está en lo que se puede hacer mientras: un
+// cuadro nativo se traga los eventos y deja la herramienta de pruebas sin poder
+// dar un paso; esto es un widget de la ventana, y una tecla puesta en el reloj
+// —`key: Enter --later 200`— llega igual. Eso es lo que convierte en
+// automatizable todo lo que pregunta.
+QString VentanaLemon::preguntarConAcciones(const QString& texto,
+                                           const QStringList& acciones,
+                                           const QString& segura, bool copiable) {
+    // **Con la ventana cerrada no se abre para preguntar.** Regla 4: nada
+    // interrumpe. Quien llame recibe vacío y decide, que es el mismo criterio
+    // que se escribió para `ask` en la 2.2.
+    if (!isVisible()) return {};
+    // Ni dos a la vez: una torre de confirmaciones apiladas es peor que la
+    // pregunta que se quería hacer.
+    if (m_preguntando) return {};
+
+    if (!m_mensaje) {
+        m_mensaje = new MensajeConAcciones(m_cajaPanel);
+        m_mensaje->aplicarTema(m_tema);
+    }
+    m_mensaje->establecer(texto, acciones, segura, copiable);
+
+    const QString queDijoAntes = m_aviso;
+    const Modo comoEstaba = m_modo;
+
+    m_aviso = texto;
+    m_preguntando = true;
+    // El aviso que hubiera puesto espera: el que pide algo manda.
+    if (m_relojDelAviso) m_relojDelAviso->stop();
+    // **Dentro de la configuración no se cambia de modo**: el mensaje se pone
+    // encima de lo que se estaba mirando. Cambiar de modo escondería la
+    // configuración entera para preguntar una cosa, y al volver habría que
+    // buscar otra vez dónde se estaba.
+    const bool dentroDeLaConfig = m_config && m_config->estaDentro();
+    if (!dentroDeLaConfig) establecerModo(Modo::Aviso);
+    m_mensaje->show();
+    m_mensaje->raise();
+    m_mensaje->setFocus(Qt::OtherFocusReason);
+    recolocarContenido();
+    update();
+
+    QString elegida;
+    bool contestado = false;
+    QEventLoop espera;
+    const auto conEsto = connect(m_mensaje, &MensajeConAcciones::elegida, this,
+                                 [&](const QString& cual) {
+                                     elegida = cual;
+                                     contestado = true;
+                                     espera.quit();
+                                 });
+    const auto oNada = connect(m_mensaje, &MensajeConAcciones::descartado, this,
+                               [&] {
+                                   contestado = true;
+                                   espera.quit();
+                               });
+    // Y si la ventana se cierra —un clic fuera— **no se ejecuta nada**. Un
+    // destructivo no se dispara por un clic mal dado ni por perder el foco.
+    const auto oSeFue = connect(this, &VentanaLemon::cerrada, this, [&] {
+        if (contestado) return;
+        contestado = true;
+        espera.quit();
+    });
+
+    espera.exec();
+    disconnect(conEsto);
+    disconnect(oNada);
+    disconnect(oSeFue);
+
+    m_preguntando = false;
+    m_mensaje->hide();
+    m_aviso = queDijoAntes;
+    if (isVisible()) {
+        if (!dentroDeLaConfig)
+            establecerModo(comoEstaba == Modo::Aviso ? Modo::Buscando : comoEstaba);
+        // El foco vuelve al campo: vive ahí, y el mensaje solo lo tomó prestado.
+        if (m_campo) m_campo->setFocus(Qt::OtherFocusReason);
+        recolocarContenido();
+        update();
+    }
+    return elegida;
+}
+
+// Pedir algo escrito, **con la barra de siempre**.
+//
+// La barra ya es el campo de Lemon. Levantar un cuadro del sistema con su propia
+// caja de texto era, además de un cuadro gris, un segundo sitio donde escribir
+// dentro del mismo programa.
+bool VentanaLemon::preguntarPorTexto(const QString& pregunta, QString* respuesta,
+                                     const QString& valorInicial) {
+    if (!isVisible() || m_preguntando) return false;
+
+    if (!m_mensaje) {
+        m_mensaje = new MensajeConAcciones(m_cajaPanel);
+        m_mensaje->aplicarTema(m_tema);
+    }
+    m_mensaje->establecer(pregunta, {T(Txt::mensaje_aceptar), T(Txt::mensaje_cancelar)},
+                          T(Txt::mensaje_cancelar), /*copiable=*/false);
+
+    const Modo comoEstaba = m_modo;
+    const QString loQueHabia = consulta();
+    const bool dentroDeLaConfig = m_config && m_config->estaDentro();
+
+    m_preguntando = true;
+    m_pidiendoTexto = true;
+    if (m_relojDelAviso) m_relojDelAviso->stop();
+    if (!dentroDeLaConfig) establecerModo(Modo::Aviso);
+    m_mensaje->show();
+    m_mensaje->raise();
+    recolocarContenido();
+
+    // **La barra se queda visible y con el foco**: es donde se escribe.
+    if (m_campo) {
+        m_campo->setVisible(true);
+        m_campo->raise();
+        establecerConsulta(valorInicial);
+        m_campo->setFocus(Qt::OtherFocusReason);
+    }
+    update();
+
+    bool acepto = false;
+    bool contestado = false;
+    QEventLoop espera;
+    const auto conEsto = connect(
+        m_mensaje, &MensajeConAcciones::elegida, this, [&](const QString& cual) {
+            acepto = cual == T(Txt::mensaje_aceptar);
+            contestado = true;
+            espera.quit();
+        });
+    const auto oNada = connect(m_mensaje, &MensajeConAcciones::descartado, this,
+                               [&] { contestado = true; espera.quit(); });
+    // Enter en la barra acepta, que es lo que hace cualquiera sin pensarlo.
+    const auto conEnter = connect(m_campo, &CampoBusqueda::aceptarPedido, this, [&] {
+        acepto = true;
+        contestado = true;
+        espera.quit();
+    });
+    const auto oSeFue = connect(this, &VentanaLemon::cerrada, this, [&] {
+        if (contestado) return;
+        contestado = true;
+        espera.quit();
+    });
+
+    espera.exec();
+    disconnect(conEsto);
+    disconnect(oNada);
+    disconnect(conEnter);
+    disconnect(oSeFue);
+
+    if (acepto && respuesta) *respuesta = consulta();
+
+    m_preguntando = false;
+    m_pidiendoTexto = false;
+    m_mensaje->hide();
+    if (isVisible()) {
+        if (!dentroDeLaConfig)
+            establecerModo(comoEstaba == Modo::Aviso ? Modo::Buscando : comoEstaba);
+        establecerConsulta(loQueHabia);
+        if (m_campo) m_campo->setFocus(Qt::OtherFocusReason);
+        recolocarContenido();
+        update();
+    }
+    return acepto;
+}
+
 void VentanaLemon::avisarYDesaparecer(const QString& texto, int cuantoMs) {
     if (texto.isEmpty()) return;
 
@@ -1035,6 +1217,7 @@ void VentanaLemon::aplicarTema(const Tema& tema) {
     if (m_engranaje) m_engranaje->aplicarTema(tema);
     if (m_salirSesion) m_salirSesion->aplicarTema(tema);
     if (m_config) m_config->aplicarTema(tema);
+    if (m_mensaje) m_mensaje->aplicarTema(tema);
     update();
 }
 
@@ -1260,7 +1443,7 @@ void VentanaLemon::paintEvent(QPaintEvent*) {
     }
     pintarVidrio(p, areaBarra(), deLaBarra, 0, medida::barraRadio, medida::barraRadio, 0,
                  m_transparencia);
-    if (m_modo != Modo::Aviso) {
+    if (m_modo != Modo::Aviso || m_preguntando) {
         pintarVidrio(p, areaPanel(), m_tema, medida::panelRadio, medida::panelRadio,
                      medida::panelRadio, medida::panelRadio, m_transparencia);
     }

@@ -1,0 +1,19 @@
+# **Con la ventana cerrada no se pregunta.** Regla 4: nada interrumpe.
+#
+# Abrir la ventana para preguntar es interrumpir, asi que el mensaje con acciones
+# devuelve nada y quien llamo decide. Una macro puede estar corriendo mientras se
+# hace otra cosa: que le salte una pregunta encima de lo que sea que este delante
+# es exactamente lo que Lemon no hace.
+#
+# Se comprueba lo que significa: la macro recibe nil y la ventana **sigue
+# cerrada** despues. El canario es el caso 44, que es lo mismo con la ventana
+# delante y recibe la respuesta.
+name: Con la ventana cerrada, preguntar devuelve nada y no la abre
+steps:
+  - permissions: allow
+  - macro-save: pregunta||-- Preguntar\n-- requires: read\nlocal cual = lemon.ask("Cual quieres", {"uno", "otro"})\nreturn "recibi " .. tostring(cual)
+  - key: Escape
+  - assert: window not-visible
+  # Y lo que contesto: **nil**, no una respuesta inventada.
+  - order-says: recibi nil | macro run pregunta
+  - assert: window not-visible

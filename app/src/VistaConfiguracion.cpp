@@ -4,7 +4,6 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QGuiApplication>
-#include <QInputDialog>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QPainter>
@@ -18,6 +17,7 @@
 #include "OrdenesDeApi.h"
 #include "lemon/PeticionesGuardadas.h"
 #include "OrdenesDeBase.h"
+#include "Preguntar.h"
 #include "lemon/Conexiones.h"
 #include "ControlesConfig.h"
 #include "Fuentes.h"
@@ -314,10 +314,8 @@ void VistaConfiguracion::construir() {
     connect(m_favoritos, &ListaFavoritos::aliasPedido, this,
             [this](const QString& ruta, const QString& ahora) {
                 if (!m_indice) return;
-                bool acepto = false;
-                const QString nuevo = QInputDialog::getText(
-                    this, T(Txt::config_nombreCorto), T(Txt::config_nombreCorto_detalle),
-                    QLineEdit::Normal, ahora, &acepto);
+                QString nuevo;
+    const bool acepto = Preguntar::porTexto(T(Txt::config_nombreCorto_detalle), &nuevo, ahora);
                 if (!acepto) return;
 
                 // Vacío quiere decir quitarlo.
@@ -642,16 +640,14 @@ void VistaConfiguracion::rehacerLasConexiones() {
 
 // Añadir una: nombre y cadena de conexión, por la misma puerta que la consola.
 void VistaConfiguracion::anadirUnaConexion() {
-    bool sigue = false;
-    const QString nombre = QInputDialog::getText(
-        this, T(Txt::config_anadirConexion), T(Txt::config_comoSeLlama),
-        QLineEdit::Normal, QString(), &sigue);
+    QString nombre;
+    const bool sigue = Preguntar::porTexto(T(Txt::config_comoSeLlama), &nombre, QString());
     if (!sigue || nombre.trimmed().isEmpty()) return;
 
-    const QString cadena = QInputDialog::getText(
-        this, T(Txt::config_anadirConexion), T(Txt::config_cadenaDeConexion),
-        QLineEdit::Normal, QString(), &sigue);
-    if (!sigue || cadena.trimmed().isEmpty()) return;
+    QString cadena;
+    if (!Preguntar::porTexto(T(Txt::config_cadenaDeConexion), &cadena)
+        || cadena.trimmed().isEmpty())
+        return;
 
     // **Por `lemon db add`, no por un camino suyo.** Ahí dentro está lo de sacar
     // la contraseña de la cadena y mandarla al Almacén, y lo de dejar la primera
@@ -720,16 +716,12 @@ void VistaConfiguracion::rehacerLasPeticiones() {
 }
 
 void VistaConfiguracion::anadirUnEntorno() {
-    bool sigue = false;
-    const QString nombre = QInputDialog::getText(
-        this, T(Txt::config_anadirEntorno), T(Txt::config_comoSeLlama),
-        QLineEdit::Normal, QString(), &sigue);
+    QString nombre;
+    const bool sigue = Preguntar::porTexto(T(Txt::config_comoSeLlama), &nombre, QString());
     if (!sigue || nombre.trimmed().isEmpty()) return;
 
-    const QString base = QInputDialog::getText(
-        this, T(Txt::config_anadirEntorno), T(Txt::config_direccionBase),
-        QLineEdit::Normal, QString(), &sigue);
-    if (!sigue) return;
+    QString base;
+    if (!Preguntar::porTexto(T(Txt::config_direccionBase), &base)) return;
 
     Peticion p;
     p.nombre = QStringLiteral("api");
@@ -749,15 +741,17 @@ void VistaConfiguracion::anadirUnEntorno() {
 // que ya sabe leer, es lo que se puede pegar de otro sitio, y quien tenga la
 // petición escrita no tiene que traducirla a nada.
 void VistaConfiguracion::anadirUnaPeticion() {
-    bool sigue = false;
-    const QString texto = QInputDialog::getMultiLineText(
-        this, T(Txt::config_anadirPeticion), T(Txt::config_comoSeEscribe),
-        QStringLiteral("# crear cliente\nPOST {{base}}/clientes\n"
-                       "Content-Type: application/json\n"
-                       "@jwt: nuestra-api\n@cookie: sesion=abc\n\n"
-                       "{\"nombre\": \"Ana\"}"),
-        &sigue);
-    if (!sigue || texto.trimmed().isEmpty()) return;
+    // La barra acepta varias líneas y crece con el texto —desde la fase 6—, que
+    // es exactamente lo que hace falta para escribir una petición entera.
+    QString texto;
+    if (!Preguntar::porTexto(
+            T(Txt::config_comoSeEscribe), &texto,
+            QStringLiteral("# crear cliente\nPOST {{base}}/clientes\n"
+                           "Content-Type: application/json\n"
+                           "@jwt: nuestra-api\n@cookie: sesion=abc\n\n"
+                           "{\"nombre\": \"Ana\"}"))
+        || texto.trimmed().isEmpty())
+        return;
 
     QString porque;
     Peticion_API suya = Peticiones::leerTexto(texto, &porque);
@@ -937,11 +931,9 @@ void VistaConfiguracion::elegirAtajo(const QString& cual) {
     QString nuevo = cual;
 
     if (cual == QStringLiteral("otro")) {
-        bool acepto = false;
-        const QString escrito = QInputDialog::getText(
-            this, QStringLiteral("Abrir Lemon"),
-            T(Txt::config_escribeAtajo), QLineEdit::Normal,
-            m_ajustes.atajoAbrir(), &acepto);
+        QString escrito;
+        const bool acepto = Preguntar::porTexto(T(Txt::config_escribeAtajo),
+                                                &escrito, m_ajustes.atajoAbrir());
         if (!acepto) {
             // Se vuelve a marcar la que estaba, que no se ha cambiado nada.
             m_atajo->elegir(loQueMarcaElAtajo(), /*avisando=*/false);
@@ -1026,12 +1018,10 @@ void VistaConfiguracion::elegirUnidades() {
         if (carpeta.isEmpty()) return;
         if (!reglas.anadirRuta(QDir::toNativeSeparators(carpeta))) return;
     } else if (elegida == porNombre) {
-        bool acepto = false;
-        const QString patron = QInputDialog::getText(
-            this, T(Txt::config_porNombre),
-            T(Txt::config_porEjemplo), QLineEdit::Normal,
-            QString(), &acepto);
-        if (!acepto || patron.trimmed().isEmpty()) return;
+        QString patron;
+        if (!Preguntar::porTexto(T(Txt::config_porEjemplo), &patron)
+            || patron.trimmed().isEmpty())
+            return;
         if (!reglas.anadirPatron(patron.trimmed())) return;
     } else {
         return;

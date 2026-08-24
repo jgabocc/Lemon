@@ -810,3 +810,7 @@ config.anadirEntorno = Add an environment
 config.entornoSinBase = No starting address.
 config.direccionBase = The starting address, for example https://staging.example.com
 config.comoSeEscribe = Like a .lemonapi file: the verb, the address, the headers, and the body after a blank line.
+mensaje.copiar = Copy
+mensaje.entendido = Got it
+mensaje.cancelar = Cancel
+mensaje.aceptar = OK

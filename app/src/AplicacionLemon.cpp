@@ -1,6 +1,7 @@
 #include "AplicacionLemon.h"
 
 #include "EsquemaGuardado.h"
+#include "Preguntar.h"
 
 #include "AnfitrionDeMacro.h"
 #include "PuenteRemoto.h"
@@ -14,7 +15,6 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QProcess>
 #include <QtConcurrent>
@@ -96,6 +96,23 @@ bool AplicacionLemon::arrancar() {
     m_miniaturas = std::make_unique<Miniaturas>();
     m_ventana = std::make_unique<VentanaLemon>(&m_indice, m_iconos.get(),
                                                m_miniaturas.get());
+    // ── quien pregunta ───────────────────────────────────────
+    //
+    // Una sola puerta para todo lo que pide algo: el panel de detalles, la
+    // configuración, las macros, la sesión de comandos. Siete sitios con la
+    // misma idea escrita siete veces es donde uno se queda con el botón
+    // peligroso elegido de entrada mientras los otros seis se arreglan.
+    Preguntar::loHaceEste([this](const QString& texto, const QStringList& acciones,
+                                 const QString& segura, bool copiable) {
+        if (!m_ventana) return QString();
+        return m_ventana->preguntarConAcciones(texto, acciones, segura, copiable);
+    });
+    Preguntar::elTextoLoPideEste([this](const QString& pregunta, QString* respuesta,
+                                        const QString& valorInicial) {
+        if (!m_ventana) return false;
+        return m_ventana->preguntarPorTexto(pregunta, respuesta, valorInicial);
+    });
+
     m_ventana->prepararConfiguracion(&m_ajustes);
     m_bandeja = std::make_unique<IconoBandeja>();
 
@@ -908,12 +925,10 @@ void AplicacionLemon::alPedirComando(const QString& texto) {
         return;
     }
 
-    if (m_ajustes.activo(QStringLiteral("ps.confirm"))) {
-        const auto respuesta = QMessageBox::question(
-            m_ventana.get(), T(Txt::aviso_ejecutarEsto), comando,
-            QMessageBox::Cancel | QMessageBox::Ok, QMessageBox::Ok);
-        if (respuesta != QMessageBox::Ok) return;
-    }
+    if (m_ajustes.activo(QStringLiteral("ps.confirm"))
+        && !Preguntar::siONo(T(Txt::aviso_ejecutarEsto) + QLatin1Char('\n') + comando,
+                             T(Txt::macro_ejecutar)))
+        return;
 
     if (!m_puente->listo()) {
         // Todavia levantandose: se espera a que este y se lanza.
@@ -1561,32 +1576,22 @@ void AplicacionLemon::alAbrirUnaMacro(const MacroEnLaLista& cual) {
         return;
     }
 
-    // **El dialogo solo se monta si se va a ensenar.**
-    //
-    // Construir un `QMessageBox` con la ventana de padre ya le quita la
-    // activacion, y perder la activacion es la senal de que el usuario se fue a
-    // otra cosa: Lemon se escondia solo. Se veia como una macro que no corria,
-    // y lo que pasaba es que la ventana se habia ido.
+    // La pregunta va por la puerta de siempre, que la pinta Lemon: ya no hay un
+    // cuadro de Windows que le quite la activacion a la ventana —y perder la
+    // activacion era la senal de «se fue a otra cosa», con lo que Lemon se
+    // escondia solo a mitad de la pregunta—.
     if (m.esDeLasQuePreguntan() && m_queContestar == QueContestar::Negar) return;
 
     if (m.esDeLasQuePreguntan() && m_queContestar == QueContestar::Preguntar) {
-        QMessageBox caja(m_ventana.get());
-        caja.setWindowTitle(QStringLiteral("Lemon"));
-        caja.setText(F(Txt::macro_seguroTitulo).con(QStringLiteral("que"), m.nombre));
         QStringList lineas;
+        lineas.append(F(Txt::macro_seguroTitulo).con(QStringLiteral("que"), m.nombre));
         for (Permiso p : permisosEnOrden())
             if (m.pide.permisos.contains(p))
                 lineas.append(QStringLiteral("\u2022  ") + queSignifica(p));
-        caja.setInformativeText(lineas.join(QStringLiteral("\n")));
-        caja.setIcon(QMessageBox::Warning);
-        QPushButton* si = caja.addButton(T(Txt::macro_ejecutar),
-                                         QMessageBox::AcceptRole);
-        QPushButton* no = caja.addButton(T(Txt::macro_noGracias),
-                                         QMessageBox::RejectRole);
-        // El que **no** ejecuta es el elegido de entrada.
-        caja.setDefaultButton(no);
-        caja.exec();
-        if (caja.clickedButton() != si) return;
+
+        if (!Preguntar::siONo(lineas.join(QStringLiteral("\n")),
+                              T(Txt::macro_ejecutar), T(Txt::macro_noGracias)))
+            return;
     }
 
     Peticion p;

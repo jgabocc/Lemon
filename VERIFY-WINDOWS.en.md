@@ -364,19 +364,19 @@ at.
 4. Grant, and launch the same macro again: **it does not ask again**. Change one
    of its permissions and launch it: **it asks again**.
 
-**A macro that asks, with the window in front.** `lemon.ask` opens a modal
-dialog, and a modal dialog stops the event loop: `lemon test` would sit waiting
-for a click nobody is going to give. With the window **closed** it is automated
-—it returns `nil` at once—; with the window in front you have to look at it.
+**A macro that asks.** ~~With the window in front you have to look at it by
+hand.~~ **Not any more**: since phase N there is no modal dialog left, the
+message is painted by Lemon inside its own window, and that is why `lemon test`
+can give it keys. It is automated in cases 44, 45 and 46 —the answer arrives,
+Escape dismisses, and with the window closed it returns `nil` without opening it—.
 
-1. With Lemon open: `lemon macro run --source "return lemon.ask('Carry on?', {'yes','no'})"`.
-   The dialog comes up with the two options. Pick one: the macro returns it.
-2. Repeat and **close the dialog without picking**. The macro returns `nil` and
-   does not hang.
-3. The same with `lemon.pick_file()`.
-4. And with the window hidden —`lemon hide` first—: no dialog comes up, the macro
-   carries on and returns `nil`. **The window does not open by itself**, which is
-   rule 4.
+What **does** still need an eye, because Windows paints the dialog and that is
+where it stays:
+
+1. `lemon.pick_file()` with the window in front: the system picker comes up, pick
+   a file and the macro receives it. Cancel it and it returns `nil`.
+2. Choosing a program from disk in the settings (phase A), which uses the same
+   picker.
 
 **Density per monitor.** With two monitors at different scales —100 % and 150 %,
 for example—:

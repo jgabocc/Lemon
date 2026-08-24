@@ -1,0 +1,20 @@
+# Escape descarta el mensaje, y descartar **equivale a no hacer nada**.
+#
+# Nunca ejecuta lo elegido, aunque lo elegido sea inofensivo: una tecla que a
+# veces hace cosas es una tecla que no se pulsa con confianza. Y por eso es
+# siempre la salida segura, este donde este la seleccion.
+#
+# Se comprueba lo que significa: la macro recibe nada -nil- y lo dice.
+name: Escape sobre un mensaje con acciones no elige ninguna
+steps:
+  - permissions: allow
+  - macro-save: pregunta||-- Preguntar\n-- requires: read\nlocal cual = lemon.ask("Cual quieres", {"uno", "otro"})\nreturn "elegiste " .. tostring(cual)
+  - macro-star: pregunta
+  - type: "Pregunt"
+  - wait: list/row[name="Preguntar"]
+  - click: list/row[name="Preguntar"]
+  # Se mueve a «uno» y **aun asi** se descarta: no se ejecuta lo senalado.
+  - key: Left --later 700
+  - key: Escape --later 1100
+  - key: Enter
+  - wait: footer contains "elegiste nil" --timeout 9000

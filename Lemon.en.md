@@ -412,6 +412,55 @@ same animation.
 
 ---
 
+### 2.10 What Lemon says, and what Lemon asks
+
+Two things, and they are not the same:
+
+- **Notice.** It appears, says something, and leaves on its own. It does not
+  steal focus, asks for nothing, and you cannot fail by ignoring it.
+- **Message with actions.** Buttons, and **it does not leave on its own**: it
+  waits. A notice that left on its own with a button inside would be a button
+  vanishing while somebody reads it.
+
+Both are the same window mode, with the same animation, the same bar and the same
+footer. **There is no new screen.**
+
+How the one that asks behaves:
+
+- **The keyboard leads.** Arrows or Tab between buttons, Enter confirms the
+  selected one, Escape is always the safe way out. Focus lives in the text field:
+  the message borrows it and gives it back on leaving.
+- **The default is the one that does no harm.** Pressing Enter without reading
+  breaks nothing.
+- **A click outside closes Lemon and does nothing.** A destructive action is
+  never fired by a misplaced click or by losing focus.
+- **With the window closed there is no message with actions.** It does not open
+  to ask —rule 4—: anything needing confirmation with no window in front is
+  refused.
+- **Never two at once.** A stack of piled-up confirmations is worse than the
+  question you wanted to ask.
+
+### 2.11 What stays native, and why
+
+Inside Lemon there is **not one Windows box left**. And this is not a matter of
+style: a native box eats the event loop, and while it is up `lemon test` cannot
+take a step —everything that asked was impossible to automate—. Removing them is
+a feature earned.
+
+"Nothing native" has a limit, and it is worth writing down so it does not look
+like an oversight:
+
+- **The system's file and folder picker.** Replacing it means writing a whole
+  explorer, and the system's one knows about libraries, networks and recent
+  places.
+- **Elevation and the installer.** Windows paints those.
+- **Two boxes in `app/src/main.cpp`**, raised *before the window exists*: there is
+  nowhere to say it in Lemon's voice because Lemon is not there yet.
+
+All three are written by name in `PruebaSinCuadros`, which walks the whole
+codebase —with the folders read from CMake, not from a hand-written list— and
+fails if a fourth appears.
+
 ## 3. PowerShell commands
 
 ### 3.1 Interaction
