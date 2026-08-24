@@ -44,6 +44,7 @@ add_executable(lemon-tests
   tst_permisos.cpp
   tst_editor.cpp
   tst_sin_ventana.cpp
+  tst_ejemplos.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core Qt6::Test lemon-avisos)
 

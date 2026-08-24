@@ -359,6 +359,7 @@ bool Escenario::escribir(const QString& texto, QString* porque) {
     // escribe un caso espera que `type` sea lo que se escribe, no lo que se
     // anade: para anadir esta el paso anterior.
     if (auto* campo = qobject_cast<QPlainTextEdit*>(donde)) campo->clear();
+    if (auto* linea = qobject_cast<QLineEdit*>(donde)) linea->clear();
 
     // Letra a letra, como al teclear: un campo que reacciona a cada tecla
     // -y el de Lemon lo hace- tiene que ver las mismas que veria de verdad.

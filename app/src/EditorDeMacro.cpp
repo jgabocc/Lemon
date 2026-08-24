@@ -41,7 +41,8 @@ const char* const kDeLua[] = {
     "ipairs(", "pairs(", "tonumber(", "tostring(", "type(", "assert(",
     "error(", "pcall(", "select(", "table.insert(", "table.concat(",
     "table.sort(", "string.format(", "string.sub(", "string.find(",
-    "string.gsub(", "math.floor(", "math.max(", "math.min(", "os.time("};
+    "string.gsub(", "string.rep(", "string.lower(", "string.upper(",
+    "math.floor(", "math.ceil(", "math.max(", "math.min(", "math.abs("};
 
 }  // namespace
 

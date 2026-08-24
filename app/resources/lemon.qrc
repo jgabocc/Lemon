@@ -6,6 +6,23 @@
   <qresource prefix="/sonidos">
     <file alias="abrir.wav">../../Sounds/lemon_abrir.wav</file>
   </qresource>
+  <!-- Los ejemplos de macro, en los dos idiomas. Se escriben en la carpeta de
+       macros la primera vez, y desde ahi son archivos como cualquier otro:
+       se leen, se cambian y se borran. -->
+  <qresource prefix="/ejemplos/es">
+    <file alias="sort-the-downloads.lua">../../ejemplos/macros/es/sort-the-downloads.lua</file>
+    <file alias="biggest-files.lua">../../ejemplos/macros/es/biggest-files.lua</file>
+    <file alias="copy-a-list.lua">../../ejemplos/macros/es/copy-a-list.lua</file>
+    <file alias="repeated-names.lua">../../ejemplos/macros/es/repeated-names.lua</file>
+    <file alias="star-this.lua">../../ejemplos/macros/es/star-this.lua</file>
+  </qresource>
+  <qresource prefix="/ejemplos/en">
+    <file alias="sort-the-downloads.lua">../../ejemplos/macros/en/sort-the-downloads.lua</file>
+    <file alias="biggest-files.lua">../../ejemplos/macros/en/biggest-files.lua</file>
+    <file alias="copy-a-list.lua">../../ejemplos/macros/en/copy-a-list.lua</file>
+    <file alias="repeated-names.lua">../../ejemplos/macros/en/repeated-names.lua</file>
+    <file alias="star-this.lua">../../ejemplos/macros/en/star-this.lua</file>
+  </qresource>
   <qresource prefix="/fuentes">
     <file alias="BricolageGrotesque.ttf">fuentes/BricolageGrotesque-Variable.ttf</file>
     <file alias="InterTight.ttf">fuentes/InterTight-Variable.ttf</file>

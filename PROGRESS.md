@@ -2343,3 +2343,88 @@ Y un permiso mal escrito tampoco pasa por «no lo tiene» en esta puerta.
 |---|---|
 | pruebas unitarias, con la salida cortada | **494 verdes, 0 rojas** |
 | casos de interfaz | **25**, 0 con fallo, dos pasadas seguidas |
+
+---
+
+## Fase 2.7 — Los ejemplos
+
+Cinco, puestas pero apagadas. Son la primera impresión del lenguaje, así que
+están escritas **para ser leídas**: comentadas, cortas, y resolviendo algo que de
+verdad se hace.
+
+| | qué pide | de qué va |
+|---|---|---|
+| `sort-the-downloads` | `read, move` | el ejemplo de §1: repartir Descargas por tipo |
+| `biggest-files` | `read` | «¿por qué se me llenó el disco?» sin instalar nada |
+| `copy-a-list` | `read, clipboard` | las rutas de una búsqueda, al portapapeles |
+| `repeated-names` | `read` | cuál de los tres «informe final.docx» es el bueno |
+| `star-this` | `read, favorites` | ocho líneas: una macro no tiene por qué ser un programa |
+
+Ninguna con `run`, y ninguna con `net`. Hay prueba de las dos cosas.
+
+### Qué significan «puestas» y «apagadas»
+
+Cerró la segunda decisión de §11, que estaba abierta:
+
+- **Puestas**: están en la carpeta de macros desde el primer arranque, y salen en
+  la pestaña Macros y en `lemon macro list`. Van dentro del ejecutable y se
+  escriben la primera vez; el instalador no toca nada, así que valen igual en una
+  copia portátil.
+- **Apagadas**: **sin estrella**. No aparecen entre los resultados hasta que
+  alguien las marque, que es lo decidido en §8. Escribir «downloads» sigue
+  devolviendo archivos.
+- **Solo la primera vez.** La marca es un archivo en la propia carpeta, no una
+  opción de configuración —lo que sale en `lemon config list` es lo que alguien
+  puede decidir, y esto no lo decide nadie—. Quien borre un ejemplo no se lo
+  encuentra de vuelta al abrir Lemon: reponer lo que alguien borró es discutir
+  con el usuario.
+
+Los comentarios van en el idioma del catálogo. El código no, y **el
+identificador tampoco**: `sort-the-downloads` es contrato, como los verbos y las
+órdenes de la consola. Lo que se lee en la lista es la primera línea de
+comentario, que sí está traducida.
+
+### Las pruebas, y por qué no son «están los cinco archivos»
+
+«Los cinco archivos están» está verde con cinco archivos vacíos. Lo que se
+comprueba:
+
+- **Cada uno compila**, dicho por el intérprete de verdad —`revisar`, que no
+  ejecuta nada—, en los dos idiomas.
+- **Cada `lemon.algo` que llaman existe** en el catálogo de verbos. Uno inventado
+  compila igual y revienta al ejecutarse, que es justo delante de quien acaba de
+  instalar. Con canario: si la expresión no encontrara ninguna llamada, la prueba
+  pasaría sin comprobar nada, así que exige encontrar al menos veinte.
+- **Cada permiso que declaran se reconoce**, y ninguno pide `run` ni `net`.
+- **Están traducidos de verdad**: la primera línea no puede decir lo mismo en los
+  dos catálogos. Sin esto, copiar la carpeta `es` a `en` dejaría todo lo demás
+  verde y la mitad de la gente leyendo un idioma que no es el suyo. Es
+  exactamente el fallo que tuvo la wiki con cuatro páginas.
+- Y un caso de interfaz: los cinco salen en la pestaña Macros, y buscar su nombre
+  **no** los saca entre los resultados.
+
+### Dos cosas que se cayeron por el camino
+
+1. **El editor ofrecía `os.time(`, y el resaltador coloreaba `utf8` y
+   `coroutine`.** Ninguno de los tres existe dentro del encierro: solo están
+   `base` recortada, `table`, `string` y `math`. Un editor que ofrece lo que no
+   hay enseña una mentira, y la habría descubierto quien escribiera su primera
+   macro.
+
+   Lo cazó una prueba nueva que **le pregunta al intérprete ya montado** qué
+   globales le quedaron dentro, en vez de comparar con una lista escrita a mano.
+   Una lista a mano habría estado verde con las tres mentiras.
+
+2. **Los casos 24 y 25 daban por hecho que no había ninguna macro.** Con cinco
+   ejemplos puestos, eso dejó de ser cierto. No se tocó lo que prueban: ahora
+   cada fila de la lista se señala **por su identificador** —`macro-fila-saludo`,
+   `macro-quitar-saludo`— en vez de «la primera que haya», que es lo que no
+   escala en cuanto hay más de una.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias, con la salida cortada | **503 verdes, 0 rojas** |
+| casos de interfaz | **26**, uno nuevo, **0 con fallo** |
+| lo que los cinco ejemplos añaden al ejecutable | **10,5 KB** |

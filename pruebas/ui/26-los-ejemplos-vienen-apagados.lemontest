@@ -1,0 +1,25 @@
+# Los ejemplos vienen **puestos pero apagados**.
+#
+# Puestos: estan en la pestana Macros desde el primer arranque, para leerlos y
+# cambiarlos. Apagados: **sin estrella**, asi que escribir en la barra sigue
+# devolviendo archivos y no algo que *hace* cosas.
+#
+# Si esto fallara, o no habria ejemplos que ensenar, o el primer dia alguien se
+# encontraria cinco macros metidas entre sus resultados sin haberlas pedido.
+name: Los ejemplos vienen puestos y apagados
+steps:
+  - click: settings-button
+  - wait: settings
+  - tab: macros
+  # Puestos: los cinco estan.
+  - wait: macro-fila-sort-the-downloads
+  - assert: macro-fila-biggest-files exists
+  - assert: macro-fila-copy-a-list exists
+  - assert: macro-fila-repeated-names exists
+  - assert: macro-fila-star-this exists
+  # Y ninguno pide ejecutar: en la fila solo hay permisos de los mansos.
+  - assert: macro-permisos-sort-the-downloads not-contains "run"
+  - key: Escape
+  # Apagados: buscar su nombre no los saca entre los resultados.
+  - type: "downloads"
+  - assert: list/row[name="Sort the downloads"] not-exists

@@ -9,15 +9,16 @@ steps:
   - click: settings-button
   - wait: settings
   - tab: macros
-  # De entrada no hay ninguna.
-  - assert: macro-vacio exists
   - click: macro-nueva
   - wait: macro-editor
+  - click: macro-nombre
+  - type: "Probada"
+  - click: macro-editor
   - type: "-- requires: read\nreturn 2+2"
   - click: macro-probar
   # Corre de verdad: el resultado sale en el pie.
   - wait: footer contains "4"
-  # Y sigue sin haber ninguna guardada.
+  # Y no se guardo: no hay ninguna fila que sea esta.
   - click: macro-cancelar
-  - wait: macro-vacio
-  - assert: macro-vacio exists
+  - wait: macro-nueva
+  - assert: macro-fila-probada not-exists

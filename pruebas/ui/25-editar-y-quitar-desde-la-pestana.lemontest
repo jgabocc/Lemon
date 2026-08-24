@@ -9,17 +9,17 @@ steps:
   - click: settings-button
   - wait: settings
   - tab: macros
-  - wait: macro-fila-nombre
-  - assert: macro-fila-nombre contains "Decir hola"
+  - wait: macro-nombre-saludo
+  - assert: macro-nombre-saludo contains "Decir hola"
   # Los permisos se ven en la propia fila, sin entrar a editarla.
-  - assert: macro-fila-permisos contains "read"
+  - assert: macro-permisos-saludo contains "read"
   # Editar la abre con su codigo dentro.
-  - click: macro-editar
+  - click: macro-editar-saludo
   - wait: macro-editor
   - assert: macro-editor contains "hola"
   - click: macro-cancelar
   # Y quitarla la quita.
-  - wait: macro-quitar
-  - click: macro-quitar
-  - wait: macro-vacio
-  - assert: macro-vacio exists
+  - wait: macro-quitar-saludo
+  - click: macro-quitar-saludo
+  - wait: macro-fila-saludo not-exists
+  - assert: macro-fila-saludo not-exists

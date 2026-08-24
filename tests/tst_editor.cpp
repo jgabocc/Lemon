@@ -12,6 +12,7 @@
 // Y de la revisión, lo que de verdad importa no es que detecte el error: es que
 // **no ejecute nada**. Eso tiene canario propio.
 #include <QDir>
+#include <QSet>
 #include <QFile>
 #include <QPlainTextDocumentLayout>
 #include <QTextDocument>
@@ -200,6 +201,47 @@ private slots:
             QVERIFY2(!l.startsWith(QStringLiteral("require")), qPrintable(l));
             QVERIFY2(!l.startsWith(QStringLiteral("dofile")), qPrintable(l));
             QVERIFY2(!l.startsWith(QStringLiteral("load")), qPrintable(l));
+        }
+    }
+
+    // **Lo que se ofrece existe de verdad.**
+    //
+    // Esta prueba no compara con una lista escrita a mano: le pregunta **al
+    // interprete ya montado** que globales le quedaron dentro. Es la unica
+    // forma de que no mienta, y valio la pena a la primera: el editor ofrecia
+    // `os.time(` y el resaltador coloreaba `utf8` y `coroutine`, y ninguno de
+    // los tres existe dentro del encierro. Una lista a mano habria estado verde
+    // con las tres mentiras.
+    void loQueSeOfreceExisteDeVerdad() {
+        Interprete i;
+        QVERIFY(i.vale());
+        // La lista, **guardada**: `globales()` devuelve por valor, y pedirle
+        // `begin()` y `end()` a la llamada dos veces son dos temporales
+        // distintos y dos iteradores que no se hablan.
+        const QStringList losGlobales = i.globales();
+        const QSet<QString> hay(losGlobales.begin(), losGlobales.end());
+        QVERIFY(!hay.isEmpty());
+
+        EditorDeMacro ed;
+        static const QRegularExpression raiz(
+            QStringLiteral("^([A-Za-z_][A-Za-z0-9_]*)"));
+        static const QSet<QString> kPalabras = {
+            QStringLiteral("for"),   QStringLiteral("if"),     QStringLiteral("then"),
+            QStringLiteral("else"),  QStringLiteral("elseif"), QStringLiteral("end"),
+            QStringLiteral("while"), QStringLiteral("do"),     QStringLiteral("local"),
+            QStringLiteral("function"), QStringLiteral("return"),
+            QStringLiteral("break"), QStringLiteral("repeat"), QStringLiteral("until"),
+            QStringLiteral("lemon"),
+        };
+
+        for (const QString& l : ed.loQueSeOfrece(/*trasLemonPunto=*/false)) {
+            const QRegularExpressionMatch m = raiz.match(l.trimmed());
+            QVERIFY(m.hasMatch());
+            const QString cual = m.captured(1);
+            if (kPalabras.contains(cual)) continue;
+            QVERIFY2(hay.contains(cual),
+                     qPrintable(QStringLiteral("el editor ofrece «%1» y no existe "
+                                               "dentro del interprete").arg(l)));
         }
     }
 

@@ -22,7 +22,7 @@ what it is: running commands, a clipboard with memory, cropping the screen,
 installing tools, and choosing where each thing opens.
 
 **In numbers:** 41 test files with **470 tests** passing, 26 settings, 27
-console commands, 600 pieces of text in two languages, and 25 interface cases
+console commands, 600 pieces of text in two languages, and 26 interface cases
 that drive the real window —one per mode, plus 3 that have to fail—.
 
 ---

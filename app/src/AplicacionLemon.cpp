@@ -25,6 +25,7 @@
 #include "Miniaturas.h"
 #include "ProveedorIconos.h"
 #include "Bienvenida.h"
+#include "EjemplosDeMacro.h"
 #include "Pegar.h"
 #include "Recorte.h"
 #include "VigilanteDelPortapapeles.h"
@@ -217,6 +218,14 @@ bool AplicacionLemon::arrancar() {
 
     m_bandeja->mostrar();
     aplicarLoGuardado();
+    // Los ejemplos de macro, puestos pero apagados (`MACROS.md` §11.2).
+    //
+    // Va despues del idioma porque los comentarios de cada uno estan en el
+    // idioma del catalogo, y despues de la configuracion porque la marca de
+    // «ya se pusieron» vive ahi. Solo la primera vez: quien borre uno no se lo
+    // encuentra de vuelta.
+    ponerLosEjemplosSiHaceFalta();
+
     quizaDarLaBienvenida();
 
     // La otra puerta: la consola. Si otro Lemon ya está escuchando, este se

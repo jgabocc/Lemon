@@ -461,7 +461,7 @@ to the next.
 | ~~**2.4**~~ **Done** | Saving them, seeing them among the favourites, launching them with an alias. | ~~A macro is created, given an alias, the alias is typed and it runs.~~ As an interface case. `PROGRESS.en.md`. |
 | ~~**2.5**~~ **Done** | The settings tab and the editor. | ~~A macro is created, tried, edited and deleted without leaving Lemon.~~ Four interface cases. `PROGRESS.en.md`. |
 | ~~**2.6**~~ **Done** | `lemon macro` on the command line, with `--json`. | ~~Everything from the window can be done from a console.~~ And **with no window**. `PROGRESS.en.md`. |
-| **2.7** | Four or five example macros that ship, turned off. | Someone who installs Lemon can read one, understand it and change it. |
+| ~~**2.7**~~ **Done** | Four or five example macros that ship, turned off. | ~~Someone who installs Lemon can read one, understand it and change it.~~ Five, in both languages. `PROGRESS.en.md`. |
 
 ---
 
@@ -508,8 +508,13 @@ Writing it down matters as much as the rest.
 
 1. ~~Lua or JavaScript?~~ **Lua.** Decided, and noted as the fourth dependency in
    `Lemon.en.md` §7.
-2. **Do the examples ship or are they installed separately?** Shipped but turned
-   off is what teaches the most, and what weighs the most on a first impression.
+2. ~~Do the examples ship or are they installed separately?~~ **They ship,
+   turned off.** Done in 2.7. *Shipped* means they are in the macros folder from
+   the first run, and show up in the Macros tab and in `lemon macro list`.
+   *Turned off* means **no star**, so they do not appear among the results until
+   somebody stars them. They are written the first time and only the first time:
+   whoever deletes one does not find it back, because putting back what somebody
+   deleted is arguing with the user.
 3. ~~What happens with a macro that takes five minutes?~~ **Decided: it keeps
    running.** See §11.3 below, which develops it in full. It is the only
    exception to "a click outside discards the session", and that is why it is

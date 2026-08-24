@@ -20,7 +20,9 @@ const char* const kPalabras[] = {
 const char* const kDeLua[] = {"assert",  "error",  "ipairs", "next",
                               "pairs",   "pcall",  "select", "tonumber",
                               "tostring", "type",  "xpcall", "math",
-                              "string",  "table",  "utf8",   "coroutine"};
+                              "string",  "table",  "rawequal", "rawget",
+                              "rawlen",  "rawset", "setmetatable",
+                              "getmetatable", "unpack"};
 
 QRegularExpression deAlternativas(const char* const* que, int cuantas) {
     QString patron = QStringLiteral("\\b(?:");

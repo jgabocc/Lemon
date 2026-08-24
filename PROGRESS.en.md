@@ -2360,3 +2360,87 @@ either.
 |---|---|
 | unit tests, with outbound traffic cut | **494 green, 0 red** |
 | interface cases | **25**, 0 failed, two runs in a row |
+
+---
+
+## Phase 2.7 — The examples
+
+Five, shipped but turned off. They are the language's first impression, so they
+are written **to be read**: commented, short, and solving something people
+actually do.
+
+| | asks for | what it is about |
+|---|---|---|
+| `sort-the-downloads` | `read, move` | the §1 example: filing Downloads by kind |
+| `biggest-files` | `read` | "why did my disk fill up?" without installing anything |
+| `copy-a-list` | `read, clipboard` | a search's paths, onto the clipboard |
+| `repeated-names` | `read` | which of the three "final report.docx" is the good one |
+| `star-this` | `read, favorites` | eight lines: a macro does not have to be a program |
+
+None with `run`, none with `net`. Both are tested.
+
+### What "shipped" and "turned off" mean
+
+It closed §11's second open decision:
+
+- **Shipped**: they are in the macros folder from the first run, and show up in
+  the Macros tab and in `lemon macro list`. They live inside the executable and
+  are written out the first time; the installer touches nothing, so they work the
+  same in a portable copy.
+- **Turned off**: **no star**. They do not appear among the results until
+  somebody stars them, which is what §8 decided. Typing "downloads" still returns
+  files.
+- **Only the first time.** The mark is a file in the folder itself, not a
+  setting — what shows up in `lemon config list` is what somebody can decide, and
+  nobody decides this. Whoever deletes an example does not find it back when
+  Lemon opens: putting back what somebody deleted is arguing with the user.
+
+The comments are in the catalogue's language. The code is not, and **neither is
+the identifier**: `sort-the-downloads` is a contract, like the verbs and the
+console's commands. What is read in the list is the first comment line, which is
+translated.
+
+### The tests, and why they are not "the five files are there"
+
+"The five files are there" is green with five empty files. What is checked:
+
+- **Each one compiles**, said by the real interpreter —`revisar`, which runs
+  nothing— in both languages.
+- **Every `lemon.something` they call exists** in the verb catalogue. An invented
+  one compiles just the same and blows up when run, which is right in front of
+  somebody who has just installed. With a canary: if the expression found no
+  calls at all the test would pass having checked nothing, so it demands at least
+  twenty.
+- **Every permission they declare is recognised**, and none asks for `run` or
+  `net`.
+- **They are really translated**: the first line cannot say the same in both
+  catalogues. Without this, copying the `es` folder to `en` would leave
+  everything else green and half the people reading a language that is not
+  theirs. It is exactly the fault the wiki had with four pages.
+- And an interface case: the five show up in the Macros tab, and searching for
+  their name does **not** bring them out among the results.
+
+### Two things that fell out along the way
+
+1. **The editor was offering `os.time(`, and the highlighter was colouring `utf8`
+   and `coroutine`.** None of the three exists inside the sandbox: only a trimmed
+   `base`, `table`, `string` and `math`. An editor that offers what is not there
+   teaches a lie, and whoever wrote their first macro would have found it.
+
+   It was caught by a new test that **asks the built interpreter** which globals
+   were left inside, instead of comparing against a hand-written list. A
+   hand-written list would have been green with all three lies.
+
+2. **Cases 24 and 25 assumed there were no macros.** With five examples shipped
+   that stopped being true. What they test was not changed: each row in the list
+   is now addressed **by its identifier** —`macro-fila-saludo`,
+   `macro-quitar-saludo`— instead of "the first one there is", which does not
+   scale the moment there is more than one.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests, with outbound traffic cut | **503 green, 0 red** |
+| interface cases | **26**, one new, **0 failed** |
+| what the five examples add to the executable | **10.5 KB** |

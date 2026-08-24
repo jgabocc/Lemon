@@ -454,7 +454,7 @@ la siguiente.
 | ~~**2.4**~~ **Hecha** | Guardarlas, verlas entre los favoritos, lanzarlas con alias. | ~~Se crea una macro, se le pone alias, se escribe el alias y corre.~~ Como caso de interfaz. `PROGRESS.md`. |
 | ~~**2.5**~~ **Hecha** | La pestaña de configuración y el editor. | ~~Se crea, se prueba, se edita y se borra una macro sin salir de Lemon.~~ Cuatro casos de interfaz. `PROGRESS.md`. |
 | ~~**2.6**~~ **Hecha** | `lemon macro` en la línea de órdenes, con `--json`. | ~~Todo lo de la ventana se puede hacer desde una consola.~~ Y **sin ventana**. `PROGRESS.md`. |
-| **2.7** | Cuatro o cinco macros de ejemplo que vienen puestas, apagadas. | Alguien que instala Lemon puede leer una, entenderla y cambiarla. |
+| ~~**2.7**~~ **Hecha** | Cuatro o cinco macros de ejemplo que vienen puestas, apagadas. | ~~Alguien que instala Lemon puede leer una, entenderla y cambiarla.~~ Cinco, en los dos idiomas. `PROGRESS.md`. |
 
 ---
 
@@ -498,8 +498,14 @@ Escribirlo importa tanto como lo otro.
 
 1. ~~¿Lua o JavaScript?~~ **Lua.** Decidido, y anotado como la cuarta dependencia
    en `Lemon.md` §7.
-2. **¿Los ejemplos vienen puestos o se instalan aparte?** Puestos pero apagados es
-   lo que más enseña, y lo que más pesa en la primera impresión.
+2. ~~¿Los ejemplos vienen puestos o se instalan aparte?~~ **Puestos pero
+   apagados.** Hecho en la 2.7. *Puestos* quiere decir que están en la carpeta de
+   macros desde el primer arranque, y salen en la pestaña Macros y en
+   `lemon macro list`. *Apagados* quiere decir **sin estrella**, así que no
+   aparecen entre los resultados hasta que alguien los marque —lo decidido en
+   §8—. Se escriben la primera vez y solo la primera: quien borre uno no se lo
+   encuentra de vuelta, porque reponer lo que alguien borró es discutir con el
+   usuario.
 3. ~~¿Qué pasa con una macro que tarda cinco minutos?~~ **Decidido: sigue
    corriendo.** Ver §11.3 aquí abajo, que lo desarrolla entero. Es la única
    excepción a «clic fuera descarta la sesión», y por eso está escrita también en

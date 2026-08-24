@@ -175,14 +175,16 @@ void PanelDeMacros::repintarLaLista() {
 
     for (const Macro& m : m_macros) {
         auto* fila = new QWidget(m_hojaLista);
-        fila->setObjectName(QStringLiteral("macro-fila"));
+        // Con su identificador dentro: sin eso un caso solo puede hablar de
+        // «la primera fila», y en cuanto hay mas de una macro eso no dice nada.
+        fila->setObjectName(QStringLiteral("macro-fila-") + m.id);
         fila->setProperty("macro", m.id);
         auto* h = new QHBoxLayout(fila);
         h->setContentsMargins(0, 0, 0, 0);
         h->setSpacing(8);
 
         auto* nombre = new QLabel(m.nombre, fila);
-        nombre->setObjectName(QStringLiteral("macro-fila-nombre"));
+        nombre->setObjectName(QStringLiteral("macro-nombre-") + m.id);
         nombre->setFont(Fuentes::interfaz(13));
         h->addWidget(nombre, 1);
 
@@ -193,12 +195,12 @@ void PanelDeMacros::repintarLaLista() {
         for (Permiso p : permisosEnOrden())
             if (m.pide.permisos.contains(p)) cuales.append(nombreDePermiso(p));
         auto* permisos = new QLabel(cuales.join(QStringLiteral(", ")), fila);
-        permisos->setObjectName(QStringLiteral("macro-fila-permisos"));
+        permisos->setObjectName(QStringLiteral("macro-permisos-") + m.id);
         permisos->setFont(Fuentes::datos(11));
         h->addWidget(permisos);
 
         auto* editar = new QPushButton(T(Txt::editor_editar), fila);
-        editar->setObjectName(QStringLiteral("macro-editar"));
+        editar->setObjectName(QStringLiteral("macro-editar-") + m.id);
         editar->setProperty("macro", m.id);
         editar->setCursor(Qt::PointingHandCursor);
         const QString id = m.id;
@@ -207,7 +209,7 @@ void PanelDeMacros::repintarLaLista() {
         h->addWidget(editar);
 
         auto* quitarlo = new QPushButton(T(Txt::editor_quitar), fila);
-        quitarlo->setObjectName(QStringLiteral("macro-quitar"));
+        quitarlo->setObjectName(QStringLiteral("macro-quitar-") + m.id);
         quitarlo->setProperty("macro", m.id);
         quitarlo->setCursor(Qt::PointingHandCursor);
         connect(quitarlo, &QPushButton::clicked, this, [this, id] { quitar(id); });
