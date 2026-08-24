@@ -958,7 +958,8 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 }
                 return true;
             }
-            if (verbo == QLatin1String("order")) {
+            if (verbo == QLatin1String("order")
+                || verbo == QLatin1String("order-fails")) {
                 // Una orden de la consola, por **la misma puerta** que la
                 // consola. No es un atajo por debajo: es la otra mitad del
                 // producto, y hay pasos -poner un alias- que en la ventana
@@ -1001,6 +1002,21 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 }
                 const Respuesta r = atenderOrden(p);
                 *leido = r.texto;
+
+                // `order-fails` es la misma puerta, al reves: **lo que tiene
+                // que fallar tambien se comprueba**. Sin esto, una regla que
+                // dejara de rechazar lo que rechaza se descubriria en casa de
+                // alguien.
+                if (verbo == QLatin1String("order-fails")) {
+                    if (r.codigo == salida::bien) {
+                        *porque = QStringLiteral("la orden salio bien, y tenia "
+                                                 "que fallar: %1")
+                                      .arg(r.texto);
+                        return false;
+                    }
+                    return true;
+                }
+
                 if (r.codigo != salida::bien) {
                     *porque = r.texto.isEmpty()
                                   ? QStringLiteral("la orden fallo con codigo %1")
@@ -1545,9 +1561,42 @@ void AplicacionLemon::ensenarLoDeLaBase(const Peticion& orden,
     const QJsonObject datos = r.datos.toObject();
 
     if (que == QLatin1String("schema")) {
-        m_ventana->ensenarElArbol(datos, r.texto.section(QLatin1Char('\n'), 0, 0));
+        // La lista de tablas se enseña tal cual. La de columnas **no**: en
+        // crudo, cada columna es un objeto con `name` dentro y lo que se lee es
+        // «[0] · 4 campos». Lo que hace falta ver es la columna y de qué tipo
+        // es, que es la pregunta que trajo a quien la abrió.
+        if (!datos.contains(QStringLiteral("columns"))) {
+            m_ventana->ensenarElArbol(datos, r.texto.section(QLatin1Char('\n'), 0, 0));
+            return;
+        }
+
+        QStringList clave;
+        for (const QJsonValue& v : datos.value(QStringLiteral("key")).toArray())
+            clave.append(v.toString());
+
+        QJsonObject columnas;
+        for (const QJsonValue& v : datos.value(QStringLiteral("columns")).toArray()) {
+            const QJsonObject c = v.toObject();
+            const QString nombre = c.value(QStringLiteral("name")).toString();
+            QStringList dice;
+            dice.append(c.value(QStringLiteral("type")).toString());
+            if (!c.value(QStringLiteral("nullable")).toBool())
+                dice.append(QStringLiteral("NOT NULL"));
+            if (clave.contains(nombre)) dice.append(QStringLiteral("PK"));
+            columnas.insert(nombre, dice.join(QStringLiteral(" · ")));
+        }
+        m_ventana->ensenarElArbol(columnas,
+                                  datos.value(QStringLiteral("table")).toString());
         return;
     }
+
+    // **Una escritura no se queda con la ventana.**
+    //
+    // Un `INSERT` o un `CREATE` no devuelven filas: no hay arbol que ensenar, y
+    // abrir uno vacio deja la ventana en modo respuesta con nada dentro. Se veia
+    // como que escribir despues filtraba un arbol vacio en vez de buscar, y
+    // costaba entender por que la busqueda habia dejado de funcionar.
+    if (datos.value(QStringLiteral("columns")).toArray().isEmpty()) return;
 
     // Las filas se enseñan **con el nombre de su columna delante**: una fila de
     // valores sueltos no dice de qué es cada uno, y contar columnas con el dedo

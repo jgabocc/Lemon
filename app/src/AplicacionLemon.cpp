@@ -1,5 +1,7 @@
 #include "AplicacionLemon.h"
 
+#include "EsquemaGuardado.h"
+
 #include "AnfitrionDeMacro.h"
 #include "PuenteRemoto.h"
 
@@ -1358,6 +1360,10 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
     // Y las macros marcadas, en su grupo. Van despues de buscar y no dentro del
     // buscador: `lemon-core` no sabe que existen las macros, y no tiene por que.
     meterLasMacrosMarcadas(&r, c.texto.trimmed());
+    // Y las tablas de las bases configuradas. Van por el mismo sitio y por lo
+    // mismo: `lemon-core` no sabe que existen las bases de datos, y no tiene
+    // por qué.
+    meterLasTablas(&r, c.texto.trimmed());
     // Y lo que venga de un recurso caido, marcado. No escondido: lo que hay en
     // el servidor sigue ahi.
     marcarLoQueNoContesta(&r);
@@ -1503,6 +1509,45 @@ void AplicacionLemon::meterLasMacrosMarcadas(Resultados* r,
     if (!suyo.filas.isEmpty()) r->grupos.prepend(suyo);
 }
 
+// Las tablas de las bases configuradas, entre los resultados.
+//
+// **Esto es lo que hace valer la fase.** «Dónde está `cedula`» es una pregunta
+// que se hace todos los días y hoy no tiene respuesta rápida: hay que abrir un
+// cliente, conectarse y mirar tabla por tabla. Se escribe en la misma barra
+// donde se buscan archivos y salen las tablas que la tienen.
+//
+// Sale del esquema guardado y no de una consulta: preguntarle a la base en cada
+// tecla sería una conexión por letra, y con un servidor lento eso es la ventana
+// muerta mientras se escribe.
+void AplicacionLemon::meterLasTablas(Resultados* r, const QString& texto) const {
+    if (!r || r->modoPatron) return;   // en modo comodín se buscan archivos
+    if (texto.trimmed().size() < 2) return;
+
+    Grupo suyo;
+    suyo.clase = ClaseGrupo::Tablas;
+    for (const EsquemaGuardado::Tabla& t : EsquemaGuardado::buscar(texto)) {
+        Resultado x;
+        x.clase = ClaseGrupo::Tablas;
+        x.conexion = t.conexion;
+        x.tabla = t.nombre;
+
+        // **Por qué sale esa tabla**, debajo del nombre. Sin esto, escribir
+        // `cedula` devuelve nueve tablas que no se llaman así y nadie entiende
+        // de dónde salen.
+        const QStringList casan = EsquemaGuardado::columnasQueCasan(t, texto);
+        x.subtitulo =
+            casan.isEmpty()
+                ? F(Txt::resultado_enLaBase).con(QStringLiteral("cual"), t.conexion)
+                : F(Txt::resultado_enLaBase).con(QStringLiteral("cual"), t.conexion)
+                      + QStringLiteral(" · ")
+                      + F(Txt::resultado_porLaColumna)
+                            .con(QStringLiteral("cual"),
+                                 casan.join(QStringLiteral(", ")));
+        suyo.filas.append(x);
+    }
+    if (!suyo.filas.isEmpty()) r->grupos.append(suyo);
+}
+
 // Enter sobre una macro no es Enter sobre un archivo.
 //
 // Abrir un `.txt` que no querias es molesto; ejecutar una macro que borra cosas,
@@ -1556,6 +1601,17 @@ void AplicacionLemon::alAbrir(const Resultado& r) {
     // Una macro se ejecuta, y eso no es abrir un archivo.
     if (r.esMacro()) {
         alAbrirUnaMacro(r.macro);
+        return;
+    }
+
+    // Y una tabla se abre enseñando **qué tiene dentro**: columnas, tipos y
+    // clave. Es la pregunta que trajo a quien la buscó.
+    if (r.esTabla()) {
+        Peticion p;
+        p.nombre = QStringLiteral("db");
+        p.argumentos = {QStringLiteral("schema"), r.conexion, r.tabla};
+        const Respuesta res = atenderOrden(p);
+        if (!res.bien()) decirEnLaVentana(res.texto);
         return;
     }
 

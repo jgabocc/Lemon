@@ -354,6 +354,14 @@ no se mueve el ratón del sistema, así que puedes seguir usando el equipo
 mientras corren. Los elementos se señalan por nombre, nunca por posición, y si
 un selector no encuentra nada el caso falla.
 
+Los clics y las teclas se inyectan en los widgets, así que puedes seguir usando
+el equipo mientras corren. La ventana de prueba **sí** aparece, y aparece donde
+diga la configuración: si eso es encima de donde estás trabajando, un clic tuyo
+se lleva el foco a mitad de un caso y la suite oscila sin que nada esté mal. Con
+`LEMON_MONITOR=1` sale en el segundo monitor y deja el primero en paz:
+
+    $env:LEMON_MONITOR = "1"; lemon test run pruebas\ui
+
 Hay un caso por cada uno de los cinco modos de la ventana, más la
 configuración, y tres más en `pruebas/ui-rotos` que **tienen que fallar**: son
 los que comprueban que la herramienta no se calla.

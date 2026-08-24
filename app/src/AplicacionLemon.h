@@ -282,6 +282,9 @@ public:
     // archivos, y algo que **hace** cosas solo sale ahí si tú lo pusiste
     // (`MACROS.md` §8).
     void meterLasMacrosMarcadas(Resultados* r, const QString& texto) const;
+    // Las tablas de las bases configuradas, del esquema guardado. No se le
+    // pregunta a la base en cada tecla: seria una conexion por letra.
+    void meterLasTablas(Resultados* r, const QString& texto) const;
     // Marca lo que vino de un recurso de red que ahora no contesta.
     void marcarLoQueNoContesta(Resultados* r) const;
     // Cuánto tardó la última búsqueda. Es la promesa de `Lemon.md` §4 —escribir

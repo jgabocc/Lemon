@@ -22,6 +22,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "EsquemaGuardado.h"
 #include "OrdenesDeBase.h"
 #include "Permisos.h"
 #include "PuenteSql.h"
@@ -172,6 +173,62 @@ private slots:
         // Y ni la cédula, ni el nombre que devolvió, ni el comentario.
         QVERIFY2(!apuntado.contains(QStringLiteral("1098765")), qPrintable(apuntado));
         QVERIFY2(!apuntado.contains(QStringLiteral("Ana")), qPrintable(apuntado));
+    }
+
+    // ── el esquema guardado ─────────────────────────────────
+    //
+    // **La pregunta que trae a alguien a esta fase.** «Dónde está `cedula`» se
+    // hace todos los días y hoy no tiene respuesta rápida.
+    void dondeEstaCedula() {
+        if (!hayProceso()) QSKIP("no esta lemon-sql.exe");
+        prepararLaBase();
+        QVERIFY(pedir({QStringLiteral("add"), QStringLiteral("ventas"),
+                       cadenaDeLaBase()})
+                    .bien());
+
+        // El canario: sin el esquema guardado no hay nada que buscar.
+        QVERIFY(EsquemaGuardado::buscar(QStringLiteral("cedula")).isEmpty());
+
+        const Respuesta r = pedir({QStringLiteral("refresh"),
+                                   QStringLiteral("ventas")});
+        QVERIFY2(r.bien(), qPrintable(r.texto));
+
+        const QVector<EsquemaGuardado::Tabla> hay =
+            EsquemaGuardado::buscar(QStringLiteral("cedula"));
+        QVERIFY2(!hay.isEmpty(),
+                 qPrintable(QStringLiteral("no encontro nada en %1")
+                                .arg(EsquemaGuardado::rutaDelArchivo())));
+        QCOMPARE(hay.first().nombre, QStringLiteral("clientes"));
+        QCOMPARE(hay.first().conexion, QStringLiteral("ventas"));
+        // Y dice **por qué** sale: sin eso, una tabla que no se llama como lo
+        // escrito aparece sin explicacion y es ruido.
+        QCOMPARE(EsquemaGuardado::columnasQueCasan(hay.first(),
+                                                   QStringLiteral("cedula")),
+                 QStringList{QStringLiteral("cedula")});
+
+        // Por su nombre tambien.
+        QVERIFY(!EsquemaGuardado::buscar(QStringLiteral("client")).isEmpty());
+    }
+
+    // **Ni una fila guardada.** Que exista una tabla `clientes` con una columna
+    // `cedula` no es un dato de nadie; el nombre de un cliente si lo es.
+    void enElEsquemaGuardadoNoHayNiUnDato() {
+        if (!hayProceso()) QSKIP("no esta lemon-sql.exe");
+        prepararLaBase();
+        QVERIFY(pedir({QStringLiteral("add"), QStringLiteral("ventas"),
+                       cadenaDeLaBase()})
+                    .bien());
+        QVERIFY(pedir({QStringLiteral("refresh"), QStringLiteral("ventas")}).bien());
+
+        QFile f(EsquemaGuardado::rutaDelArchivo());
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString dentro = QString::fromUtf8(f.readAll());
+
+        QVERIFY2(dentro.contains(QStringLiteral("clientes")), qPrintable(dentro));
+        QVERIFY2(dentro.contains(QStringLiteral("cedula")), qPrintable(dentro));
+        // Y nada de lo que hay en las filas.
+        QVERIFY2(!dentro.contains(QStringLiteral("Ana")), qPrintable(dentro));
+        QVERIFY2(!dentro.contains(QStringLiteral("1098765")), qPrintable(dentro));
     }
 
     // ── el permiso `db` ─────────────────────────────────────────────────

@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QStringList>
 
+#include "EsquemaGuardado.h"
 #include "PuenteSql.h"
 #include "lemon/Conexiones.h"
 #include "lemon/Credenciales.h"
@@ -146,7 +147,34 @@ Respuesta OrdenesDeBase::atender(const Peticion& orden,
             return Respuesta::error(
                 F(Txt::db_noEstaba).con(QStringLiteral("cual"), unoMas),
                 salida::noEsta);
+        // Y su esquema se va con ella: una lista de nombres de tablas de una
+        // base que ya no está configurada no es de nadie.
+        EsquemaGuardado::olvidar(unoMas);
         return Respuesta::ok(F(Txt::db_quitada).con(QStringLiteral("cual"), unoMas));
+    }
+
+    // ── volver a mirar qué tablas hay ─────────────────────────
+    //
+    // **A mano, nunca sola.** Una base que se despierta cada cinco minutos para
+    // que alguien pueda buscar una columna es una base que su administrador
+    // acaba capando.
+    if (que == QLatin1String("refresh")) {
+        Conexion c;
+        Respuesta queja;
+        if (!cual(unoMas, &c, &queja)) return queja;
+
+        QString porque;
+        const int cuantas = EsquemaGuardado::refrescar(c.nombre, &porque);
+        if (cuantas < 0)
+            return Respuesta::error(
+                porque.isEmpty() ? T(Txt::db_sinRespuesta) : porque, salida::fallo);
+
+        QJsonObject datos = comoJson(c, false);
+        datos.insert(QStringLiteral("tables"), cuantas);
+        return Respuesta::ok(F(Txt::db_esquemaGuardado, cuantas)
+                                 .con(QStringLiteral("n"), cuantas)
+                                 .con(QStringLiteral("cual"), c.nombre),
+                             datos);
     }
 
     // ── cuál es la de siempre ───────────────────────────────────────────

@@ -55,6 +55,7 @@ enum class ClaseGrupo {
     Portapapeles, // lo que has copiado, con Ctrl+Alt+V
     Destinos,     // dónde abrir lo elegido, con Ctrl+Enter
     Macros,       // las macros que has marcado con la estrella
+    Tablas,       // tablas de las bases configuradas (fase G)
 };
 
 // Cómo casó el texto buscado, que es lo que ordena los resultados.
@@ -164,17 +165,26 @@ struct Resultado {
     // Y si es una macro, cuál.
     MacroEnLaLista macro;
 
+    // Y si es una tabla de una base configurada, de cuál y cómo se llama.
+    //
+    // **Solo nombres.** Que exista una tabla `clientes` con una columna `cedula`
+    // no es un dato de ningún cliente; una sola fila aquí sí lo sería.
+    QString conexion;
+    QString tabla;
+
     bool esCuenta() const { return clase == ClaseGrupo::Cuenta; }
     bool esActividad() const { return clase == ClaseGrupo::Actividad; }
     bool esHerramienta() const { return clase == ClaseGrupo::Herramientas; }
     bool esCopiado() const { return clase == ClaseGrupo::Portapapeles; }
     bool esDestino() const { return clase == ClaseGrupo::Destinos; }
     bool esMacro() const { return clase == ClaseGrupo::Macros; }
+    bool esTabla() const { return clase == ClaseGrupo::Tablas; }
     bool esComandoDeAntes() const {
         return esActividad() && claseActividad == ClaseActividad::Comando;
     }
 
     QString nombre() const {
+        if (esTabla()) return tabla;
         if (esMacro()) return macro.nombre;
         if (esDestino()) return destino.nombre;
         if (esCopiado()) return copiado.comoSeLee();
@@ -183,6 +193,9 @@ struct Resultado {
         return esAplicacion ? app.nombre : entrada.nombre;
     }
     QString ruta() const {
+        // Una tabla no está en ningún sitio del disco: lo que la señala es de
+        // qué conexión es.
+        if (esTabla()) return conexion + QLatin1Char('.') + tabla;
         if (esMacro()) return macro.ruta;
         if (esDestino()) return destino.lanzador;
         if (esCopiado()) return QString();   // no está en ningún sitio del disco

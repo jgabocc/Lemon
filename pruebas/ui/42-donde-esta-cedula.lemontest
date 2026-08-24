@@ -1,0 +1,35 @@
+# «¿Donde esta `cedula`?» — la pregunta que trae a alguien a esta fase.
+#
+# Se hace todos los dias y hoy no tiene respuesta rapida: hay que abrir un
+# cliente, conectarse y mirar tabla por tabla. Aqui se escribe en la misma barra
+# donde se buscan archivos y sale la tabla que la tiene, **diciendo por que
+# sale**: una tabla que no se llama como lo escrito y aparece sin explicacion es
+# ruido.
+#
+# El canario esta dentro: antes de guardar el esquema, «cedula» no encuentra la
+# tabla. Si saliera de todas formas, la primera comprobacion fallaria.
+name: Escribir el nombre de una columna encuentra su tabla
+steps:
+  - order: db add ventas "sqlite:///%CASOS%/casos/esquema-de-prueba.db" --writable
+  - order: db query ventas "CREATE TABLE IF NOT EXISTS clientes (id INTEGER PRIMARY KEY, cedula TEXT)"
+  - order: db query ventas "CREATE TABLE IF NOT EXISTS facturas (id INTEGER PRIMARY KEY, total REAL)"
+
+  # El canario: sin el esquema guardado, no hay nada que buscar.
+  - type: "cedula"
+  - assert: list/row[name="clientes"] not-exists
+
+  - order: db refresh ventas
+  - type: "cedula"
+  - wait: list/row[name="clientes"] exists
+  # Y no sale la otra, que no tiene esa columna.
+  - assert: list/row[name="facturas"] not-exists
+
+  # Por su nombre tambien, que es lo otro que se escribe.
+  - type: "factura"
+  - wait: list/row[name="facturas"] exists
+
+  # Y Enter sobre una tabla ensena que tiene dentro.
+  - click: list/row[name="facturas"]
+  - key: Enter
+  - wait: mode is "response"
+  - assert: list/row[name="total"] exists

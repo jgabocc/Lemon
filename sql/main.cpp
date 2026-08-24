@@ -81,6 +81,8 @@
 #include <QThread>
 #include <QUuid>
 
+#include <process.h>
+
 #include <atomic>
 #include <cstdio>
 #include <iostream>
@@ -486,10 +488,18 @@ int main(int argc, char** argv) {
 
     cerrar(db);
 
-    // La oreja está bloqueada leyendo. No se la espera: el trabajo ya está
-    // hecho y dicho, y quedarse aquí sería dejar el proceso vivo hasta que a
-    // quien nos lanzó le apeteciera cerrar la tubería.
-    oreja.terminate();
-    oreja.wait(200);
-    return codigo;
+    // ── y se sale, sin recoger nada ──────────────────────────────
+    //
+    // La oreja está bloqueada leyendo la entrada y no va a volver: esperarla
+    // sería dejar el proceso vivo hasta que a quien nos lanzó le apeteciera
+    // cerrar la tubería. Y matarla tampoco vale: `terminate()` sobre un hilo
+    // parado dentro de `getline` deja el bloqueo de la entrada tomado, y el
+    // proceso se queda sin salir. Se veia como una prueba que esperaba veinte
+    // segundos y volvia con las manos vacias.
+    //
+    // Aqui no hay nada que recoger: la conexion ya esta cerrada y lo que habia
+    // que decir ya se dijo y se vacio. Se sale y punto.
+    std::fflush(stdout);
+    std::fflush(stderr);
+    ::_exit(codigo);
 }

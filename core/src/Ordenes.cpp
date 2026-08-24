@@ -203,7 +203,7 @@ QList<DefinicionOrden> construirCatalogo() {
     // continua no hay sesion grafica, y ahi es donde mas vale poder
     // preguntarle algo a una base sin instalar un cliente entero.
     c.append({QStringLiteral("db"), T(Txt::ayuda_db),
-              QStringLiteral("lemon db add|list|rm|default|test|schema|query [...]"),
+              QStringLiteral("lemon db add|list|rm|default|test|refresh|schema|query [...]"),
               1, 3,
               {conValor(QStringLiteral("limit"), T(Txt::ayuda_dbLimit),
                         QStringLiteral("200")),
@@ -215,6 +215,7 @@ QList<DefinicionOrden> construirCatalogo() {
               {QStringLiteral("lemon db add sales \"postgres://ana@server/sales\""),
                QStringLiteral("lemon db list --json"),
                QStringLiteral("lemon db test sales"),
+               QStringLiteral("lemon db refresh sales"),
                QStringLiteral("lemon db schema sales customers"),
                QStringLiteral("lemon db query sales \"SELECT * FROM customers\"")}});
 

@@ -11,3 +11,4 @@ aqtinstall.log
 # Lo que sale del instalador: se construye, no se guarda.
 installer/*.msi
 installer/*.wixpdb
+pruebas/ui/casos/*.db

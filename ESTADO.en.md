@@ -348,6 +348,14 @@ system mouse is not moved, so you can keep using the machine while they run.
 Elements are pointed at by name, never by position, and if a selector finds
 nothing the case fails.
 
+Clicks and keys are injected into the widgets, so you can keep using the machine
+while they run. The test window **does** appear, though, and it appears where the
+settings say: if that is on top of where you are working, one of your clicks
+steals focus mid-case and the suite oscillates with nothing actually wrong. With
+`LEMON_MONITOR=1` it comes up on the second monitor and leaves the first alone:
+
+    $env:LEMON_MONITOR = "1"; lemon test run pruebas\ui
+
 And five **performance and journey regression** cases, the ones that follow
 what someone using Lemon actually does: type a long search and get an answer
 within the ceiling, star a favourite from the details panel and give it a short

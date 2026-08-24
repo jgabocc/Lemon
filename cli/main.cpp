@@ -9,6 +9,7 @@
 // Lemon o no.
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -108,6 +109,31 @@ bool levantarLemon() {
         QDir(carpetaDeLaPrueba()).removeRecursively();
         QDir().mkpath(carpetaDeLaPrueba());
         conQue << QStringLiteral("--pruebas") << carpetaDeLaPrueba();
+
+        // ── y en que monitor sale ───────────────────────────────
+        //
+        // Los casos inyectan clics y teclas en los widgets y no mueven el raton
+        // del sistema, asi que se puede seguir trabajando mientras corren —y esa
+        // es la promesa—. Pero la ventana de prueba **si** aparece, y aparece
+        // donde diga la configuracion: si eso es encima de donde alguien esta
+        // trabajando, un clic suyo se lleva el foco a mitad de un caso y la
+        // suite oscila sin que nada este mal.
+        //
+        // Con `LEMON_MONITOR` puesto, sale en el que se diga. Se escribe en la
+        // configuracion **de ese Lemon**, que acaba de crearse vacia: es el
+        // mismo archivo y la misma clave que si se pusiera a mano, no un camino
+        // aparte.
+        const QByteArray enQueMonitor = qgetenv("LEMON_MONITOR");
+        if (!enQueMonitor.isEmpty()) {
+            QFile config(QDir(carpetaDeLaPrueba())
+                             .filePath(QStringLiteral("config.json")));
+            if (config.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                QJsonObject o;
+                o.insert(QStringLiteral("monitor"),
+                         QString::fromLocal8Bit(enQueMonitor).trimmed());
+                config.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
+            }
+        }
         // Y su propia rama de politica, en `HKCU`: escribir en `HKLM` pide
         // elevacion. Es la misma API y el mismo codigo; lo unico distinto es la
         // raiz, y asi un caso puede fijar una directiva de verdad.

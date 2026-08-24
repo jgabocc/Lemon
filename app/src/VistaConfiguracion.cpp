@@ -15,6 +15,8 @@
 #include <QScrollBar>
 #include <QVBoxLayout>
 
+#include "OrdenesDeBase.h"
+#include "lemon/Conexiones.h"
 #include "ControlesConfig.h"
 #include "Fuentes.h"
 #include "PanelDeMacros.h"
@@ -178,6 +180,7 @@ void VistaConfiguracion::construir() {
         {T(Txt::config_favoritos), QStringLiteral("favoritos")},
         {T(Txt::config_windows), QStringLiteral("windows")},
         {T(Txt::config_macros), QStringLiteral("macros")},
+        {T(Txt::config_datos), QStringLiteral("datos")},
     });
     connect(m_pestanas, &Segmentado::elegida, this,
             [this](const QString& v) { mostrarPestana(v); });
@@ -347,6 +350,28 @@ void VistaConfiguracion::construir() {
     });
 
     // ── Contenido indexado ──────────────────────────────────────────────
+    // ── las bases de datos (fase G) ─────────────────────────
+    //
+    // Una por defecto y las que hagan falta. **La contraseña no vive aquí**: se
+    // saca de la cadena al guardarla y va al Almacén de Windows; lo que queda
+    // escrito es su nombre.
+    empezarPestana(QStringLiteral("datos"));
+    grupo(T(Txt::config_conexiones));
+    filaPastilla(T(Txt::config_conexiones), T(Txt::config_conexiones_detalle),
+                 &m_anadirConexion);
+    m_anadirConexion->setObjectName(QStringLiteral("db-add"));
+    m_anadirConexion->establecerTexto(T(Txt::config_anadirConexion));
+    connect(m_anadirConexion, &Pastilla::pulsada, this,
+            &VistaConfiguracion::anadirUnaConexion);
+
+    m_dondeVanLasConexiones = new QWidget(m_cuerpo);
+    m_dondeVanLasConexiones->setObjectName(QStringLiteral("db-list"));
+    auto* columnaDeConexiones = new QVBoxLayout(m_dondeVanLasConexiones);
+    columnaDeConexiones->setContentsMargins(0, 0, 0, 0);
+    columnaDeConexiones->setSpacing(0);
+    anadir(m_dondeVanLasConexiones);
+    rehacerLasConexiones();
+
     empezarPestana(QStringLiteral("busqueda"));
     grupo(T(Txt::config_contenidoIndexado));
     m_cifras = new RecuadroCifras(m_cuerpo);
@@ -507,6 +532,105 @@ void VistaConfiguracion::guardar(const QString& clave, const QVariant& valor) {
     emit ajusteCambiado(clave, m_ajustes.valor(clave));
 }
 
+// Las conexiones guardadas, una fila cada una.
+//
+// **Los dos interruptores en la fila**, no escondidos detrás de un diálogo: son
+// los que deciden si esa conexión puede escribir y si lo que hay al otro lado
+// son los clientes. Una opción que hay que ir a buscar es una opción que nadie
+// revisa.
+void VistaConfiguracion::rehacerLasConexiones() {
+    if (!m_dondeVanLasConexiones) return;
+
+    // Se tira lo que hubiera: la lista cambia cuando se añade o se quita una, y
+    // reciclar filas es donde una se queda con el nombre de la anterior.
+    const QList<QWidget*> viejas =
+        m_dondeVanLasConexiones->findChildren<QWidget*>(QString(),
+                                                        Qt::FindDirectChildrenOnly);
+    for (QWidget* w : viejas) {
+        w->setObjectName(QString());
+        w->deleteLater();
+    }
+
+    auto* columna = qobject_cast<QVBoxLayout*>(m_dondeVanLasConexiones->layout());
+    if (!columna) return;
+
+    const QList<Conexion> todas = Conexiones::todas();
+    const QString porDefecto = Conexiones::laPorDefecto().nombre;
+
+    for (const Conexion& c : todas) {
+        auto* escribible = new Interruptor;
+        escribible->setObjectName(QStringLiteral("switch-db-%1-writable").arg(c.nombre));
+        escribible->establecer(c.escribible, /*avisando=*/false);
+        connect(escribible, &Interruptor::cambiado, this, [this, c](bool si) {
+            Conexion suya = c;
+            suya.escribible = si;
+            Conexiones::poner(suya);
+            emit ajusteCambiado(QStringLiteral("db.connections"), QVariant());
+        });
+
+        auto* produccion = new Interruptor;
+        produccion->setObjectName(
+            QStringLiteral("switch-db-%1-production").arg(c.nombre));
+        produccion->establecer(c.esProduccion, /*avisando=*/false);
+        connect(produccion, &Interruptor::cambiado, this, [this, c](bool si) {
+            Conexion suya = c;
+            suya.esProduccion = si;
+            Conexiones::poner(suya);
+            emit ajusteCambiado(QStringLiteral("db.connections"), QVariant());
+        });
+
+        // De qué es cada una, en una línea: motor y a dónde apunta. Sin esto,
+        // dos conexiones que se llamen parecido son indistinguibles.
+        const QString donde = c.base.isEmpty() ? c.servidor : c.base;
+        const QString comoSeLee =
+            c.nombre + (c.nombre == porDefecto
+                            ? QStringLiteral(" · ") + T(Txt::config_conexionPorDefecto)
+                            : QString());
+
+        auto* fila = new FilaAjuste(
+            comoSeLee,
+            QStringLiteral("%1 · %2  ·  %3")
+                .arg(c.motor, donde, T(Txt::config_conexionEscribible)),
+            escribible, m_dondeVanLasConexiones);
+        columna->addWidget(fila);
+
+        auto* otra = new FilaAjuste(QString(),
+                                    T(Txt::config_conexionProduccion_detalle),
+                                    produccion, m_dondeVanLasConexiones);
+        columna->addWidget(otra);
+    }
+}
+
+// Añadir una: nombre y cadena de conexión, por la misma puerta que la consola.
+void VistaConfiguracion::anadirUnaConexion() {
+    bool sigue = false;
+    const QString nombre = QInputDialog::getText(
+        this, T(Txt::config_anadirConexion), T(Txt::config_comoSeLlama),
+        QLineEdit::Normal, QString(), &sigue);
+    if (!sigue || nombre.trimmed().isEmpty()) return;
+
+    const QString cadena = QInputDialog::getText(
+        this, T(Txt::config_anadirConexion), T(Txt::config_cadenaDeConexion),
+        QLineEdit::Normal, QString(), &sigue);
+    if (!sigue || cadena.trimmed().isEmpty()) return;
+
+    // **Por `lemon db add`, no por un camino suyo.** Ahí dentro está lo de sacar
+    // la contraseña de la cadena y mandarla al Almacén, y lo de dejar la primera
+    // como la de por defecto. Dos caminos a lo mismo es uno de los dos
+    // quedandose corto.
+    Peticion p;
+    p.nombre = QStringLiteral("db");
+    p.argumentos = {QStringLiteral("add"), nombre.trimmed(), cadena.trimmed()};
+    const Respuesta r = OrdenesDeBase::atender(p);
+
+    if (!r.bien()) {
+        emit avisoPedido(r.texto);
+        return;
+    }
+    rehacerLasConexiones();
+    emit ajusteCambiado(QStringLiteral("db.connections"), QVariant());
+}
+
 void VistaConfiguracion::releerTodo() {
     for (auto it = m_interruptores.constBegin(); it != m_interruptores.constEnd(); ++it)
         it.value()->establecer(m_ajustes.activo(it.key()), /*avisando=*/false);
@@ -525,6 +649,7 @@ void VistaConfiguracion::releerTodo() {
     for (auto it = m_segmentados.constBegin(); it != m_segmentados.constEnd(); ++it)
         it.value()->elegir(m_ajustes.texto(it.key()), /*avisando=*/false);
 
+    rehacerLasConexiones();
     m_monitor->establecerTexto(textoDeMonitor());
     m_navegador->establecerTexto(textoDeNavegador());
     m_prefijo->establecerTexto(m_ajustes.texto(QStringLiteral("ps.prefix")));

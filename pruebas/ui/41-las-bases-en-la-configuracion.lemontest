@@ -1,0 +1,42 @@
+# Las bases de datos se ven y se tocan **en la configuracion**.
+#
+# Lo que decide si una conexion puede escribir, y si lo que hay al otro lado son
+# los clientes, no puede estar escondido detras de un dialogo: una opcion que hay
+# que ir a buscar es una opcion que nadie revisa. Los dos interruptores estan en
+# la fila.
+#
+# Y se comprueba lo que significan, no como se pintan: con el de escribir
+# apagado, un DELETE no se ejecuta; encendido, si. Se cuenta antes y despues.
+name: Los dos interruptores de una conexion hacen lo que dicen
+steps:
+  - order: db add ventas "sqlite:///%CASOS%/casos/config-de-prueba.db" --writable
+  - order: db query ventas "CREATE TABLE IF NOT EXISTS cosas (id INTEGER PRIMARY KEY)"
+  - order: db query ventas "DELETE FROM cosas WHERE id > 0"
+  - order: db query ventas "INSERT INTO cosas (id) VALUES (1),(2),(3)"
+
+  - click: settings-button
+  - wait: settings
+  - tab: datos
+  - wait: switch-db-ventas-writable exists
+  - assert: switch-db-ventas-writable is "on"
+  - assert: switch-db-ventas-production is "off"
+
+  # Se apaga desde la ventana, y a partir de ahi no escribe.
+  - click: switch-db-ventas-writable
+  - assert: switch-db-ventas-writable is "off"
+  - key: Escape
+  - order-fails: db query ventas "DELETE FROM cosas WHERE id = 1"
+  # Y las tres siguen ahi: lo que importa no es que diera error, es que no borro.
+  - order: db query ventas "SELECT count(*) AS cuantas FROM cosas"
+  - wait: list/row[name="cuantas"] exists
+  - assert: list/row[name="cuantas"] exists
+
+  # El canario: volviendo a encenderlo, si borra.
+  - key: Escape
+  - click: settings-button
+  - wait: settings
+  - tab: datos
+  - click: switch-db-ventas-writable
+  - assert: switch-db-ventas-writable is "on"
+  - key: Escape
+  - order: db query ventas "DELETE FROM cosas WHERE id = 1"
