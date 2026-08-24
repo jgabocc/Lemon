@@ -1338,6 +1338,9 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
     // Y lo que venga de un recurso caido, marcado. No escondido: lo que hay en
     // el servidor sigue ahi.
     marcarLoQueNoContesta(&r);
+    m_msDeLaUltimaBusqueda = r.msTardados;
+    m_consultaDeLaUltimaBusqueda = c.texto.trimmed();
+    ++m_cuantasBusquedas;
     // Una cuenta resuelta se apunta: al abrir Lemon sin escribir nada, lo
     // último que se calculó sigue ahí.
     if (r.hayCuenta)

@@ -313,6 +313,9 @@ CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
                    || p.verbo == QLatin1String("config")
                    || p.verbo == QLatin1String("fake-share")
                    || p.verbo == QLatin1String("policy")
+                   || p.verbo == QLatin1String("search-under")
+                   || p.verbo == QLatin1String("hotkey")
+                   || p.verbo == QLatin1String("order")
                    || p.verbo == QLatin1String("deny-read")
                    || p.verbo == QLatin1String("allow-read")
                    || p.verbo == QLatin1String("lang")) {

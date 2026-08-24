@@ -1,0 +1,84 @@
+# Rendimiento UI 5 — ir a configuracion y probar cada una de las configuraciones.
+#
+# Se recorren **las seis pestanas**, y en cada una que tiene interruptores se
+# pulsa uno de verdad -press y release sobre el widget, no una llamada a la
+# funcion- y se comprueba que cambia.
+#
+# Y despues viene lo que de verdad prueba esto: la pantalla se **rehace desde
+# los ajustes** y se vuelve a mirar. Un interruptor que solo se pintara volveria
+# a su sitio al reconstruirse, y las cinco ultimas lineas se caerian. Eso es lo
+# que separa «el interruptor se mueve» de «el ajuste quedo guardado», que es el
+# fallo que se repite: una prueba verde que mide la envoltura.
+#
+# El punto de partida se deja puesto desde la consola antes de abrir nada:
+# comprobar que algo «cambio» sin saber de donde venia no comprueba nada.
+#
+# Los interruptores elegidos no tocan el equipo. `startup.enabled` y
+# `windows.contextMenu` escriben en el registro de Windows de quien corre las
+# pruebas, y una prueba no deja huellas en la maquina ajena.
+name: Todas las pestanas de configuracion, y lo que se toca se guarda
+steps:
+  - config: sound.enabled true
+  - config: search.wildcards true
+  - config: ps.history true
+  - config: favorites.showOnOpen true
+  - config: windows.respectAssoc true
+
+  - click: settings-button
+  - wait: settings
+
+  - tab: general
+  - assert: switch-sound.enabled is "on"
+  - click: switch-sound.enabled
+  - assert: switch-sound.enabled is "off"
+
+  - tab: busqueda
+  - assert: switch-search.wildcards is "on"
+  - click: switch-search.wildcards
+  - assert: switch-search.wildcards is "off"
+
+  - tab: comandos
+  - assert: switch-ps.history is "on"
+  - click: switch-ps.history
+  - assert: switch-ps.history is "off"
+
+  - tab: favoritos
+  - assert: switch-favorites.showOnOpen is "on"
+  - click: switch-favorites.showOnOpen
+  - assert: switch-favorites.showOnOpen is "off"
+
+  - tab: windows
+  - assert: switch-windows.respectAssoc is "on"
+  - click: switch-windows.respectAssoc
+  - assert: switch-windows.respectAssoc is "off"
+
+  # La sexta pestana no tiene interruptores: lo suyo son las macros, y lo que
+  # tiene que estar es por donde se escribe una.
+  - tab: macros
+  - assert: macro-nueva visible
+
+  # ── y ahora, la vuelta ──────────────────────────────────────────────────
+  #
+  # `lang` rehace la pantalla de configuracion entera **leyendo los ajustes**, y
+  # de paso deja la ventana como estaba: sale de la configuracion el solo. Por
+  # eso aqui no hay ningun Escape -Escape con la configuracion ya cerrada cierra
+  # Lemon, y entonces lo de abajo no se veria-.
+  #
+  # Y volver a entrar por el engranaje es media prueba: rehacer la pantalla
+  # dejaba `m_config` en nulo y el engranaje **dejaba de abrir** hasta reiniciar,
+  # sin decir nada. Cambiar el idioma bastaba para quedarse sin configuracion.
+  - lang: es
+  - assert: settings not-visible
+  - click: settings-button
+  - wait: settings visible
+
+  - tab: general
+  - assert: switch-sound.enabled is "off"
+  - tab: busqueda
+  - assert: switch-search.wildcards is "off"
+  - tab: comandos
+  - assert: switch-ps.history is "off"
+  - tab: favoritos
+  - assert: switch-favorites.showOnOpen is "off"
+  - tab: windows
+  - assert: switch-windows.respectAssoc is "off"

@@ -2946,3 +2946,88 @@ which is one and belongs to nobody in particular. Now it leaves it as it was.
 |---|---|
 | unit tests | **556 green, 0 red** |
 | interface cases | **34**, 0 failed |
+
+## The five “UI performance” cases, as regressions
+
+They came from a hand-written test table, and they are the five journeys someone
+using Lemon actually takes. They live in `pruebas/ui`, 35 to 39, and run with
+all the others.
+
+| case | what it checks | takes |
+|---|---|---|
+| 35 | type more than five letters and answer within the ceiling | 54 ms |
+| 36 | star from the details panel, give it a short name, close | 89 ms |
+| 37 | and find it **by that name** | 106 ms |
+| 38 | see it when opening with the global hotkey | 91 ms |
+| 39 | the six settings tabs, and what you touch stays saved | 128 ms |
+
+### What it took, and why
+
+**`search-under: <ms>`**, which reads the number the searcher measured. A
+performance case that only checks the row appeared does not check performance,
+and that is the failure that keeps coming back. The verb also demands the number
+come from a search that **just happened, with something typed**: on opening,
+Lemon resolves the empty query —which is the favourites list— and without those
+two conditions a case would go green without a single keystroke. Both canaries
+were checked: reading the ceiling without searching fails, and reading it twice
+off one search fails too.
+
+**`hotkey: open|clipboard|capture`**, which queues the same `WM_HOTKEY` on the
+same message-only window Windows would. Really pressing Alt+Space is not
+possible in a suite: the combination reaches whoever has focus, and in a suite
+that is unknown. From there on the whole production path runs. If the hotkey
+never registered, the verb fails instead of staying quiet.
+
+**`order: <order> [args]`**, which sends an order through the console's door.
+Setting an alias in the window opens a modal dialog, and a modal dialog inside
+the suite leaves it waiting forever. It is not a shortcut underneath: it is the
+other half of the product, and `lemon fav alias` refuses a short name to
+anything that is not a favourite —which is exactly what makes case 36 prove the
+star really saved rather than merely painted—.
+
+**The `window` selector**, because closing Lemon **is** a step: Escape hides it,
+and a case that only looked at the list could not tell “it closed” from “still
+open”.
+
+**Switches and segmented controls, readable**: `switch-<key> is "on"`. Without
+that you could only check a switch is on screen, which is precisely what does
+not matter.
+
+### And paths, in one place
+
+`%TEMP%` and friends resolve once, before dispatching the verb, and `%CASOS%` is
+added: the folder next to the case file. A case cannot write this machine's temp
+path, and does not have to know it. Two copies of that same loop disappeared
+along the way.
+
+## Three real bugs found on the way
+
+**Seeding two folders erased the first.** The `ref` counter restarted at 1000 on
+every seed, and the table has a `UNIQUE(volume, ref)`: the second folder
+**replaced** the first row by row, with no error at all. It is the same bug that
+took out half of phase C. The counter no longer restarts.
+
+**Changing the language left Lemon with no settings.** `rehacerLaConfiguracion`
+threw away the old view and left `m_config` null; `abrirConfiguracion()`
+returned doing nothing, and the gear **stopped opening until a restart**, saying
+nothing. It had been there since the rebuild was written, and nobody caught it
+because no case re-entered the settings after rebuilding them. A company policy
+triggered it too, not just the language.
+
+**And the one that teaches the most.** On rebuilding, the old view's object name
+was cleared so `findChild` would not return it —that part was already there— but
+**not the names of what it contains**. `deleteLater` keeps it alive until the
+next turn of the loop, and meanwhile its switches kept answering by name;
+`findChild` returns the first match, which is the old one because it arrived
+first. Case 39 was clicking a switch on the dying view and reading its state:
+**green, measuring a corpse**. It surfaced through the canary —with `guardar()`
+made a no-op, the case stayed green— which is exactly what canaries are for.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests | **569 green, 0 red, 3 skipped without elevation** |
+| interface cases | **39**, 0 failed |
+| the three that have to fail | 3, and they fail |
+| the outbound-blocked suite | **could not be run**: it needs an administrator console, and this session has none |

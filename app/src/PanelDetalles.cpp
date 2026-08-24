@@ -277,6 +277,11 @@ void PanelDetalles::construir() {
         fila->addWidget(b);
         return b;
     };
+    // Con nombre, para que un caso pueda pulsarlos.
+    //
+    // Sin esto el panel de detalles es una superficie entera que ninguna prueba
+    // puede tocar: se ve, se comprueba que existe, y lo que hacen sus botones
+    // -marcar un favorito, mandar algo a la papelera- no lo prueba nadie.
     m_abrir = boton(BotonAccion::Dibujo::Abrir, T(Txt::detalle_abrir));
     m_verCarpeta = boton(BotonAccion::Dibujo::Carpeta,
                          T(Txt::detalle_verCarpeta));
@@ -284,6 +289,13 @@ void PanelDetalles::construir() {
     m_favorito = boton(BotonAccion::Dibujo::Estrella, T(Txt::detalle_anadirFavorito));
     m_papelera = boton(BotonAccion::Dibujo::Papelera, T(Txt::detalle_aLaPapelera));
     m_borrar = boton(BotonAccion::Dibujo::Borrar, T(Txt::detalle_borrar));
+    m_abrir->setObjectName(QStringLiteral("details-open"));
+    m_verCarpeta->setObjectName(QStringLiteral("details-folder"));
+    m_copiarRuta->setObjectName(QStringLiteral("details-copy"));
+    m_favorito->setObjectName(QStringLiteral("details-star"));
+    m_papelera->setObjectName(QStringLiteral("details-trash"));
+    m_borrar->setObjectName(QStringLiteral("details-delete"));
+
     fila->addStretch(1);
     cajaAcciones->addLayout(fila);
 

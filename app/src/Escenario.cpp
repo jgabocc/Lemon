@@ -18,6 +18,7 @@
 #include <QWheelEvent>
 #include <QWidget>
 
+#include "ControlesConfig.h"
 #include "ListaResultados.h"
 #include "ModeloResultados.h"
 #include "PieVentana.h"
@@ -170,6 +171,20 @@ bool Escenario::resolver(const QString& selector, Objetivo* fuera,
         return true;
     }
 
+    // `window` es la ventana misma, y lo que dice es si se ve.
+    //
+    // Hace falta porque cerrar Lemon **es** un paso: Escape la esconde, y un
+    // caso que solo mirara la lista no distinguiría «se cerró» de «sigue
+    // abierta con la lista puesta».
+    if (limpio == QLatin1String("window") || limpio == QLatin1String("ventana")) {
+        Objetivo o;
+        o.widget = m_ventana;
+        o.visible = m_ventana->isVisible();
+        o.texto = m_ventana->consulta();
+        if (fuera) *fuera = o;
+        return true;
+    }
+
     // `mode` no es un widget: es en qué modo está la ventana. Se resuelve como
     // un objetivo más para que `assert` y `read` no tengan que saber nada.
     if (limpio == QLatin1String("mode") || limpio == QLatin1String("modo")) {
@@ -275,6 +290,20 @@ bool Escenario::resolver(const QString& selector, Objetivo* fuera,
         o.texto = linea->text();
     } else if (auto* boton = qobject_cast<QAbstractButton*>(w)) {
         o.texto = boton->text();
+        // Un botón que se queda pulsado dice algo más que su rótulo.
+        o.elegido = boton->isCheckable() && boton->isChecked();
+    } else if (auto* llave = qobject_cast<Interruptor*>(w)) {
+        // **Un interruptor dice si está encendido, no cómo se pinta.**
+        //
+        // Sin esto un caso solo puede comprobar que el interruptor se ve, que
+        // es justo lo que no importa: lo que hay que poder comprobar es que
+        // pulsarlo lo cambia, y que al volver sigue como se dejó.
+        o.elegido = llave->encendido();
+        o.texto = llave->encendido() ? QStringLiteral("on")
+                                     : QStringLiteral("off");
+    } else if (auto* segmento = qobject_cast<Segmentado*>(w)) {
+        // Y un grupo de opciones dice cuál está elegida.
+        o.texto = segmento->elegido();
     }
 
     if (fuera) *fuera = o;

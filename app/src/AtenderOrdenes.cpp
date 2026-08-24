@@ -823,8 +823,27 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
 
         // Los dos verbos que necesitan el resto de Lemon, no solo la ventana.
         const QString junto = QFileInfo(caso.archivo).absolutePath();
-        const auto deFuera = [this, junto](const QString& verbo, const QString& valor,
+        const auto deFuera = [this, junto](const QString& verbo,
+                                           const QString& valorCrudo,
                                            QString* leido, QString* porque) {
+            // ── las rutas, en un solo sitio ──────────────────────────────
+            //
+            // `%TEMP%` y compania se resuelven aqui, y `%CASOS%` es la carpeta
+            // que hay junto al archivo del caso. Un caso no puede escribir la
+            // ruta del temporal de este equipo, y tampoco tiene que saberla.
+            QString valor = valorCrudo;
+            static const QRegularExpression deVariable(
+                QStringLiteral("%([A-Za-z_][A-Za-z0-9_]*)%"));
+            QRegularExpressionMatch mv;
+            while ((mv = deVariable.match(valor)).hasMatch()) {
+                const QString cual = mv.captured(1);
+                const QString con =
+                    cual.compare(QStringLiteral("CASOS"), Qt::CaseInsensitive) == 0
+                        ? QDir::toNativeSeparators(junto)
+                        : qEnvironmentVariable(cual.toLocal8Bit().constData());
+                valor.replace(mv.capturedStart(), mv.capturedLength(), con);
+            }
+
             if (verbo == QLatin1String("lang")) {
                 // Para poder comprobar la ventana en los dos idiomas.
                 Textos::establecerIdioma(valor.trimmed());
@@ -878,6 +897,105 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                                   : r.texto;
                     return false;
                 }
+                return true;
+            }
+            if (verbo == QLatin1String("search-under")) {
+                // Lo que tardo la ultima busqueda, contra un tope.
+                //
+                // Un caso de rendimiento que solo comprueba que la fila salio
+                // no comprueba el rendimiento. Este mira **el numero**, que es
+                // el mismo que promete `Lemon.md` §4.
+                const qint64 tope = valor.trimmed().toLongLong();
+                const qint64 tardo = msDeLaUltimaBusqueda();
+                *leido = QString::number(tardo);
+                if (tope <= 0) {
+                    *porque = QStringLiteral("search-under: <milisegundos>");
+                    return false;
+                }
+                // **Y el numero tiene que ser de una busqueda que acaba de
+                // pasar.** Un caso que comprueba el tope sin haber buscado
+                // saldria verde mirando el cero de fabrica o el numero del
+                // paso anterior: verde sin haber medido nada.
+                if (m_cuantasBusquedas == m_ultimaBusquedaMirada
+                    || m_cuantasBusquedas == 0) {
+                    *porque = QStringLiteral("no se ha buscado nada desde la "
+                                             "ultima vez que se miro el tope");
+                    return false;
+                }
+                // Y **con algo escrito**. Al abrir, Lemon resuelve la consulta
+                // vacia -que es la lista de favoritos-, y esa no es una
+                // busqueda: un caso que mirara el tope nada mas abrir saldria
+                // verde sin haber escrito una letra.
+                if (m_consultaDeLaUltimaBusqueda.isEmpty()) {
+                    *porque = QStringLiteral("lo ultimo que se resolvio fue la "
+                                             "consulta vacia, que no es una "
+                                             "busqueda");
+                    return false;
+                }
+                m_ultimaBusquedaMirada = m_cuantasBusquedas;
+                if (tardo > tope) {
+                    *porque = QStringLiteral("la busqueda tardo %1 ms y el tope "
+                                             "era %2")
+                                  .arg(tardo)
+                                  .arg(tope);
+                    return false;
+                }
+                return true;
+            }
+            if (verbo == QLatin1String("order")) {
+                // Una orden de la consola, por **la misma puerta** que la
+                // consola. No es un atajo por debajo: es la otra mitad del
+                // producto, y hay pasos -poner un alias- que en la ventana
+                // abren un dialogo modal que dejaria la suite esperando para
+                // siempre.
+                const QStringList trozos =
+                    valor.trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                if (trozos.isEmpty()) {
+                    *porque = QStringLiteral("order: <orden> [argumentos]");
+                    return false;
+                }
+                Peticion p;
+                p.nombre = trozos.first();
+                p.argumentos = trozos.mid(1);
+                const Respuesta r = atenderOrden(p);
+                *leido = r.texto;
+                if (r.codigo != salida::bien) {
+                    *porque = r.texto.isEmpty()
+                                  ? QStringLiteral("la orden fallo con codigo %1")
+                                        .arg(r.codigo)
+                                  : r.texto;
+                    return false;
+                }
+                return true;
+            }
+            if (verbo == QLatin1String("hotkey")) {
+                // Abrir Lemon **por el atajo global**, que es como se abre.
+                //
+                // Pulsar Alt+Espacio de verdad no se puede en una suite: la
+                // combinacion llega a quien tenga el foco, y quien lo tiene es
+                // el que corre las pruebas. Lo que hace este verbo es poner en
+                // la cola el mismo `WM_HOTKEY` que pondria Windows; de ahi para
+                // adelante corre el camino de produccion entero.
+                const QString cual = valor.trimmed().isEmpty()
+                                         ? QStringLiteral("open")
+                                         : valor.trimmed().toLower();
+                lemon::AtajoGlobal* quien =
+                    cual == QLatin1String("clipboard") ? m_atajoDelPortapapeles.get()
+                    : cual == QLatin1String("capture") ? m_atajoDeLaCaptura.get()
+                                                       : m_atajo.get();
+                if (!quien) {
+                    *porque = QStringLiteral("hotkey: open|clipboard|capture");
+                    return false;
+                }
+                // Un atajo que no llego a registrarse -porque otro programa lo
+                // tiene tomado- haria un caso verde que no probo nada.
+                if (!quien->dispararComoElSistema()) {
+                    *porque = QStringLiteral("el atajo %1 no esta registrado "
+                                             "en este equipo")
+                                  .arg(cual);
+                    return false;
+                }
+                *leido = quien->atajoActual();
                 return true;
             }
             if (verbo == QLatin1String("policy")) {
@@ -1000,14 +1118,7 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                     *porque = QStringLiteral("config: <clave> <valor>");
                     return false;
                 }
-                QString loQueVale = valor.trimmed().mid(hueco + 1).trimmed();
-                static const QRegularExpression deVariable2(
-                    QStringLiteral("%([A-Za-z_][A-Za-z0-9_]*)%"));
-                QRegularExpressionMatch mv2;
-                while ((mv2 = deVariable2.match(loQueVale)).hasMatch())
-                    loQueVale.replace(mv2.capturedStart(), mv2.capturedLength(),
-                                      qEnvironmentVariable(
-                                          mv2.captured(1).toLocal8Bit().constData()));
+                const QString loQueVale = valor.trimmed().mid(hueco + 1).trimmed();
 
                 Peticion p;
                 p.nombre = QStringLiteral("config");
@@ -1028,18 +1139,7 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 // Un simulacro aqui no probaria nada: lo que decide es Windows,
                 // y lo que hay que comprobar es que Lemon le hace caso. Se pone
                 // con `icacls`, que es lo que usaria un administrador.
-                // `%TEMP%\lo-que-sea` se entiende: un caso no puede escribir
-                // la ruta del temporal de este equipo, y tampoco tiene que
-                // saberla.
-                QString cual = valor.trimmed();
-                static const QRegularExpression deVariable(
-                    QStringLiteral("%([A-Za-z_][A-Za-z0-9_]*)%"));
-                QRegularExpressionMatch mv;
-                while ((mv = deVariable.match(cual)).hasMatch())
-                    cual.replace(mv.capturedStart(), mv.capturedLength(),
-                                 qEnvironmentVariable(
-                                     mv.captured(1).toLocal8Bit().constData()));
-
+                const QString cual = valor.trimmed();
                 const QString donde = QDir::isAbsolutePath(cual)
                                           ? cual
                                           : QDir(junto).filePath(cual);
@@ -1405,7 +1505,13 @@ bool AplicacionLemon::sembrarParaPruebas(const QString& carpeta, QString* porque
         return false;
     }
 
-    quint64 ref = 1000;
+    // **El contador no se reinicia entre siembras.**
+    //
+    // La tabla tiene un `UNIQUE(volumen, ref)`, y volviendo a empezar en 1000
+    // cada vez, la segunda carpeta sembrada **reemplazaba** a la primera fila
+    // por fila, sin error ninguno: el indice se quedaba con la ultima. Es el
+    // mismo fallo que se llevo media fase C por delante.
+    static quint64 ref = 1000;
     int cuantos = 0;
     for (const QFileInfo& f : d.entryInfoList(QDir::Files, QDir::Name)) {
         Entrada e;

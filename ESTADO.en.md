@@ -21,8 +21,8 @@ Over time it picked up things that were not in the plan and that are now part of
 what it is: running commands, a clipboard with memory, cropping the screen,
 installing tools, and choosing where each thing opens.
 
-**In numbers:** 49 test files with **556 tests** passing, 39 settings, 29
-console commands, 622 pieces of text in two languages, and 34 interface cases
+**In numbers:** 50 test files with **569 tests** passing, 39 settings, 29
+console commands, 622 pieces of text in two languages, and 39 interface cases
 that drive the real window —one per mode, plus 3 that have to fail—.
 
 ---
@@ -347,6 +347,15 @@ never yours— and sends it steps written in text files
 system mouse is not moved, so you can keep using the machine while they run.
 Elements are pointed at by name, never by position, and if a selector finds
 nothing the case fails.
+
+And five **performance and journey regression** cases, the ones that follow
+what someone using Lemon actually does: type a long search and get an answer
+within the ceiling, star a favourite from the details panel and give it a short
+name, find it by that name, see it when opening with the hotkey, and walk the
+six settings tabs checking that what you touch **stays saved**. The ceiling one
+reads the number the searcher measured, not the case's own clock, and demands it
+comes from a search that just happened with something typed: without that, a
+case would go green reading the factory zero.
 
 There is a case for each of the window's five modes, plus the settings panel,
 and three more in `pruebas/ui-rotos` that **have to fail**: those are the ones

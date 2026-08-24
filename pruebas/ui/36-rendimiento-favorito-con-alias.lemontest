@@ -1,0 +1,25 @@
+# Rendimiento UI 2 — buscar, marcar favorito desde detalles, ponerle alias, cerrar.
+#
+# Encadena lo que hace alguien de verdad: busca, abre los detalles, marca la
+# estrella, le pone un nombre corto y cierra la ventana. Cada paso se comprueba,
+# y la busqueda ademas contra su tope.
+#
+# **El alias se pone por la orden de consola a proposito.** En la ventana ese
+# paso abre un dialogo modal, y un dialogo modal dentro de la suite la deja
+# esperando para siempre. Es la misma puerta -`lemon fav alias`, la que niega el
+# alias a lo que no es favorito-, no un atajo por debajo.
+name: Rendimiento 2 - marcar un favorito y ponerle alias
+steps:
+  - seed: casos
+  - type: "prueba"
+  - wait: list/row[name="prueba.lemontxt"]
+  - search-under: 30
+  - click: list/row[name="prueba.lemontxt"]
+  - wait: details visible
+  - click: details-star
+  # Y queda marcado **de verdad**: si la estrella solo se pintara, `fav alias`
+  # contestaria que el alias es solo para favoritos y el caso se caeria aqui.
+  - order: fav alias %CASOS%\casos\prueba.lemontxt atajo
+  # Cerrar la ventana es el ultimo paso del caso, y se comprueba que cierra.
+  - key: Escape
+  - assert: window not-visible

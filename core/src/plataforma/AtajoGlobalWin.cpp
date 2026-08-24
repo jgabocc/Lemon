@@ -110,6 +110,13 @@ public:
 
     void avisar() { emit activado(); }
 
+    // El mismo mensaje que pone Windows, en la misma cola, a la misma ventana.
+    // Lo que corre a partir de aquí es el procedimiento de ventana de verdad.
+    bool dispararComoElSistema() override {
+        if (!m_hwnd || m_actual.isEmpty()) return false;
+        return ::PostMessageW(m_hwnd, WM_HOTKEY, kIdAtajo, 0) != FALSE;
+    }
+
 private:
     void crearVentana();
 

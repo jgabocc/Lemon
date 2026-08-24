@@ -392,7 +392,27 @@ void VentanaLemon::rehacerLaConfiguracion() {
     // la nueva se monta y `findChild` devuelve la vieja, que ya no se ve. Se
     // veia como una configuracion que «esta en la ventana, pero no se ve».
     vieja->setObjectName(QString());
+    // **Y a todo lo que lleva dentro.**
+    //
+    // Quitarle el nombre solo a ella no basta: `deleteLater` la deja viva hasta
+    // la siguiente vuelta del bucle, y mientras tanto sus hijos siguen
+    // contestando por su nombre. `findChild` devuelve el primero que encuentra,
+    // que es el de la vieja porque llego antes: una prueba pulsaba un
+    // interruptor de la pantalla que se estaba muriendo y leia su estado, no el
+    // de la nueva. Verde midiendo un cadaver.
+    const QList<QWidget*> dentro =
+        vieja->findChildren<QWidget*>(QString(), Qt::FindChildrenRecursively);
+    for (QWidget* w : dentro) w->setObjectName(QString());
     vieja->deleteLater();
+
+    // **Y se monta la nueva en el acto.**
+    //
+    // Sin esto, `m_config` se quedaba en nulo y `abrirConfiguracion()` volvia
+    // sin hacer nada: cambiabas el idioma -o llegaba una directiva- y el
+    // engranaje dejaba de abrir hasta reiniciar Lemon, sin decir nada. Estaba
+    // desde que se escribio el rehacer, y no lo cogia nadie porque ningun caso
+    // volvia a entrar en la configuracion despues de rehacerla.
+    prepararConfiguracion(m_ajustes);
 }
 
 void VentanaLemon::establecerModo(Modo modo) {

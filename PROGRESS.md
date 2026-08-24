@@ -3007,3 +3007,90 @@ de fallo que el aislamiento por archivo: estado compartido que se arrastra.
 |---|---|
 | pruebas unitarias | **556 verdes, 0 rojas** |
 | casos de interfaz | **34**, 0 con fallo |
+
+## Los cinco casos de «Rendimiento UI», como regresión
+
+Venían de una tabla de pruebas escrita a mano, y son los cinco recorridos que
+hace alguien que usa Lemon. Están en `pruebas/ui`, del 35 al 39, y corren con
+todos los demás.
+
+| caso | qué comprueba | tarda |
+|---|---|---|
+| 35 | escribir más de cinco letras y contestar dentro del tope | 54 ms |
+| 36 | marcar favorito desde detalles, ponerle alias, cerrar | 89 ms |
+| 37 | y buscarlo **por su alias** | 106 ms |
+| 38 | verlo al abrir con el atajo global | 91 ms |
+| 39 | las seis pestañas de configuración, y que lo tocado se guarde | 128 ms |
+
+### Lo que hizo falta, y por qué
+
+**`search-under: <ms>`**, que mira el número que midió el buscador. Un caso de
+rendimiento que solo comprueba que la fila salió no comprueba el rendimiento, y
+ese es el fallo que se repite. El verbo exige además que el número sea de una
+búsqueda **recién hecha y con algo escrito**: al abrir, Lemon resuelve la
+consulta vacía —que es la lista de favoritos— y sin esas dos condiciones un
+caso saldría verde sin haber tecleado una letra. Los dos canarios se
+comprobaron: mirar el tope sin buscar falla, y mirarlo dos veces con una sola
+búsqueda también.
+
+**`hotkey: open|clipboard|capture`**, que pone en la cola el mismo `WM_HOTKEY`
+sobre la misma ventana de mensajes que pondría Windows. Pulsar Alt+Espacio de
+verdad no se puede en una suite: la combinación llega a quien tenga el foco, y
+en una suite eso no se sabe. De ahí para adelante corre el camino de producción
+entero. Si el atajo no llegó a registrarse, el verbo falla en vez de callarse.
+
+**`order: <orden> [args]`**, que pasa una orden por la puerta de la consola.
+Poner un alias en la ventana abre un diálogo modal, y un diálogo modal dentro
+de la suite la deja esperando para siempre. No es un atajo por debajo: es la
+otra mitad del producto, y `lemon fav alias` le niega el alias a lo que no es
+favorito —que es justo lo que hace que el caso 36 compruebe que la estrella
+guardó de verdad y no solo se pintó—.
+
+**El selector `window`**, porque cerrar Lemon **es** un paso: Escape la esconde,
+y un caso que solo mirara la lista no distinguiría «se cerró» de «sigue
+abierta».
+
+**Los interruptores y los segmentados, legibles**: `switch-<clave> is "on"`. Sin
+eso solo se podía comprobar que un interruptor se ve, que es justo lo que no
+importa.
+
+### Y las rutas, en un solo sitio
+
+`%TEMP%` y compañía se resuelven una vez, antes de repartir el verbo, y se añade
+`%CASOS%`: la carpeta que hay junto al archivo del caso. Un caso no puede
+escribir la ruta del temporal de este equipo, y tampoco tiene que saberla. De
+paso desaparecieron dos copias de ese mismo bucle.
+
+## Tres fallos de verdad que salieron por el camino
+
+**Sembrar dos carpetas borraba la primera.** El contador de `ref` volvía a
+empezar en 1000 en cada siembra, y la tabla tiene un `UNIQUE(volumen, ref)`: la
+segunda carpeta **reemplazaba** a la primera fila por fila, sin error ninguno.
+Es el mismo fallo que se llevó media fase C por delante. Ahora el contador no se
+reinicia.
+
+**Cambiar el idioma dejaba a Lemon sin configuración.** `rehacerLaConfiguracion`
+tiraba la pantalla vieja y dejaba `m_config` en nulo; `abrirConfiguracion()`
+volvía sin hacer nada, y el engranaje **dejaba de abrir hasta reiniciar**, sin
+decir nada. Estaba desde que se escribió el rehacer, y no lo cogía nadie porque
+ningún caso volvía a entrar en la configuración después de rehacerla. Llegaba
+igual con una directiva de empresa, no solo con el idioma.
+
+**Y el que enseña más.** Al rehacer se le quitaba el nombre a la pantalla vieja
+para que `findChild` no la devolviera —eso ya estaba—, pero **no a lo que lleva
+dentro**. `deleteLater` la deja viva hasta la siguiente vuelta del bucle, y
+mientras tanto sus interruptores seguían contestando por su nombre; `findChild`
+devuelve el primero que encuentra, que es el de la vieja porque llegó antes. El
+caso 39 pulsaba un interruptor de la pantalla que se estaba muriendo y leía su
+estado: **verde midiendo un cadáver**. Se descubrió con el canario —dejando
+`guardar()` sin hacer nada, el caso seguía verde—, que es exactamente para lo
+que está el canario.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias | **569 verdes, 0 rojas, 3 saltadas sin elevación** |
+| casos de interfaz | **39**, 0 con fallo |
+| los tres que tienen que fallar | 3, y fallan |
+| la suite sin salida a internet | **no se pudo correr**: pide una consola de administrador, y esta sesión no la tiene |

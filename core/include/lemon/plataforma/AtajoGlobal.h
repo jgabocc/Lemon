@@ -33,6 +33,18 @@ public:
     // La combinación registrada ahora mismo, o vacío si no hay ninguna.
     QString atajoActual() const { return m_actual; }
 
+    // Disparar el atajo **como lo dispara el sistema**, para las pruebas.
+    //
+    // No es un atajo por debajo: en Windows pone en la cola el mismo
+    // `WM_HOTKEY` que pondría Windows, y a partir de ahí corre el
+    // procedimiento de ventana de verdad. Lo único que se salta es la
+    // traducción del teclado, que ninguna prueba puede gobernar —la
+    // combinación llega a quien tenga el foco, y en una suite eso no se sabe—.
+    //
+    // Devuelve `false` si no hay ninguna registrada: un disparo al aire sería
+    // un caso verde que no probó nada.
+    virtual bool dispararComoElSistema() = 0;
+
     // Un texto para el usuario, sin jerga, sobre lo que pasó.
     static QString explicar(Resultado r, const QString& atajo);
 
@@ -59,6 +71,11 @@ public:
     // Simula que otra aplicación ya tiene tomada esa combinación.
     void marcarComoTomado(const QString& atajo) { m_tomado = atajo; }
     void disparar() { if (!m_actual.isEmpty()) emit activado(); }
+    bool dispararComoElSistema() override {
+        if (m_actual.isEmpty()) return false;
+        emit activado();
+        return true;
+    }
 
 private:
     QString m_tomado;

@@ -1,0 +1,25 @@
+# Rendimiento UI 1 — escribir una busqueda de mas de cinco letras.
+#
+# Lo que se comprueba no es que la fila salga: es que sale **rapido**. Un caso de
+# rendimiento que solo mira si aparecio el resultado no comprueba el
+# rendimiento, y esa es la promesa de `Lemon.md` §4 -escribir se siente
+# instantaneo-.
+#
+# El tope es el de la promesa: 30 ms. `search-under` mira el numero que midio el
+# buscador, no el reloj del caso -que llevaria dentro el tiempo de la propia
+# herramienta-, y **exige que sea de una busqueda recien hecha**: sin eso, un
+# caso saldria verde mirando el cero de fabrica.
+#
+# Se siembran las dos carpetas de codigo del proyecto ademas de la de casos, que
+# son unos cientos de archivos con nombres de verdad. Lo que este caso cubre es
+# **la costura** -tecla, busqueda, fila en pantalla- dentro del tope; el
+# rendimiento con un indice grande de verdad lo mide `PruebaIndiceGrande`, que
+# trabaja con cientos de miles de filas y sin ventana por medio.
+name: Rendimiento 1 - escribir una busqueda larga es rapido
+steps:
+  - seed: casos
+  - seed: %CASOS%\..\..\core\src
+  - seed: %CASOS%\..\..\app\src
+  - type: "prueba"
+  - wait: list/row[name="prueba.lemontxt"]
+  - search-under: 30

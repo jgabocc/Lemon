@@ -273,6 +273,26 @@ public:
     void meterLasMacrosMarcadas(Resultados* r, const QString& texto) const;
     // Marca lo que vino de un recurso de red que ahora no contesta.
     void marcarLoQueNoContesta(Resultados* r) const;
+    // Cuánto tardó la última búsqueda. Es la promesa de `Lemon.md` §4 —escribir
+    // se siente instantáneo— y sin poder mirarla desde un caso, un caso de
+    // rendimiento solo puede comprobar que la fila salió, no que salió rápido.
+    qint64 m_msDeLaUltimaBusqueda = 0;
+    // Cuantas busquedas van, y cual fue la ultima que miro `search-under`.
+    // Sin esto, un caso que comprueba el tope **sin haber buscado** sale verde
+    // mirando el numero del caso anterior, o el cero de fabrica: verde midiendo
+    // la envoltura, que es el fallo que se repite.
+    qint64 m_cuantasBusquedas = 0;
+    qint64 m_ultimaBusquedaMirada = -1;
+    QString m_consultaDeLaUltimaBusqueda;
+
+public:
+    qint64 msDeLaUltimaBusqueda() const { return m_msDeLaUltimaBusqueda; }
+    qint64 cuantasBusquedas() const { return m_cuantasBusquedas; }
+    QString consultaDeLaUltimaBusqueda() const {
+        return m_consultaDeLaUltimaBusqueda;
+    }
+
+private:
     // Los patrones que no deben entrar al portapapeles (fase D2).
     void aplicarLosPatronesDelPortapapeles();
     // El motor de las unidades de red, si hay carpetas que mirar.

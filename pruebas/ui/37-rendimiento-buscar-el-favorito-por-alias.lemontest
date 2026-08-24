@@ -1,0 +1,31 @@
+# Rendimiento UI 3 — lo mismo que el 2, y despues buscarlo por su alias.
+#
+# Un alias sirve para escribir tres letras en vez del nombre entero. Lo que se
+# comprueba es eso: que escribiendo **el alias**, que no se parece al nombre del
+# archivo, sale el archivo. Y que sale igual de rapido.
+#
+# El canario esta en el propio caso: antes de poner el alias se comprueba que
+# «atajo» no encuentra nada. Si la busqueda por alias no funcionara, la ultima
+# linea fallaria; si encontrara el archivo por cualquier otro motivo, fallaria
+# la de antes.
+name: Rendimiento 3 - buscar el favorito por su alias
+steps:
+  - seed: casos
+  - type: "prueba"
+  - wait: list/row[name="prueba.lemontxt"]
+  - search-under: 30
+  - click: list/row[name="prueba.lemontxt"]
+  - wait: details visible
+  - click: details-star
+  # El canario: sin alias puesto, «atajo» no señala a nada.
+  #
+  # Se vuelve al campo antes de escribir: la estrella se lleva el foco, y las
+  # teclas van a donde este el foco, como en la ventana de verdad.
+  - click: search
+  - type: "atajo"
+  - assert: list/row[name="prueba.lemontxt"] not-exists
+  - order: fav alias %CASOS%\casos\prueba.lemontxt atajo
+  - click: search
+  - type: "atajo"
+  - wait: list/row[name="prueba.lemontxt"]
+  - search-under: 30

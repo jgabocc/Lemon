@@ -1,0 +1,34 @@
+# Rendimiento UI 4 — el favorito se ve al abrir Lemon con el atajo.
+#
+# Abrir con Alt+Espacio y encontrarse lo de siempre delante es media promesa del
+# producto: sin escribir nada, lo marcado esta ahi.
+#
+# El atajo se dispara **por donde lo dispara Windows**: `hotkey` pone en la cola
+# el mismo `WM_HOTKEY` sobre la misma ventana de mensajes, y de ahi para
+# adelante corre el camino de produccion entero. Pulsar la combinacion de verdad
+# no se puede en una suite: llega a quien tenga el foco, y en una suite eso no
+# se sabe.
+#
+# El canario: se apaga `favorites.showOnOpen` al final y la lista se queda
+# vacia. Si el caso pasara por cualquier otra razon, esa ultima linea fallaria.
+name: Rendimiento 4 - al abrir con el atajo esta el favorito
+steps:
+  - config: favorites.showOnOpen true
+  - seed: casos
+  - type: "prueba"
+  - wait: list/row[name="prueba.lemontxt"]
+  - click: list/row[name="prueba.lemontxt"]
+  - click: details-star
+  - key: Escape
+  - assert: window not-visible
+  # Y ahora se abre como se abre de verdad, sin escribir nada.
+  - hotkey: open
+  - wait: window visible
+  - assert: window is ""
+  - wait: list/row[name="prueba.lemontxt"] exists
+  # El canario, por el mismo camino.
+  - config: favorites.showOnOpen false
+  - key: Escape
+  - hotkey: open
+  - wait: window visible
+  - assert: list/row[name="prueba.lemontxt"] not-exists

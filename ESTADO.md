@@ -21,8 +21,8 @@ Con el tiempo se le fueron sumando cosas que no estaban en el plan y que hoy son
 parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
 pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
-**En números:** 49 archivos de pruebas con **556 pruebas** que pasan, 39 opciones
-de configuración, 29 órdenes de consola, 622 textos en dos idiomas, y 34 casos de
+**En números:** 50 archivos de pruebas con **569 pruebas** que pasan, 39 opciones
+de configuración, 29 órdenes de consola, 622 textos en dos idiomas, y 39 casos de
 interfaz que manejan la ventana de verdad —uno por cada modo, más 3 que tienen
 que fallar—.
 
@@ -357,6 +357,15 @@ un selector no encuentra nada el caso falla.
 Hay un caso por cada uno de los cinco modos de la ventana, más la
 configuración, y tres más en `pruebas/ui-rotos` que **tienen que fallar**: son
 los que comprueban que la herramienta no se calla.
+
+Y cinco de **regresión de rendimiento y de recorrido**, que son los que sigue
+alguien que usa Lemon de verdad: escribir una búsqueda larga y que conteste
+dentro del tope, marcar un favorito desde los detalles y ponerle un nombre
+corto, buscarlo por ese nombre, encontrarlo al abrir con el atajo, y recorrer
+las seis pestañas de configuración comprobando que lo que se toca **queda
+guardado**. El del tope mira el número que midió el buscador, no el reloj del
+caso, y exige que sea de una búsqueda recién hecha con algo escrito: sin eso,
+un caso saldría verde mirando el cero de fábrica.
 
 Cada ejecución deja un reporte HTML de una página, con los fallos arriba y
 abiertos, y capturas del paso que falló y del anterior. Se guardan las veinte
