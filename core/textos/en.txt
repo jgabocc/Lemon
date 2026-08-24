@@ -695,3 +695,5 @@ config.macros = Macros
 cli.noSeMurio = The previous test Lemon did not close in time; what follows may come from it.
 macro.ningunaCorriendo = No macro is running, and there is no window to talk to.
 macro.hayQueConceder = This macro asks for {cuales} and has not been granted it. Open Lemon, run it once and grant it on the screen: the console does not grant.
+verbo.run = Runs a PowerShell command
+macro.sinPuente = There is nothing here to run commands with.

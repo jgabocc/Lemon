@@ -249,6 +249,15 @@ public:
     AnfitrionDeMacro& anfitrionDeMacros() const;
     mutable std::unique_ptr<AnfitrionDeMacro> m_anfitrion;
 
+    // `lemon.run`: la salida a Windows, por el puente que ya existe.
+    // El comando que una macro tiene lanzado, si hay alguno. Es lo que Escape
+    // tiene que cancelar antes de matar la macro: si no, se queda corriendo en
+    // Windows sin nadie que lo pare.
+    qint64 m_comandoDeLaMacro = 0;
+
+    bool correrDesdeLaMacro(const QString& comando, QJsonObject* resultado,
+                            QString* porque);
+
     bool atenderVerboDeMacro(const QString& verbo, const QJsonObject& args,
                              QJsonValue* valor, QString* porque);
     // Las macros marcadas con la estrella, en su propio grupo.

@@ -455,6 +455,7 @@ la siguiente.
 | ~~**2.5**~~ **Hecha** | La pestaña de configuración y el editor. | ~~Se crea, se prueba, se edita y se borra una macro sin salir de Lemon.~~ Cuatro casos de interfaz. `PROGRESS.md`. |
 | ~~**2.6**~~ **Hecha** | `lemon macro` en la línea de órdenes, con `--json`. | ~~Todo lo de la ventana se puede hacer desde una consola.~~ Y **sin ventana**. `PROGRESS.md`. |
 | ~~**2.7**~~ **Hecha** | Cuatro o cinco macros de ejemplo que vienen puestas, apagadas. | ~~Alguien que instala Lemon puede leer una, entenderla y cambiarla.~~ Cinco, en los dos idiomas. `PROGRESS.md`. |
+| ~~**2.8**~~ **Hecha** | `run`, la salida a PowerShell. Va la última: es todo el riesgo junto. | ~~Una macro con `run` no se ejecuta sin que alguien haya visto la pantalla y concedido; reeditar vuelve a preguntar; `Escape` corta igual que corta un comando.~~ Cuatro casos de interfaz. `PROGRESS.md`. |
 
 ---
 
@@ -510,10 +511,10 @@ Escribirlo importa tanto como lo otro.
    corriendo.** Ver §11.3 aquí abajo, que lo desarrolla entero. Es la única
    excepción a «clic fuera descarta la sesión», y por eso está escrita también en
    `Lemon.md` §2.1.
-4. **¿`lemon.ejecutar` entra ya, o en 2.8?** Es lo que hace que las macros
-   «lleguen a Windows», que es la idea entera, y es también todo el riesgo junto.
-   Dejarlo para el final permite tener las macros seguras funcionando antes de
-   abrir esa puerta.
+4. ~~¿`lemon.ejecutar` entra ya, o en 2.8?~~ **En la 2.8, la última.** Hecho.
+   Dejarlo para el final permitió tener las macros seguras funcionando antes de
+   abrir esa puerta, y el caso que lo probó encontró que `Escape` cortaba la
+   macro y **dejaba el comando corriendo en Windows**. `PROGRESS.md`.
 
 ---
 

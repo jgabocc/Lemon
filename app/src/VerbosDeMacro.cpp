@@ -13,9 +13,14 @@
 // The verbs no longer live here: they live in `AnfitrionDeMacro`, which is what
 // lets the console serve them **with no graphical session**. What is left here
 // is what only the window can supply.
+#include <QEventLoop>
+#include <QTimer>
+
 #include "AnfitrionDeMacro.h"
 #include "AplicacionLemon.h"
 #include "VentanaLemon.h"
+#include "VistaComandos.h"
+#include "lemon/PuentePowerShell.h"
 #include "lemon/Textos.h"
 
 namespace lemon {
@@ -61,11 +66,96 @@ AnfitrionDeMacro& AplicacionLemon::anfitrionDeMacros() const {
             if (!yo->m_ventana || !yo->m_ventana->isVisible()) return false;
             return yo->preguntarDesdeLaMacro(cual, args, elegido);
         };
+        voces.ejecutar = [yo](const QString& comando, QJsonObject* resultado,
+                              QString* porque) {
+            return yo->correrDesdeLaMacro(comando, resultado, porque);
+        };
 
         m_anfitrion = std::make_unique<AnfitrionDeMacro>(piezas, std::move(voces));
     }
     m_anfitrion->establecerPermisos(m_permisosDeLaMacro);
     return *m_anfitrion;
+}
+
+}  // namespace lemon
+
+namespace lemon {
+
+// `lemon.run` desde la ventana: por el puente de PowerShell que ya existe.
+//
+// **No se monta nada nuevo** (`MACROS.md` §5): el mismo puente, la misma sesion
+// de comandos con su salida en vivo y sus barras, y **Escape corta igual que
+// corta un comando** -porque es un comando-.
+//
+// Se espera aqui a que acabe: `lemon.run(...)` es una llamada, y una llamada
+// devuelve. La macro esta en otro proceso, asi que esperar no congela nada suyo.
+bool AplicacionLemon::correrDesdeLaMacro(const QString& comando,
+                                         QJsonObject* resultado, QString* porque) {
+    asegurarElPuente();
+    if (!m_puente) {
+        *porque = T(Txt::macro_sinPuente);
+        return false;
+    }
+
+    // La sesion tarda un momento en estar lista, y una macro no tiene por que
+    // saberlo: se espera aqui. Sin esto, la primera `lemon.run` de una sesion
+    // recien abierta falla con «la sesion no esta lista» y la segunda funciona,
+    // que es de los fallos que nadie consigue reproducir.
+    if (!m_puente->listo()) {
+        QEventLoop listo;
+        const auto c = connect(m_puente.get(), &PuentePowerShell::listoCambio,
+                               &listo, [&](bool bien) { if (bien) listo.quit(); });
+        QTimer::singleShot(15000, &listo, &QEventLoop::quit);
+        if (!m_puente->listo()) listo.exec();
+        disconnect(c);
+    }
+
+    const qint64 id = m_puente->ejecutar(comando);
+    if (id == 0) {
+        *porque = T(Txt::aviso_sesionNoLista);
+        return false;
+    }
+
+    // Se ve mientras corre. Una macro que llega a Windows y no ensena lo que
+    // hace es lo contrario de lo que pide la quinta regla.
+    if (m_ventana) {
+        m_ventana->comandos()->empezarComando(id, comando);
+        m_ventana->establecerModo(VentanaLemon::Modo::EnSesion);
+    }
+
+    m_comandoDeLaMacro = id;
+
+    QString salida;
+    int codigo = 0;
+    qint64 cuanto = 0;
+    bool cortado = false, acabo = false;
+
+    QEventLoop espera;
+    const auto c1 = connect(m_puente.get(), &PuentePowerShell::linea, &espera,
+                            [&](qint64 cual, Flujo, const QString& texto) {
+                                if (cual != id) return;
+                                if (!salida.isEmpty()) salida += QLatin1Char('\n');
+                                salida += texto;
+                            });
+    const auto c2 = connect(m_puente.get(), &PuentePowerShell::termino, &espera,
+                            [&](qint64 cual, int c, qint64 ms, bool cancelado) {
+                                if (cual != id) return;
+                                codigo = c;
+                                cuanto = ms;
+                                cortado = cancelado;
+                                acabo = true;
+                                espera.quit();
+                            });
+    if (!acabo) espera.exec();
+    disconnect(c1);
+    disconnect(c2);
+    m_comandoDeLaMacro = 0;
+
+    resultado->insert(QStringLiteral("code"), codigo);
+    resultado->insert(QStringLiteral("output"), salida);
+    resultado->insert(QStringLiteral("ms"), cuanto);
+    resultado->insert(QStringLiteral("cancelled"), cortado);
+    return true;
 }
 
 }  // namespace lemon

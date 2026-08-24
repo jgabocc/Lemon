@@ -1,0 +1,20 @@
+# Escape corta un `lemon.run` **igual que corta un comando**, porque es un
+# comando: el mismo puente, la misma sesion, la misma tecla.
+#
+# Sin esto, Escape mataba el proceso de la macro y el comando seguia corriendo
+# alla abajo -treinta segundos de `Start-Sleep` que nadie podia parar-, con
+# Lemon esperandolos. La quinta regla no permite eso.
+#
+# La tecla se pone en el reloj **antes** de lanzar la macro: mientras Lemon
+# espera al comando esta dentro de un bucle anidado, y el guion, que va por
+# debajo, no puede dar el paso siguiente hasta que ese bucle vuelva. Una persona
+# pulsa Escape igual.
+#
+# Y el tope de cinco segundos del `wait` es la prueba de verdad: si el comando
+# no se cancelara, Lemon estaria treinta segundos sin volver y esto fallaria.
+name: Escape corta lo que una macro lanzo a Windows
+steps:
+  - permissions: allow
+  - key: Escape --later 2500
+  - macro-start: -- requires: run\nlemon.run("Start-Sleep -Seconds 30")
+  - wait: footer contains "Macro cut"

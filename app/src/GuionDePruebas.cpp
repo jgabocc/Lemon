@@ -134,6 +134,14 @@ Caso GuionDePruebas::leerTexto(const QString& texto, const QString& archivo,
                 resto.remove(par.first);
             }
 
+            static const QRegularExpression deLuego(
+                QStringLiteral("--later\\s+(\\d+)"));
+            const QRegularExpressionMatch ml = deLuego.match(resto);
+            if (ml.hasMatch()) {
+                p.masTardeMs = ml.captured(1).toInt();
+                resto.remove(ml.capturedStart(), ml.capturedLength());
+            }
+
             static const QRegularExpression deTope(
                 QStringLiteral("--timeout\\s+(\\d+)"));
             const QRegularExpressionMatch mt = deTope.match(resto);
@@ -268,7 +276,9 @@ CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
 
         QString porque;
         if (p.verbo == QLatin1String("key")) {
-            ph.bien = escenario.tecla(p.valor, &porque);
+            ph.bien = p.masTardeMs > 0
+                          ? escenario.teclaMasTarde(p.valor, p.masTardeMs, &porque)
+                          : escenario.tecla(p.valor, &porque);
         } else if (p.verbo == QLatin1String("type")) {
             ph.bien = escenario.escribir(p.valor, &porque);
         } else if (p.verbo == QLatin1String("click")) {

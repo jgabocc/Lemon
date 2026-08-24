@@ -111,9 +111,12 @@ void PruebaVerbos::laTablaLemonEsExactamenteElCatalogo() {
                             .arg(deMas.join(QStringLiteral(", ")))));
     QCOMPARE(hay, debe);
 
-    // `run` no está: es la salida de emergencia y llega en 2.8 (`MACROS.md` §11).
-    QVERIFY(!hay.contains(QStringLiteral("run")));
-    QVERIFY(!hay.contains(QStringLiteral("ejecutar")));
+    // `run` **si** esta desde la 2.8: es la salida a Windows, y va la ultima a
+    // proposito porque es todo el riesgo junto. Que este en la tabla no quiere
+    // decir que una macro pueda usarlo: su permiso no se concede nunca en
+    // silencio, y eso se comprueba aparte.
+    QVERIFY(hay.contains(QStringLiteral("run")));
+    QVERIFY(hay.contains(QStringLiteral("ejecutar")));
     // Ni `api`, que es la fase de APIs.
     QVERIFY(!hay.contains(QStringLiteral("api")));
 }

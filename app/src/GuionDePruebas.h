@@ -42,6 +42,14 @@ struct Paso {
     bool conControl = false;
     bool conMayusculas = false;
     int topeMs = 0;    // de `wait`
+    // De `key`: la tecla llega **dentro de N milisegundos**, no ahora.
+    //
+    // Hace falta cuando lo que se va a probar deja a Lemon dentro de un bucle
+    // de eventos anidado -una macro que espera a un comando de Windows-. Ahi el
+    // guion no puede seguir dando pasos, porque su propio hilo esta debajo; una
+    // tecla puesta antes en el reloj llega igual, que es exactamente lo que
+    // hace una persona.
+    int masTardeMs = 0;
 };
 
 struct Caso {

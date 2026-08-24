@@ -80,6 +80,8 @@ public:
     bool clic(const QString& selector, bool doble, bool conControl, bool conMayus,
               QString* porque);
     bool tecla(const QString& combinacion, QString* porque);
+    // La misma tecla, pero dentro de N milisegundos y sin esperar aquí.
+    bool teclaMasTarde(const QString& combinacion, int cuandoMs, QString* porque);
     bool escribir(const QString& texto, QString* porque);
     bool rodar(const QString& selector, int cuanto, QString* porque);
 

@@ -1,6 +1,7 @@
 #include "Escenario.h"
 
 #include <QApplication>
+#include <QPointer>
 #include <QLineEdit>
 #include <QLabel>
 #include <QAbstractButton>
@@ -328,6 +329,34 @@ bool Escenario::clic(const QString& selector, bool doble, bool conControl,
 
     pulsarRaton(donde, punto, mods, doble);
     QApplication::processEvents();
+    return true;
+}
+
+// La tecla, dentro de un rato y sin esperarla aqui.
+//
+// Es lo unico que deja probar lo que pasa **mientras Lemon esta ocupado**: una
+// macro que lanzo un comando a Windows deja el hilo dentro de un bucle de
+// eventos anidado, y el guion, que va por debajo, no puede dar el paso
+// siguiente hasta que ese bucle vuelva. Una tecla puesta en el reloj llega
+// igual, que es exactamente lo que hace una persona cuando se cansa de esperar.
+bool Escenario::teclaMasTarde(const QString& combinacion, int cuandoMs,
+                              QString* porque) {
+    int tecla = 0;
+    int mods = 0;
+    if (!leerCombinacion(combinacion, &tecla, &mods)) {
+        if (porque)
+            *porque = QStringLiteral("«%1» no es una combinación").arg(combinacion);
+        return false;
+    }
+
+    QPointer<VentanaLemon> ventana(m_ventana);
+    QTimer::singleShot(cuandoMs, m_ventana, [ventana, tecla, mods] {
+        if (!ventana) return;
+        QWidget* donde = QApplication::focusWidget();
+        if (!donde || !ventana->isAncestorOf(donde)) donde = ventana;
+        pulsarTecla(donde, static_cast<Qt::Key>(tecla),
+                    static_cast<Qt::KeyboardModifiers>(mods));
+    });
     return true;
 }
 

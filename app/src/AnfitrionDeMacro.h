@@ -74,6 +74,12 @@ public:
         // `ask` y `pick_file`. Devuelve falso si no hay respuesta: la macro
         // recibe `nil`.
         std::function<bool(const QString&, const QJsonObject&, QString*)> preguntar;
+        // `run`: la salida a Windows. Bloquea hasta que el comando acaba o
+        // alguien lo corta, y devuelve `{code, output, cancelled}`.
+        //
+        // Va por el puente de PowerShell que ya existe, con su salida en vivo y
+        // sus barras: no se monta nada nuevo (`MACROS.md` §5).
+        std::function<bool(const QString&, QJsonObject*, QString*)> ejecutar;
     };
 
     AnfitrionDeMacro(Piezas piezas, Voces voces);

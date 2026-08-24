@@ -1,0 +1,10 @@
+# Con `run` una macro alcanza Windows de verdad.
+#
+# Va por el puente de PowerShell que ya existe, con su salida en vivo y sus
+# barras: no se monta nada nuevo. Lo que se comprueba aqui es que **sale de
+# Lemon y vuelve con lo que dijo Windows**, no que el verbo exista.
+name: Una macro con run ejecuta de verdad y trae la salida
+steps:
+  - permissions: allow
+  - macro: -- requires: run\nlocal r = lemon.run("Write-Output limon") return r.output
+  - wait: footer contains "limon"

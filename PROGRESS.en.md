@@ -2444,3 +2444,74 @@ translated.
 | unit tests, with outbound traffic cut | **503 green, 0 red** |
 | interface cases | **26**, one new, **0 failed** |
 | what the five examples add to the executable | **10.5 KB** |
+
+---
+
+## Phase 2.8 — `run`, the way out to PowerShell
+
+It comes last on purpose: with this a macro reaches **all of Windows**, and it is
+all the risk in one place.
+
+    local r = lemon.run("Get-Service Spooler")
+    -- r.code, r.output, r.ms, r.cancelled
+
+It goes through the PowerShell bridge that already exists, with its live output
+and its progress bars, and it shows in the command session while it runs. Nothing
+new was built: a macro that reaches Windows and does not show what it is doing is
+the opposite of the fifth rule.
+
+### What did not move
+
+- **Its own permission**, `run`, with a different warning when granting it: the
+  screen has treated it apart since 2.3 —warning icon and an extra sentence— and
+  it still has the button that does **not** grant selected to begin with.
+- **Never in silence.** Granting is for **that** macro: the key is a digest of
+  its code, so changing one line asks again. There is a case for it.
+- **A visible symbol** in the results row and now in the macros list too, the
+  same one in both places.
+- The console does not grant either, with a window or without one.
+
+### The fault the Escape case found
+
+`Escape` cut the macro and **left the command running in Windows**. Thirty
+seconds of `Start-Sleep` nobody could stop, with Lemon waiting for them inside an
+event loop. The macro died; the work carried on.
+
+Now Escape cancels whatever the macro has launched first, and then cuts the
+macro. It cuts *the way it cuts a command*, which is what §5 asks for, because it
+is a command.
+
+And a smaller one: **the first `lemon.run` of a freshly opened session failed**
+with "the session is not ready". The session takes a moment to start and a macro
+has no reason to know that; now it waits. It is one of those faults nobody
+manages to reproduce, because the second time it works.
+
+### Two things from the test tool
+
+1. **The harness could not press a key while Lemon was busy.** When a macro waits
+   for a command, the thread is inside a nested loop and the script —which sits
+   below it on the same stack— cannot take the next step until that loop returns.
+   Now a key can be put **on the clock**: `key: Escape --later 2500`. It arrives
+   all the same, which is exactly what a person does.
+
+2. **And the case came out green having checked nothing.** The first version
+   waited for `footer contains "cut"`, and the footer already said "Escape cuts
+   it" the whole time: it passed in **8 ms**, before the macro had even started.
+   It is the failure mode this document says to go looking for in every phase, and
+   this time it turned up while writing the test. With the whole phrase —"Macro
+   cut"— it takes 2,709 ms, which is the real time.
+
+   And it has a canary: switching the cancellation off on purpose, the case fails
+   after **30,671 ms**. That difference —2.7 s against 30.7 s— is the proof that
+   what gets cancelled is the command and not just the macro.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests, with outbound traffic cut | **503 green, 0 red** |
+| interface cases | **30**, four new, **0 failed** |
+| `lemon.run` round trip, session already open | **954 ms** |
+| Escape on a 30 s command | **2,709 ms** (without the fix: 30,671) |
+
+With this the whole of phase 2 is closed: from 2.1 to 2.8.

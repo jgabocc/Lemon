@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTextStream>
+#include <QTimer>
 
 #include "AnfitrionDeMacro.h"
 #include "Guardadas.h"
@@ -19,6 +20,7 @@
 #include "lemon/Ajustes.h"
 #include "lemon/Buscador.h"
 #include "lemon/Indice.h"
+#include "lemon/PuentePowerShell.h"
 #include "lemon/Textos.h"
 
 namespace lemon {
@@ -215,6 +217,63 @@ int macroSinVentana(const Peticion& orden, bool enJson, bool* hecho) {
         fuera() << QStringLiteral("[%1/%2] %3").arg(hechos).arg(total).arg(que)
                 << QLatin1Char('\n');
         fuera().flush();
+    };
+
+    // `lemon.run` sin ventana: el mismo puente de PowerShell, con la salida
+    // por donde mira quien lanzo esto. Lo que no hay aqui es sesion que ensenar,
+    // asi que las lineas salen tal cual.
+    PuentePowerShell ps;
+    voces.ejecutar = [&ps](const QString& comando, QJsonObject* resultado,
+                           QString* porque) {
+        if (!ps.enMarcha() && !ps.arrancar()) {
+            *porque = T(Txt::macro_sinPuente);
+            return false;
+        }
+        // La sesion tarda un momento en estar lista; sin esperarla, el primer
+        // comando se pierde y la macro cree que corrio.
+        if (!ps.listo()) {
+            QEventLoop listo;
+            QObject::connect(&ps, &PuentePowerShell::listoCambio, &listo,
+                             [&](bool bien) { if (bien) listo.quit(); });
+            QTimer::singleShot(15000, &listo, &QEventLoop::quit);
+            if (!ps.listo()) listo.exec();
+        }
+
+        const qint64 id = ps.ejecutar(comando);
+        if (id == 0) {
+            *porque = T(Txt::aviso_sesionNoLista);
+            return false;
+        }
+
+        QString salida;
+        int codigo = 0;
+        qint64 cuanto = 0;
+        bool cortado = false;
+
+        QEventLoop espera;
+        QObject::connect(&ps, &PuentePowerShell::linea, &espera,
+                         [&](qint64 cual, Flujo, const QString& texto) {
+                             if (cual != id) return;
+                             if (!salida.isEmpty()) salida += QLatin1Char('\n');
+                             salida += texto;
+                             fuera() << texto << QLatin1Char('\n');
+                             fuera().flush();
+                         });
+        QObject::connect(&ps, &PuentePowerShell::termino, &espera,
+                         [&](qint64 cual, int c, qint64 ms, bool cancelado) {
+                             if (cual != id) return;
+                             codigo = c;
+                             cuanto = ms;
+                             cortado = cancelado;
+                             espera.quit();
+                         });
+        espera.exec();
+
+        resultado->insert(QStringLiteral("code"), codigo);
+        resultado->insert(QStringLiteral("output"), salida);
+        resultado->insert(QStringLiteral("ms"), cuanto);
+        resultado->insert(QStringLiteral("cancelled"), cortado);
+        return true;
     };
 
     AnfitrionDeMacro anfitrion(piezas, std::move(voces));

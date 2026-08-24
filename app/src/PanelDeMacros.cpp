@@ -183,7 +183,13 @@ void PanelDeMacros::repintarLaLista() {
         h->setContentsMargins(0, 0, 0, 0);
         h->setSpacing(8);
 
-        auto* nombre = new QLabel(m.nombre, fila);
+        // Una que borra o que llega a Windows **se distingue a simple
+        // vista**, con el mismo simbolo que la marca en la fila de resultados.
+        auto* nombre = new QLabel(
+            m.esDeLasQuePreguntan()
+                ? QStringLiteral("\u26a0  ") + m.nombre
+                : m.nombre,
+            fila);
         nombre->setObjectName(QStringLiteral("macro-nombre-") + m.id);
         nombre->setFont(Fuentes::interfaz(13));
         h->addWidget(nombre, 1);

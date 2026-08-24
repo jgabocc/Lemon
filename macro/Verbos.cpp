@@ -87,6 +87,13 @@ const QList<DefinicionVerbo>& catalogoDeVerbos() {
         {"pick_file", "elegir_archivo", Permiso::Ninguno, 0, 1},
 
         // ── favoritos y alias — permiso: favorites ──────────────────────
+        // ── la salida a Windows ──────────────────────────────────
+        //
+        // Con esto una macro alcanza **todo Windows**, y es todo el riesgo
+        // junto. Por eso llega el ultimo, por eso tiene permiso propio y por eso
+        // ese permiso no se concede nunca en silencio (`MACROS.md` §6).
+        {"run", "ejecutar", Permiso::Ejecutar, 1, 1},
+
         {"add_favorite", "anadir_favorito", Permiso::Favoritos, 1, 2},
         {"remove_favorite", "quitar_favorito", Permiso::Favoritos, 1, 1},
     };

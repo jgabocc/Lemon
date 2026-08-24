@@ -1,0 +1,14 @@
+# Conceder es para **esa** macro, no para su nombre.
+#
+# Cambiar una macro cambia su identidad, y lo concedido no viaja con ella. Sin
+# esto, conceder `run` una vez seria conceder para siempre lo que se escribiera
+# despues en ese archivo, que es exactamente la puerta trasera que §6 cierra.
+name: Reeditar una macro vuelve a preguntar por los permisos
+steps:
+  # Se concede una vez, y corre.
+  - permissions: allow
+  - macro: -- requires: read\nreturn 2+2
+  - wait: footer contains "4"
+  # La misma macro, con una linea mas: ya no es la misma, y vuelve a preguntar.
+  - permissions: deny
+  - macro-fails: -- requires: read\n-- una linea mas\nreturn 2+2

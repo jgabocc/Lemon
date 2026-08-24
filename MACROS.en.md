@@ -462,6 +462,7 @@ to the next.
 | ~~**2.5**~~ **Done** | The settings tab and the editor. | ~~A macro is created, tried, edited and deleted without leaving Lemon.~~ Four interface cases. `PROGRESS.en.md`. |
 | ~~**2.6**~~ **Done** | `lemon macro` on the command line, with `--json`. | ~~Everything from the window can be done from a console.~~ And **with no window**. `PROGRESS.en.md`. |
 | ~~**2.7**~~ **Done** | Four or five example macros that ship, turned off. | ~~Someone who installs Lemon can read one, understand it and change it.~~ Five, in both languages. `PROGRESS.en.md`. |
+| ~~**2.8**~~ **Done** | `run`, the way out to PowerShell. It comes last: it is all the risk in one place. | ~~A macro with `run` does not run without somebody having seen the screen and granted it; re-editing asks again; `Escape` cuts it the way it cuts a command.~~ Four interface cases. `PROGRESS.en.md`. |
 
 ---
 
@@ -519,10 +520,10 @@ Writing it down matters as much as the rest.
    running.** See §11.3 below, which develops it in full. It is the only
    exception to "a click outside discards the session", and that is why it is
    also written in `Lemon.en.md` §2.1.
-4. **Does `lemon.run` go in now, or in 2.8?** It is what makes macros "reach
-   Windows", which is the whole idea, and it is also all the risk in one place.
-   Leaving it for last allows having the safe macros working before that door is
-   opened.
+4. ~~Does `lemon.run` go in now, or in 2.8?~~ **In 2.8, the last one.** Done.
+   Leaving it for last allowed having the safe macros working before that door
+   was opened, and the case that tested it found that `Escape` cut the macro and
+   **left the command running in Windows**. `PROGRESS.en.md`.
 
 ---
 

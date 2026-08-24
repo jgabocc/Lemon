@@ -2428,3 +2428,75 @@ comprueba:
 | pruebas unitarias, con la salida cortada | **503 verdes, 0 rojas** |
 | casos de interfaz | **26**, uno nuevo, **0 con fallo** |
 | lo que los cinco ejemplos añaden al ejecutable | **10,5 KB** |
+
+---
+
+## Fase 2.8 — `run`, la salida a PowerShell
+
+Va la última a propósito: con esto una macro alcanza **todo Windows**, y es todo
+el riesgo junto.
+
+    local r = lemon.run("Get-Service Spooler")
+    -- r.code, r.output, r.ms, r.cancelled
+
+Va por el puente de PowerShell que ya existe, con su salida en vivo y sus barras,
+y se ve en la sesión de comandos mientras corre. No se montó nada nuevo: una
+macro que llega a Windows y no enseña lo que hace es lo contrario de la quinta
+regla.
+
+### Lo que no se movió
+
+- **Permiso propio**, `run`, con aviso distinto al concederlo: la pantalla ya lo
+  trataba aparte desde la 2.3 —icono de advertencia y una frase de más—, y sigue
+  con el botón que **no** concede elegido de entrada.
+- **Nunca en silencio.** Conceder es para **esa** macro: la clave es el resumen
+  de su código, así que cambiar una línea vuelve a preguntar. Hay caso para eso.
+- **Símbolo visible** en la fila de resultados y ahora también en la lista de
+  macros, el mismo en los dos sitios.
+- Desde la consola tampoco se concede, ni con ventana ni sin ella.
+
+### El fallo que encontró el caso de Escape
+
+`Escape` cortaba la macro y **dejaba el comando corriendo en Windows**. Treinta
+segundos de `Start-Sleep` que nadie podía parar, con Lemon esperándolos dentro de
+un bucle de eventos. La macro moría; el trabajo seguía.
+
+Ahora Escape cancela primero lo que la macro tenga lanzado y después corta la
+macro. Corta *igual que corta un comando*, que es lo que pide §5, porque es un
+comando.
+
+Y un segundo, más pequeño: **la primera `lemon.run` de una sesión recién abierta
+fallaba** con «la sesión no está lista». La sesión tarda un momento en arrancar y
+una macro no tiene por qué saberlo; ahora se espera. Es de los fallos que nadie
+consigue reproducir, porque la segunda vez funciona.
+
+### Dos cosas de la herramienta de pruebas
+
+1. **El arnés no podía pulsar una tecla mientras Lemon estaba ocupado.** Cuando
+   una macro espera a un comando, el hilo está dentro de un bucle anidado y el
+   guion —que va por debajo en la misma pila— no puede dar el paso siguiente
+   hasta que ese bucle vuelva. Ahora una tecla se puede poner **en el reloj**:
+   `key: Escape --later 2500`. Llega igual, que es exactamente lo que hace una
+   persona.
+
+2. **Y el caso salió verde sin comprobar nada.** La primera versión esperaba
+   `footer contains "cut"`, y el pie ya decía «Escape cuts it» todo el rato: pasó
+   en **8 ms**, antes incluso de que la macro arrancara. Es el modo de fallo que
+   este documento manda buscar en cada fase, y esta vez apareció escribiendo la
+   prueba. Con la frase entera —«Macro cut»— tarda 2 709 ms, que es el tiempo
+   real.
+
+   Y tiene canario: apagando la cancelación a propósito, el caso falla a los
+   **30 671 ms**. Esa diferencia —2,7 s contra 30,7 s— es la prueba de que lo que
+   se cancela es el comando y no solo la macro.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias, con la salida cortada | **503 verdes, 0 rojas** |
+| casos de interfaz | **30**, cuatro nuevos, **0 con fallo** |
+| `lemon.run` de ida y vuelta, sesión ya abierta | **954 ms** |
+| Escape sobre un comando de 30 s | **2 709 ms** (sin el arreglo: 30 671) |
+
+Con esto la fase 2 queda cerrada entera: de la 2.1 a la 2.8.

@@ -391,6 +391,22 @@ bool AnfitrionDeMacro::atender(const QString& verbo, const QJsonObject& args,
         return true;
     }
 
+    // ── la salida a Windows ─────────────────────────────────────────────
+    //
+    // Aqui una macro alcanza todo Windows. Lo unico que separa esto de
+    // cualquier cosa es el permiso, y ese permiso no se concede nunca en
+    // silencio: la comprobacion de arriba ya rebota si no esta concedido.
+    if (nombre == QLatin1String("run")) {
+        if (!m_voces.ejecutar) {
+            *porque = T(Txt::macro_sinPuente);
+            return false;
+        }
+        QJsonObject resultado;
+        if (!m_voces.ejecutar(comoTexto(args, 1), &resultado, porque)) return false;
+        *valor = resultado;
+        return true;
+    }
+
     // ── favoritos ───────────────────────────────────────────────────────
     if (nombre == QLatin1String("add_favorite")) {
         const QString ruta = comoTexto(args, 1);

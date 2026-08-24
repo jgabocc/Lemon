@@ -1674,6 +1674,18 @@ bool AplicacionLemon::hayMacroCorriendo() const {
 
 bool AplicacionLemon::cortarLaMacro() {
     if (!hayMacroCorriendo()) return false;
+
+    // **Y lo que la macro haya lanzado a Windows, tambien.**
+    //
+    // Sin esto, Escape mataba el proceso de la macro y el comando seguia
+    // corriendo alla abajo: treinta segundos de `Start-Sleep` que nadie podia
+    // parar, con Lemon esperandolos. Escape corta un `lemon.run` **igual que
+    // corta un comando**, porque es un comando (`MACROS.md` §5).
+    if (m_puente && m_comandoDeLaMacro != 0) {
+        m_puente->cancelar(m_comandoDeLaMacro);
+        m_comandoDeLaMacro = 0;
+    }
+
     m_macro->cortar();
     return true;
 }

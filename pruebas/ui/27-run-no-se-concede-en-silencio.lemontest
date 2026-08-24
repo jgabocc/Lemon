@@ -1,0 +1,18 @@
+# `run` es la salida a Windows: con esto una macro alcanza todo el sistema.
+#
+# Por eso tiene permiso propio, y por eso **no se concede nunca en silencio**.
+# Si esto fallara, cualquier macro podria ejecutar lo que quisiera sin que nadie
+# hubiera visto una pantalla.
+name: Una macro con run no corre si nadie lo concede
+steps:
+  # Diciendo que no, no corre.
+  - permissions: deny
+  - macro-fails: -- requires: run\nlocal r = lemon.run("Write-Output hola") return r.output
+  # Y se distingue a simple vista en la lista de macros.
+  - macro-save: peligrosa||-- La que llega a Windows\n-- requires: run\nreturn 1
+  - click: settings-button
+  - wait: settings
+  - tab: macros
+  - wait: macro-nombre-peligrosa
+  - assert: macro-nombre-peligrosa contains "⚠"
+  - assert: macro-permisos-peligrosa contains "run"
