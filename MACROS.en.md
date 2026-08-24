@@ -505,6 +505,29 @@ Writing it down matters as much as the rest.
 
 ---
 
+### And it now exists: the network and databases
+
+The above was written when neither existed. Both do now, in the same shape: **the
+macro asks, Lemon does**, and the permission is declared with its list.
+
+    -- requires: net(api.example.com), db(sales)
+
+    local r = lemon.api.run("create-customer", { environment = "staging" })
+    local rows = lemon.db.query("sales", "SELECT id, name FROM customers")
+    local shape = lemon.db.schema("sales", "customers")
+
+Both forms work —`lemon.db.query` and `lemon.db_query`— and lead to the same
+place.
+
+**With no list you reach nowhere.** Bare `net` reaches no domain and bare `db`
+enters no database: a permission that does not say where is a permission to go
+anywhere, and one of those databases holds the customers.
+
+Writes obey the same rules as the console: if the connection is not writable, the
+macro does not write either; an `UPDATE` or a `DELETE` with no `WHERE` never
+runs, whoever asks; and against production the connection's name has to be passed
+in `confirm`. A macro asking does not make it something else.
+
 ## 11. What has to be decided before starting
 
 1. ~~Lua or JavaScript?~~ **Lua.** Decided, and noted as the fourth dependency in

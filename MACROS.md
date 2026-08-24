@@ -495,6 +495,30 @@ Escribirlo importa tanto como lo otro.
 
 ---
 
+### Y ya existe: la red y las bases de datos
+
+Lo de arriba se escribió cuando ninguna de las dos existía. Ahora existen las
+dos, con la misma forma: **la macro pide, Lemon hace**, y el permiso se declara
+con su lista.
+
+    -- requires: net(api.ejemplo.com), db(ventas)
+
+    local r = lemon.api.run("crear-cliente", { environment = "staging" })
+    local filas = lemon.db.query("ventas", "SELECT id, nombre FROM clientes")
+    local que = lemon.db.schema("ventas", "clientes")
+
+Las dos formas valen —`lemon.db.query` y `lemon.db_query`— y llevan al mismo
+sitio.
+
+**Sin lista no se llega a ninguna parte.** `net` a secas no alcanza ningún
+dominio y `db` a secas no entra en ninguna base: un permiso sin decir a dónde es
+un permiso para ir a cualquier sitio, y en una de esas bases están los clientes.
+
+Y las escrituras respetan las mismas reglas que la consola: si la conexión no es
+escribible, la macro tampoco escribe; un `UPDATE` o un `DELETE` sin `WHERE` no se
+ejecuta nunca, lo pida quien lo pida; y contra producción hay que pasar el nombre
+de la conexión en `confirm`. Que lo pida una macro no la convierte en otra cosa.
+
 ## 11. Lo que hay que decidir antes de empezar
 
 1. ~~¿Lua o JavaScript?~~ **Lua.** Decidido, y anotado como la cuarta dependencia

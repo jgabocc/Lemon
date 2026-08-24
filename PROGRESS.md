@@ -3119,3 +3119,75 @@ administrativo del propio equipo—. Es la primera vez que la suite entera corre
 | la suite con la salida cortada | **570 verdes, 0 rojas**, 2 saltadas y dichas |
 | casos de interfaz | **39**, 0 con fallo |
 | los tres que tienen que fallar | 3, y fallan |
+
+## Y una corrección, que es de las que hay que escribir
+
+Dos pruebas del portapapeles fallaron con la salida cortada. Se aisló la
+variable —lo mismo sin bloquear nada— y fallaban igual, así que **no era el
+cortafuegos**. Hasta ahí, bien.
+
+Lo que estuvo mal fue la conclusión: se dio por hecho que la culpa era de la
+plataforma `offscreen` y se pusieron dos saltos con esa razón escrita. Lo que se
+había demostrado era «no es el cortafuegos», no «es `offscreen`». Una prueba de
+la fase F escrita después —que usa el mismo vigilante del portapapeles— pasó sin
+problemas con `offscreen`, y eso tiró la explicación abajo.
+
+Quitados los dos saltos, la suite pasa entera con `offscreen` y con la salida
+cortada: **609 verdes, 0 rojas, 0 saltadas**. La causa más probable era el
+proceso del puente de SQL que se quedaba colgado —`terminate()` sobre el hilo
+que lee la entrada dejaba el bloqueo tomado—, arreglado después por otro camino:
+tres llamadas esperando veinte segundos cada una dejan el bucle de eventos
+ocupado un minuto largo, y ahí dentro pasa cualquier cosa.
+
+Se deja escrito porque el fallo tiene nombre y es el mismo de siempre: **un salto
+con una razón que no se comprobó es una prueba verde que no prueba nada**, con el
+agravante de que la razón escrita hace que nadie vuelva a mirar.
+
+## Fase G — las bases de datos
+
+| | |
+|---|---|
+| `lemon db add\|list\|rm\|default\|test\|refresh\|schema\|query` | funcionando **sin ventana** |
+| `lemon.db.query` y `lemon.db.schema` | permiso `db` **con lista de conexiones** |
+| cortar | mata la sesión en el servidor; sin servidor, corta el proceso |
+| el esquema | cacheado; **jamás los datos** |
+| las tablas | se buscan por nombre de tabla **y de columna** |
+| la configuración | pestaña propia, con los dos interruptores en la fila |
+
+**Lo que no se probó y no se da por probado**: `pg_cancel_backend`,
+`KILL QUERY` y `KILL` contra un servidor de verdad. Está escrito, está comentado
+y pide un PostgreSQL, un MySQL y un SQL Server para comprobarse. Contra SQLite lo
+que se prueba es el camino entero menos esa última llamada.
+
+Medido: 3 096 ms sin cortar contra 900 ms cortando; cien mil elementos aplanados
+en menos de 500 ms; `lemon-sql.exe` tarda 911 ms en abrir un SQLite local —casi
+todo arranque de Qt y carga del controlador—.
+
+## Fase F — las peticiones a APIs
+
+| | |
+|---|---|
+| `lemon api list\|run\|rm\|env\|cred` | funcionando **sin ventana**, con el código de salida del estado HTTP |
+| entornos, juegos de cabeceras, peticiones | N de cada uno, en la configuración |
+| cookies y JWT | `@cookie:` y `@jwt:`; el token se pega en el proceso que sale |
+| verbos destructivos | preguntan; contra producción hay que **escribir el nombre del entorno** |
+| la respuesta | árbol en la lista de siempre, filtrable, con Escape que corta |
+| el cruce con D2 | una credencial resuelta **no entra en absoluto** al portapapeles |
+
+Probado contra una API de verdad además del servidor local:
+`GET https://puntochevere.com/api/bcv/tasa` contesta 200 en 978 ms y 135 bytes, y
+el árbol se ve.
+
+El caso del verbo destructivo **no** está entre los casos de interfaz: pide un
+servidor HTTP de verdad y la ventana no puede levantar uno —`QTcpServer` está en
+la lista de lo prohibido, y con razón—. Está en `PruebaApi`, comprobando los
+bytes que llegaron al servidor, que es más fuerte que mirar un mensaje.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias | **609 verdes, 0 rojas, 0 saltadas** |
+| con la salida cortada | **609 verdes, 0 rojas, 0 saltadas** |
+| casos de interfaz | **43**, 0 con fallo |
+| los tres que tienen que fallar | 3, y fallan |

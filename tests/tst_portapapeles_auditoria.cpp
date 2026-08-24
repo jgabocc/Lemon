@@ -32,6 +32,8 @@
 
 #include "lemon/Portapapeles.h"
 #include "VigilanteDelPortapapeles.h"
+#include "lemon/Credenciales.h"
+#include "lemon/PeticionesGuardadas.h"
 #include "lemon/PatronesReservados.h"
 #include "lemon/RegistroDeAcciones.h"
 #include "prueba.h"
@@ -233,25 +235,73 @@ private slots:
     // Se pone en el portapapeles de verdad, con el formato de verdad que usa
     // Windows —el mismo que ponen los gestores de contraseñas—, y se comprueba
     // que **no queda ni rastro**: ni en la cola ni en el registro.
+    // **El cruce con la fase F.** Copiar un trozo de la respuesta de una API es
+    // normal, y una respuesta es de los sitios donde mas probable es que haya un
+    // token dentro. Si lo copiado **es** el valor de una credencial del Almacen,
+    // no entra: ni se encola, ni se apunta.
+    void unaCredencialResueltaNoEntraEnAbsoluto() {
+        RegistroDeAcciones& r = RegistroDeAcciones::elDelProceso();
+        r.establecerEncendido(true);
+
+        Credenciales::guardar(QStringLiteral("api-de-prueba"),
+                              QStringLiteral("token-secretisimo-77214-abcdef"));
+        Peticion_API p;
+        p.nombre = QStringLiteral("la-mia");
+        p.verbo = QStringLiteral("GET");
+        p.direccion = QStringLiteral("https://ejemplo.com");
+        p.jwt = QStringLiteral("api-de-prueba");
+        QVERIFY(PeticionesGuardadas::poner(p));
+
+        Portapapeles cola;
+        VigilanteDelPortapapeles vigilante(cola);
+        vigilante.establecerAuditar(true);
+        vigilante.arrancar();
+
+        // **El canario, primero.** Una copia corriente por el mismo camino tiene
+        // que llegar a la cola: sin esto, un vigilante que no se enterara de
+        // nada dejaria verde todo lo de abajo.
+        QApplication::clipboard()->setText(QStringLiteral("algo corriente 4471"));
+        QElapsedTimer esperando;
+        esperando.start();
+        while (cola.cuantos() == 0 && esperando.elapsed() < 3000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        QVERIFY2(cola.cuantos() == 1,
+                 "el vigilante no vio ni una copia corriente: la prueba no "
+                 "prueba nada");
+
+        // Y ahora el token, dentro de un texto como el que alguien copiaria.
+        QApplication::clipboard()->setText(
+            QStringLiteral("Authorization: Bearer token-secretisimo-77214-abcdef"));
+        esperando.restart();
+        while (esperando.elapsed() < 800)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+
+        // No entro en la cola.
+        QCOMPARE(cola.cuantos(), 1);
+
+        // Ni en el registro: **ni una linea**. Apuntar que existio seria
+        // contestarle que si a quien dijo que eso no existe para nadie.
+        QString todo;
+        for (const QString& archivo : r.archivos()) {
+            QFile f(archivo);
+            if (f.open(QIODevice::ReadOnly)) todo += QString::fromUtf8(f.readAll());
+        }
+        QVERIFY2(!todo.contains(QStringLiteral("token-secretisimo")),
+                 qPrintable(todo));
+        // Y tampoco su resumen, que es lo que se apunta de lo que si entra.
+        const QString resumen = RegistroDeAcciones::resumenDe(
+            QStringLiteral("Authorization: Bearer token-secretisimo-77214-abcdef")
+                .toUtf8());
+        QVERIFY2(!todo.contains(resumen), qPrintable(todo));
+
+        Credenciales::borrar(QStringLiteral("api-de-prueba"));
+    }
+
     void loReservadoNoGeneraNiLinea() {
 #ifndef Q_OS_WIN
         QSKIP("el formato reservado es de Windows");
 #else
-    // **Sin sesion grafica no hay portapapeles del sistema.**
-    //
-    // La plataforma `offscreen` de Qt trae un portapapeles propio, en memoria,
-    // que no avisa de los cambios: `dataChanged` no llega nunca y el vigilante
-    // no ve nada. No es un fallo de Lemon -que siempre corre con sesion- ni de
-    // la prueba: es que ahi no hay que vigilar. Se dice y se salta, en vez de
-    // quedar roja y hacer creer que el vigilante se estropeo.
-    //
-    // La suite con la salida cortada -`sin-internet.ps1`- corre asi, y es la
-    // unica que lo hace.
-    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
-        QSKIP("el portapapeles de «offscreen» no avisa de los cambios: esta "
-              "prueba pide una sesion grafica de verdad");
-
-        RegistroDeAcciones& r = RegistroDeAcciones::elDelProceso();
+            RegistroDeAcciones& r = RegistroDeAcciones::elDelProceso();
         r.establecerEncendido(true);
 
         Portapapeles cola;

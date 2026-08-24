@@ -1,5 +1,8 @@
 #include "VigilanteDelPortapapeles.h"
 
+#include "lemon/Conexiones.h"
+#include "lemon/Credenciales.h"
+#include "lemon/PeticionesGuardadas.h"
 #include "lemon/RegistroDeAcciones.h"
 
 #include <QApplication>
@@ -72,6 +75,34 @@ bool VigilanteDelPortapapeles::esReservado() {
 #endif
 }
 
+// ¿Esto es el valor de una credencial que Lemon conoce?
+//
+// Se compara con el valor entero, no por trozos: un token es una cadena larga y
+// buscar pedazos suyos dentro de un texto normal daría falsos positivos que
+// harían que la gente aprendiera a ignorar el aviso.
+//
+// **Y no se apunta nada.** Apuntar que existió sería contestarle que sí a quien
+// dijo que eso no existe para nadie. La regla 7 no admite matices.
+bool VigilanteDelPortapapeles::llevaUnaCredencial(const QString& texto) const {
+    if (texto.trimmed().size() < 8) return false;   // nada corto es un token
+
+    QStringList cuales;
+    for (const Peticion_API& p : PeticionesGuardadas::todas()) {
+        if (!p.credencial.isEmpty()) cuales.append(p.credencial);
+        if (!p.jwt.isEmpty()) cuales.append(p.jwt);
+    }
+    for (const Conexion& c : Conexiones::todas())
+        if (!c.credencial.isEmpty()) cuales.append(c.credencial);
+    cuales.removeDuplicates();
+
+    for (const QString& nombre : cuales) {
+        const QString valor = Credenciales::leer(nombre);
+        if (valor.trimmed().size() < 8) continue;
+        if (texto.contains(valor)) return true;
+    }
+    return false;
+}
+
 void VigilanteDelPortapapeles::arrancar() {
     if (m_enMarcha) return;
     if (QClipboard* p = QApplication::clipboard()) {
@@ -115,6 +146,22 @@ void VigilanteDelPortapapeles::alCambiarElPortapapeles() {
     // reservado está diciendo «esto no existe para nadie», y apuntar que existió
     // sería contestarle que sí. La regla 7 no admite matices.
     if (esReservado()) return;
+
+    // ── el cruce con la fase F: una credencial resuelta no entra ────────
+    //
+    // Copiar un trozo de la respuesta de una API es normal, y una respuesta es
+    // de los sitios donde más probable es que haya un token dentro. Si lo que se
+    // va a guardar **es** el valor de una credencial del Almacén, no entra: ni
+    // se encola, ni se apunta, ni se resume.
+    //
+    // Solo se miran las credenciales que Lemon conoce por su nombre —las de las
+    // peticiones guardadas y las de las conexiones—, no el Almacén entero: leer
+    // todas las contraseñas del equipo en cada copia sería peor que el problema
+    // que resuelve.
+    if (llevaUnaCredencial(texto)) {
+        emit seBloqueo();
+        return;
+    }
 
     // Los patrones, **antes de encolar y en memoria**.
     //

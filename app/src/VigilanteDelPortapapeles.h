@@ -49,6 +49,10 @@ public:
     // comprobarlo desde las pruebas.
     static bool esReservado();
 
+    // ¿Lo que se va a guardar es el valor de una credencial que Lemon conoce?
+    // Si lo es, **no entra en absoluto**: ni se encola, ni se apunta.
+    bool llevaUnaCredencial(const QString& texto) const;
+
 signals:
     // Se bloqueó algo. Lemon lo dice **en el pie**, en lenguaje llano y **sin
     // nombrar el patrón**: decirle a quien copió «esto parece una tarjeta» le

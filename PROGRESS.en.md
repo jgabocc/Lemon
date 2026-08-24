@@ -3057,3 +3057,75 @@ machine's own administrative share—. It is the first time the whole suite runs
 | the outbound-blocked suite | **570 green, 0 red**, 2 skipped and named |
 | interface cases | **39**, 0 failed |
 | the three that have to fail | 3, and they fail |
+
+## And a correction, of the kind worth writing down
+
+Two clipboard tests failed with outbound traffic blocked. The variable was
+isolated —the same run without blocking anything— and they failed just the same,
+so **it was not the firewall**. So far, so good.
+
+What was wrong was the conclusion: Qt's `offscreen` platform was assumed to be at
+fault and two skips were added with that reason written in. What had been shown
+was "it is not the firewall", not "it is `offscreen`". A phase F test written
+later —using the very same clipboard watcher— passed happily under `offscreen`,
+and that knocked the explanation down.
+
+With both skips removed, the whole suite passes under `offscreen` and with the
+way out cut: **609 green, 0 red, 0 skipped**. The most likely cause was the SQL
+bridge process that used to hang —`terminate()` on the thread reading stdin left
+the input lock taken— fixed later by another route: three calls waiting twenty
+seconds each leave the event loop busy for a good minute, and anything can happen
+in there.
+
+It is written down because the failure has a name and it is the usual one: **a
+skip with a reason that was never checked is a green test that proves nothing**,
+made worse by the fact that the written reason stops anyone looking again.
+
+## Phase G — databases
+
+| | |
+|---|---|
+| `lemon db add\|list\|rm\|default\|test\|refresh\|schema\|query` | working **without the window** |
+| `lemon.db.query` and `lemon.db.schema` | `db` permission **with a connection list** |
+| cancelling | kills the session on the server; with no server, kills the process |
+| the schema | cached; **never the data** |
+| tables | searched by table name **and by column name** |
+| settings | its own tab, both switches on the row |
+
+**What was not tested and is not claimed as tested**: `pg_cancel_backend`,
+`KILL QUERY` and `KILL` against a real server. It is written, it is commented,
+and checking it needs a PostgreSQL, a MySQL and a SQL Server. Against SQLite what
+is proven is the whole path minus that last call.
+
+Measured: 3,096 ms uncut against 900 ms cut; a hundred thousand items flattened
+in under 500 ms; `lemon-sql.exe` takes 911 ms to open a local SQLite —almost all
+of it Qt startup and driver loading—.
+
+## Phase F — API requests
+
+| | |
+|---|---|
+| `lemon api list\|run\|rm\|env\|cred` | working **without the window**, exit code from the HTTP status |
+| environments, header sets, requests | N of each, in the settings |
+| cookies and JWT | `@cookie:` and `@jwt:`; the token is pasted in the process that goes out |
+| destructive verbs | they ask; against production you must **type the environment's name** |
+| the response | a tree in the same list, filterable, Escape cuts it |
+| the D2 crossing | a resolved credential **never enters** the clipboard |
+
+Tested against a real API besides the local server:
+`GET https://puntochevere.com/api/bcv/tasa` answers 200 in 978 ms and 135 bytes,
+and the tree shows.
+
+The destructive-verb case is **not** among the interface cases: it needs a real
+HTTP server and the window cannot host one —`QTcpServer` is on the forbidden
+list, and rightly so—. It lives in `PruebaApi`, checking the bytes that reached
+the server, which is stronger than looking at a message.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests | **609 green, 0 red, 0 skipped** |
+| with the way out cut | **609 green, 0 red, 0 skipped** |
+| interface cases | **43**, 0 failed |
+| the three that have to fail | 3, and they fail |
