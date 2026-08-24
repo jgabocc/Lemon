@@ -46,6 +46,7 @@ public:
         Macro,         // corrió una macro
         Portapapeles,  // entró algo al portapapeles
         Consulta,      // se preguntó algo a una base de datos
+        Peticion,      // se disparó una petición a una API
     };
 
     // Dónde vive. Junto al índice, en la carpeta de datos.

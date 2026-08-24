@@ -21,6 +21,7 @@
 #include <QTextStream>
 
 #include "lemon/Ajustes.h"
+#include "OrdenesDeApi.h"
 #include "OrdenesDeBase.h"
 #include "SinVentana.h"
 #include "lemon/Ordenes.h"
@@ -457,8 +458,11 @@ int main(int argc, char** argv) {
             // servidor es otro proceso. En un agente de integracion continua es
             // donde mas vale poder preguntarle algo a una base sin instalar un
             // cliente entero.
-            if (orden.nombre == QLatin1String("db")) {
-                respuesta = OrdenesDeBase::atender(orden);
+            if (orden.nombre == QLatin1String("db")
+                || orden.nombre == QLatin1String("api")) {
+                respuesta = orden.nombre == QLatin1String("api")
+                                ? OrdenesDeApi::atender(orden)
+                                : OrdenesDeBase::atender(orden);
                 if (enJson) {
                     salidaNormal()
                         << QString::fromUtf8(QJsonDocument(respuesta.aJson())

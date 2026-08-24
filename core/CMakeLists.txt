@@ -78,6 +78,7 @@ add_library(lemon-core STATIC
   src/PatronesReservados.cpp
   src/Conexiones.cpp
   src/Peticiones.cpp
+  src/PeticionesGuardadas.cpp
   src/ReglasDeEscritura.cpp
   src/plataforma/CredencialesWin.cpp
   src/RegistroDeAcciones.cpp

@@ -94,6 +94,11 @@ private:
     // interruptores a la vista.
     void rehacerLasConexiones();
     void anadirUnaConexion();
+    // Y lo de la fase F: entornos y peticiones guardadas.
+    void rehacerLosEntornos();
+    void rehacerLasPeticiones();
+    void anadirUnEntorno();
+    void anadirUnaPeticion();
 
     void guardar(const QString& clave, const QVariant& valor);
     void releerTodo();
@@ -149,6 +154,10 @@ private:
     Pastilla* m_carpetasDeRed = nullptr;
     Pastilla* m_anadirConexion = nullptr;
     QWidget* m_dondeVanLasConexiones = nullptr;
+    Pastilla* m_anadirEntorno = nullptr;
+    QWidget* m_dondeVanLosEntornos = nullptr;
+    Pastilla* m_anadirPeticion = nullptr;
+    Chapas* m_chapasDePeticiones = nullptr;
     Chapas* m_chapasDeRed = nullptr;
     RecuadroCifras* m_cifras = nullptr;
     QWidget* m_chapas = nullptr;

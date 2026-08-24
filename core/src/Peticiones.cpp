@@ -62,6 +62,18 @@ Peticion_API Peticiones::leerTexto(const QString& texto, QString* porque) {
 
             if (cual == QLatin1String("cred")) {
                 suya.credencial = valor;
+            } else if (cual == QLatin1String("jwt")) {
+                // El **nombre** de la credencial. El token no está aquí: un
+                // archivo con un token de producción termina en un repositorio
+                // en dos semanas.
+                suya.jwt = valor;
+            } else if (cual == QLatin1String("env")) {
+                suya.entorno = valor;
+            } else if (cual == QLatin1String("cookie")) {
+                const int igual = valor.indexOf(QLatin1Char('='));
+                if (igual > 0)
+                    suya.galletas.insert(valor.left(igual).trimmed(),
+                                         valor.mid(igual + 1).trimmed());
             } else if (cual == QLatin1String("headers")) {
                 for (const QString& uno :
                      valor.split(QLatin1Char(','), Qt::SkipEmptyParts))
@@ -108,6 +120,12 @@ QString Peticiones::comoTexto(const Peticion_API& que) {
                  + QLatin1Char('\n');
     if (!que.credencial.isEmpty())
         fuera += QStringLiteral("@cred: ") + que.credencial + QLatin1Char('\n');
+    if (!que.jwt.isEmpty())
+        fuera += QStringLiteral("@jwt: ") + que.jwt + QLatin1Char('\n');
+    if (!que.entorno.isEmpty())
+        fuera += QStringLiteral("@env: ") + que.entorno + QLatin1Char('\n');
+    for (auto it = que.galletas.constBegin(); it != que.galletas.constEnd(); ++it)
+        fuera += QStringLiteral("@cookie: %1=%2\n").arg(it.key(), it.value());
 
     if (!que.cuerpo.isEmpty())
         fuera += QLatin1Char('\n') + que.cuerpo + QLatin1Char('\n');

@@ -1,0 +1,32 @@
+# Lo que contesta una API sale **como arbol, en la lista de siempre**.
+#
+# No es un visor nuevo ni una ventana aparte: un nivel por fila, escribir filtra,
+# las flechas pliegan y Escape cierra. Es lo mismo que hace la fase G con las
+# filas de una consulta, y por eso es el mismo codigo.
+#
+# El servidor es de mentira pero contesta de verdad, y esta **aqui al lado**: no
+# es internet. La suite tiene que correr con la salida cortada, y una prueba que
+# dependa de que un servidor de fuera este arriba es una prueba que falla los
+# lunes por la manana sin que nada este mal.
+name: La respuesta de una peticion se ve como arbol y se filtra
+steps:
+  - fake-api: {"moneda":"USD","tasa":{"compra":782.70,"venta":784.66},"pais":"E.U.A."}
+  - order: api run %CASOS%\casos\lo-de-la-tasa.lemonapi
+  - wait: mode is "response"
+  # Los campos, uno por fila.
+  - assert: list/row[name="moneda"] exists
+  - assert: list/row[name="tasa"] exists
+  # Y lo que cuelga de un nivel mas abajo, tambien.
+  - assert: list/row[name="venta"] exists
+  # Escribir filtra el arbol: queda el nodo y de donde cuelga.
+  - type: "venta"
+  - wait: list/row[name="venta"] exists
+  - assert: list/row[name="tasa"] exists
+  - assert: list/row[name="moneda"] not-exists
+  # Y el canario: algo que no esta no deja nada.
+  - type: "zutano"
+  - assert: list/row[name="venta"] not-exists
+  # Escape cierra y vuelve a la busqueda, sin cerrar Lemon.
+  - key: Escape
+  - assert: window visible
+  - assert: mode is "searching"

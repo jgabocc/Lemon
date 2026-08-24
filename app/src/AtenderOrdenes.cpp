@@ -14,9 +14,11 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QSysInfo>
 #include <QTimer>
+#include <QUrl>
 
 #include <QFileDialog>
 #include <QMessageBox>
@@ -28,6 +30,7 @@
 #include "Acciones.h"
 #include "AplicacionLemon.h"
 
+#include "OrdenesDeApi.h"
 #include "OrdenesDeBase.h"
 #include "Escenario.h"
 #include "ListaResultados.h"
@@ -128,6 +131,21 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
     // Las bases de datos las atiende quien las atiende **sin ventana**, y la
     // ventana solo pone lo suyo: el Escape que corta la consulta en el
     // servidor. Dos caminos a lo mismo seria uno de los dos quedandose corto.
+    // Las peticiones, igual que las bases: quien las atiende es quien las
+    // atiende **sin ventana**, y la ventana pone lo suyo —el Escape que corta la
+    // descarga y la pregunta antes de disparar algo que cambia cosas—.
+    if (que == QLatin1String("api")) {
+        m_cortarLaConsulta = false;
+        const Respuesta r = OrdenesDeApi::atender(
+            orden, [this] { return m_cortarLaConsulta; },
+            [this](const QString& resumen) {
+                return preguntarAntesDeDisparar(resumen);
+            });
+        m_cortarLaConsulta = false;
+        ensenarLoDeLaApi(orden, r);
+        return r;
+    }
+
     if (que == QLatin1String("db")) {
         m_cortarLaConsulta = false;
         const Respuesta r = OrdenesDeBase::atender(
@@ -1100,6 +1118,46 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 }
                 return true;
             }
+            if (verbo == QLatin1String("fake-api")) {
+                // Una respuesta de mentira **por el camino de verdad**.
+                //
+                // Se deja el JSON en un archivo y se escribe un `.lemonapi` que
+                // apunta a el con `file://`. De ahi para adelante corre todo lo
+                // que hay que probar: lanzar `lemon-http.exe`, dejar la
+                // respuesta en un temporal, leerla, armar el arbol y pintarlo.
+                //
+                // **Y sin levantar un servidor.** La app no puede: `QTcpServer`
+                // esta en la lista de lo prohibido -`PruebaSinInternet`- y con
+                // razon. El HTTP de verdad se prueba en `PruebaApi`, contra un
+                // servidor de verdad que vive en la carpeta de pruebas, donde
+                // si puede estar.
+                const QString donde = QDir(junto).filePath(QStringLiteral("casos"));
+                QDir().mkpath(donde);
+
+                QFile datos(QDir(donde).filePath(
+                    QStringLiteral("lo-de-la-tasa.json")));
+                if (!datos.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    *porque = QStringLiteral("no se pudo escribir en %1").arg(donde);
+                    return false;
+                }
+                datos.write(valor.trimmed().toUtf8());
+                datos.close();
+
+                QFile peticion(QDir(donde).filePath(
+                    QStringLiteral("lo-de-la-tasa.lemonapi")));
+                if (!peticion.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    *porque = QStringLiteral("no se pudo escribir en %1").arg(donde);
+                    return false;
+                }
+                peticion.write(
+                    QStringLiteral("# lo de la tasa\nGET %1\n")
+                        .arg(QUrl::fromLocalFile(datos.fileName()).toString())
+                        .toUtf8());
+                peticion.close();
+
+                *leido = peticion.fileName();
+                return true;
+            }
             if (verbo == QLatin1String("fake-share")) {
                 // Una carpeta **de verdad, por una ruta UNC de verdad**.
                 //
@@ -1619,6 +1677,76 @@ void AplicacionLemon::ensenarLoDeLaBase(const Peticion& orden,
     QJsonObject raiz;
     raiz.insert(QStringLiteral("rows"), filas);
     m_ventana->ensenarElArbol(raiz, r.texto.section(QLatin1Char('\n'), -1));
+}
+
+// La pregunta antes de disparar algo que cambia cosas.
+//
+// **Por la pantalla de vista previa que ya existe**, la de los comandos: verbo,
+// destino y entorno, y Enter confirma. No se monta nada nuevo, que es la misma
+// decision que se tomo con `lemon.run` y el puente de PowerShell.
+//
+// Con la ventana cerrada no se pregunta: se contesta que no. La regla 4 manda
+// —nada interrumpe— y disparar un `DELETE` porque no habia nadie a quien
+// preguntar es exactamente lo contrario de lo que hace esta pantalla.
+bool AplicacionLemon::preguntarAntesDeDisparar(const QString& resumen) {
+    if (!m_ventana || !m_ventana->isVisible()) return false;
+
+    // Las pruebas contestan sin ensenar nada, como con los permisos: un cuadro
+    // de dialogo dentro de la suite la deja esperando para siempre.
+    if (m_queContestar == QueContestar::Negar) return false;
+    if (m_queContestar == QueContestar::Conceder) return true;
+
+    QMessageBox caja(m_ventana.get());
+    caja.setWindowTitle(QStringLiteral("Lemon"));
+    caja.setText(F(Txt::api_vasADisparar).con(QStringLiteral("que"), resumen));
+    caja.setIcon(QMessageBox::Warning);
+    QPushButton* si = caja.addButton(T(Txt::macro_ejecutar), QMessageBox::AcceptRole);
+    QPushButton* no = caja.addButton(T(Txt::macro_noGracias), QMessageBox::RejectRole);
+    // El que **no** dispara es el elegido de entrada.
+    caja.setDefaultButton(no);
+    caja.exec();
+    return caja.clickedButton() == si;
+}
+
+// Lo que contesto una peticion, en la lista de siempre.
+void AplicacionLemon::ensenarLoDeLaApi(const Peticion& orden, const Respuesta& r) {
+    if (!m_ventana || !m_ventana->isVisible()) return;
+    if (orden.argumentos.value(0) != QLatin1String("run")) return;
+
+    const QJsonObject datos = r.datos.toObject();
+    const QString archivo = datos.value(QStringLiteral("file")).toString();
+    if (archivo.isEmpty()) return;
+
+    // **La respuesta entera esta en un archivo, no en memoria.** Una de
+    // cuatrocientos megas no puede congelar la ventana, y por eso el proceso la
+    // deja en disco y aqui solo se lee lo que se va a ensenar.
+    QFile f(archivo);
+    if (!f.open(QIODevice::ReadOnly)) return;
+    const QByteArray crudo = f.read(4 * 1024 * 1024);
+    f.close();
+
+    QJsonParseError problema{};
+    const QJsonDocument doc = QJsonDocument::fromJson(crudo, &problema);
+
+    const QString cabecera =
+        QStringLiteral("%1 · %2 ms · %3")
+            .arg(datos.value(QStringLiteral("code")).toInt())
+            .arg(datos.value(QStringLiteral("ms")).toInt())
+            .arg(Formato::tamano(
+                qint64(datos.value(QStringLiteral("bytes")).toDouble())));
+
+    if (problema.error == QJsonParseError::NoError) {
+        m_ventana->ensenarElArbol(doc.isArray() ? QJsonValue(doc.array())
+                                                : QJsonValue(doc.object()),
+                                  cabecera);
+        return;
+    }
+
+    // Lo que no es JSON se ensena como texto, en un solo nodo: fingir que es un
+    // arbol seria inventarle una forma que no tiene.
+    QJsonObject comoTexto;
+    comoTexto.insert(QStringLiteral("body"), QString::fromUtf8(crudo));
+    m_ventana->ensenarElArbol(comoTexto, cabecera);
 }
 
 // Mete los archivos de una carpeta en el indice, uno a uno.

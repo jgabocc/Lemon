@@ -12,3 +12,5 @@ aqtinstall.log
 installer/*.msi
 installer/*.wixpdb
 pruebas/ui/casos/*.db
+pruebas/ui/casos/*.json
+pruebas/ui/casos/*.lemonapi

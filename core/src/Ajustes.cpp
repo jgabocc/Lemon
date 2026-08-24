@@ -253,6 +253,12 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
     // **Ninguna contrasena vive aqui.** Lo guardado es el *nombre* de la
     // credencial; el valor esta en el Almacen de Windows.
     declarar(QStringLiteral("db.connections"), QString(), nullptr);
+    // Y lo de la fase F: las peticiones guardadas, los entornos y los juegos de
+    // cabeceras. **Ni un token aqui dentro**: lo guardado es el nombre de la
+    // credencial, y el valor vive en el Almacen de Windows.
+    declarar(QStringLiteral("api.requests"), QString(), nullptr);
+    declarar(QStringLiteral("api.environments"), QString(), nullptr);
+    declarar(QStringLiteral("api.headerSets"), QString(), nullptr);
     declarar(QStringLiteral("db.default"), QString(), nullptr);
 
     // Y el contenido por dentro, **apagado en remoto**. Leer doscientos gigas

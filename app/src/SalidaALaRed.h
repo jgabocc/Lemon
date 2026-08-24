@@ -17,6 +17,8 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <functional>
+
 namespace lemon {
 
 class SalidaALaRed {
@@ -29,8 +31,14 @@ public:
     //
     // **El valor de la credencial no pasa por aquí**: se manda su nombre, y
     // quien la resuelve es el proceso que sale.
+    //
+    // `hayQueCortar` se consulta mientras se espera. Cuando dice que sí se le
+    // manda `cancel` al proceso, que suelta la descarga y borra lo que llevara
+    // bajado: una respuesta a medias en un archivo temporal no le sirve a nadie
+    // y ocupa lo que ocupe.
     static bool disparar(const QJsonObject& que, QJsonObject* fuera,
-                         QString* porque);
+                         QString* porque,
+                         const std::function<bool()>& hayQueCortar = {});
 };
 
 }  // namespace lemon

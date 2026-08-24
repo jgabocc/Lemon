@@ -202,6 +202,28 @@ QList<DefinicionOrden> construirCatalogo() {
     // Tiene que valer **sin la ventana**: en un agente de integracion
     // continua no hay sesion grafica, y ahi es donde mas vale poder
     // preguntarle algo a una base sin instalar un cliente entero.
+    // ── las peticiones a APIs ────────────────────────────────────
+    //
+    // Tambien **sin la ventana**: un marco de pruebas termina y ejecuta
+    // `lemon api run reporte-slack`. El codigo de salida sale del estado
+    // HTTP, para que un script no tenga que ponerse a leer el texto.
+    c.append({QStringLiteral("api"), T(Txt::ayuda_api),
+              QStringLiteral("lemon api list|run|rm|env|cred [...]"), 1, 3,
+              {conValor(QStringLiteral("env"), T(Txt::ayuda_apiEnv),
+                        QStringLiteral("staging")),
+               conValor(QStringLiteral("confirm"), T(Txt::ayuda_apiConfirm),
+                        QStringLiteral("production")),
+               conValor(QStringLiteral("timeout"), T(Txt::ayuda_apiTimeout),
+                        QStringLiteral("30")),
+               sinValor(QStringLiteral("yes"), T(Txt::ayuda_apiYes)),
+               sinValor(QStringLiteral("production"), T(Txt::ayuda_apiProd)),
+               sinValor(QStringLiteral("no-production"), T(Txt::ayuda_apiNoProd)),
+               enJson()},
+              {QStringLiteral("lemon api list --json"),
+               QStringLiteral("lemon api run crear-cliente --env staging"),
+               QStringLiteral("lemon api env staging https://pruebas.ejemplo.com"),
+               QStringLiteral("lemon api cred nuestra-api")}});
+
     c.append({QStringLiteral("db"), T(Txt::ayuda_db),
               QStringLiteral("lemon db add|list|rm|default|test|refresh|schema|query [...]"),
               1, 3,
@@ -284,6 +306,7 @@ QHash<QString, QStringList> aliasDeLasOrdenes() {
         {QStringLiteral("clip"), {QStringLiteral("portapapeles")}},
         {QStringLiteral("index"), {QStringLiteral("indice")}},
         {QStringLiteral("db"), {QStringLiteral("base"), QStringLiteral("bd")}},
+        {QStringLiteral("api"), {QStringLiteral("peticion")}},
         {QStringLiteral("install"), {QStringLiteral("instalar")}},
         {QStringLiteral("run"), {QStringLiteral("ejecutar")}},
         {QStringLiteral("session"), {QStringLiteral("sesion")}},

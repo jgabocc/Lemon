@@ -18,6 +18,10 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QTcpServer>
+#include <QTemporaryDir>
+#include "lemon/Ajustes.h"
+#include "lemon/PeticionesGuardadas.h"
+#include "OrdenesDeApi.h"
 #include <QTcpSocket>
 #include <QtTest>
 
@@ -301,6 +305,230 @@ private slots:
     }
 
     // Escape corta una petición igual que corta un comando.
+    // ── lo guardado: peticiones, entornos y juegos de cabeceras ───────
+
+    // **Ni un token en lo guardado.** Esto se puede exportar, y un archivo con un
+    // token de producción termina en un repositorio en dos semanas.
+    void enLoGuardadoNoHayNiUnToken() {
+        conCarpetaPropia();
+
+        Peticion_API p;
+        p.nombre = QStringLiteral("crear-cliente");
+        p.verbo = QStringLiteral("POST");
+        p.direccion = QStringLiteral("/clientes");
+        p.jwt = QStringLiteral("nuestra-api");
+        p.credencial = QStringLiteral("otra");
+        p.galletas.insert(QStringLiteral("sesion"), QStringLiteral("abc"));
+        QVERIFY(PeticionesGuardadas::poner(p));
+
+        // El valor, en el Almacén y en ningún otro sitio.
+        Credenciales::guardar(QStringLiteral("nuestra-api"),
+                              QStringLiteral("un-token-larguisimo-9931"));
+
+        Ajustes a;
+        QVERIFY(a.cargar());
+        const QString guardado = a.texto(QStringLiteral("api.requests"));
+        QVERIFY2(guardado.contains(QStringLiteral("nuestra-api")),
+                 qPrintable(guardado));
+        QVERIFY2(!guardado.contains(QStringLiteral("un-token-larguisimo-9931")),
+                 qPrintable(guardado));
+
+        const Peticion_API vuelta =
+            PeticionesGuardadas::porNombre(QStringLiteral("crear-cliente"));
+        QCOMPARE(vuelta.verbo, QStringLiteral("POST"));
+        QCOMPARE(vuelta.jwt, QStringLiteral("nuestra-api"));
+        QCOMPARE(vuelta.galletas.value(QStringLiteral("sesion")),
+                 QStringLiteral("abc"));
+
+        Credenciales::borrar(QStringLiteral("nuestra-api"));
+    }
+
+    // Los juegos de cabeceras se juntan, y **lo propio manda sobre el juego**:
+    // quien escribe una cabecera en la petición dice «esta, y no la del juego».
+    void loPropioMandaSobreElJuego() {
+        conCarpetaPropia();
+
+        JuegoDeCabeceras j;
+        j.nombre = QStringLiteral("json");
+        j.cabeceras.insert(QStringLiteral("Content-Type"),
+                           QStringLiteral("application/json"));
+        j.cabeceras.insert(QStringLiteral("Accept"), QStringLiteral("application/json"));
+        QVERIFY(PeticionesGuardadas::ponerJuego(j));
+
+        Peticion_API p;
+        p.nombre = QStringLiteral("una");
+        p.verbo = QStringLiteral("GET");
+        p.direccion = QStringLiteral("/x");
+        p.juegosDeCabeceras = {QStringLiteral("json")};
+        p.cabeceras.insert(QStringLiteral("Accept"), QStringLiteral("text/plain"));
+
+        Entorno e;
+        e.nombre = QStringLiteral("pruebas");
+        e.base = QStringLiteral("https://ejemplo.com/api/");
+
+        const Peticion_API lista = PeticionesGuardadas::comoSeDispara(p, e);
+        QCOMPARE(lista.cabeceras.value(QStringLiteral("Content-Type")),
+                 QStringLiteral("application/json"));
+        QCOMPARE(lista.cabeceras.value(QStringLiteral("Accept")),
+                 QStringLiteral("text/plain"));
+        // Y la dirección cuelga de la base del entorno, sin barras dobles.
+        QCOMPARE(lista.direccion, QStringLiteral("https://ejemplo.com/api/x"));
+    }
+
+    // Las galletas van juntas en una cabecera `Cookie`, que es como se mandan.
+    void lasGalletasVanEnUnaSolaCabecera() {
+        conCarpetaPropia();
+        Peticion_API p;
+        p.verbo = QStringLiteral("GET");
+        p.direccion = QStringLiteral("https://ejemplo.com");
+        p.galletas.insert(QStringLiteral("sesion"), QStringLiteral("abc"));
+        p.galletas.insert(QStringLiteral("pais"), QStringLiteral("co"));
+
+        const Peticion_API lista = PeticionesGuardadas::comoSeDispara(p, Entorno{});
+        QCOMPARE(lista.cabeceras.value(QStringLiteral("Cookie")),
+                 QStringLiteral("pais=co; sesion=abc"));
+    }
+
+    // ── lo que cambia cosas ─────────────────────────────────
+
+    // **Un `DELETE` no se dispara de un Enter.** Sin nadie a quien preguntar
+    // —un script— hace falta decirlo por escrito.
+    void unDeleteNoSeDisparaSolo() {
+        conCarpetaPropia();
+        guardarUnaDeVerdad(QStringLiteral("DELETE"));
+        // El servidor va acumulando lo que le llega, y lo que importa aqui es
+        // que **no llegue nada nuevo**: sin vaciarlo se estaria mirando lo que
+        // dejo la prueba anterior.
+        m_servidor.loQueLlego.clear();
+
+        const Respuesta r = pedirApi({QStringLiteral("run"),
+                                      QStringLiteral("la-mia")});
+        QVERIFY2(!r.bien(), qPrintable(r.texto));
+        // Y no llegó nada al servidor: lo que importa no es que devolviera un
+        // error, es que **no se disparó**.
+        QVERIFY2(m_servidor.loQueLlego.isEmpty(),
+                 qPrintable(QString::fromUtf8(m_servidor.loQueLlego)));
+    }
+
+    // El canario del anterior: con `--yes`, sí sale.
+    void yConQueSiSeDispara() {
+        if (m_proceso.isEmpty()) QSKIP("no esta lemon-http.exe");
+        conCarpetaPropia();
+        guardarUnaDeVerdad(QStringLiteral("DELETE"));
+        m_servidor.loQueLlego.clear();
+
+        const Respuesta r = pedirApi(
+            {QStringLiteral("run"), QStringLiteral("la-mia")},
+            {{QStringLiteral("yes"), QString()}});
+        QVERIFY2(r.bien(), qPrintable(r.texto));
+        QVERIFY2(m_servidor.loQueLlego.startsWith("DELETE "),
+                 qPrintable(QString::fromUtf8(m_servidor.loQueLlego)));
+    }
+
+    // **Contra producción no basta con decir que sí.** Hay que escribir el
+    // nombre del entorno: un Enter más es el mismo gesto otra vez, y el gesto es
+    // justo lo que hay que romper.
+    void contraProduccionHayQueEscribirElNombre() {
+        conCarpetaPropia();
+        guardarUnaDeVerdad(QStringLiteral("DELETE"));
+
+        Entorno e;
+        e.nombre = QStringLiteral("produccion");
+        e.base = QStringLiteral("http://127.0.0.1:%1")
+                     .arg(m_servidor.serverPort());
+        e.esProduccion = true;
+        QVERIFY(PeticionesGuardadas::ponerEntorno(e));
+        m_servidor.loQueLlego.clear();
+
+        // Con `--yes` no basta.
+        const Respuesta conSi = pedirApi(
+            {QStringLiteral("run"), QStringLiteral("la-mia")},
+            {{QStringLiteral("yes"), QString()},
+             {QStringLiteral("env"), QStringLiteral("produccion")}});
+        QVERIFY2(!conSi.bien(), qPrintable(conSi.texto));
+        QVERIFY(m_servidor.loQueLlego.isEmpty());
+
+        // Con el nombre mal escrito, tampoco.
+        const Respuesta conOtro = pedirApi(
+            {QStringLiteral("run"), QStringLiteral("la-mia")},
+            {{QStringLiteral("confirm"), QStringLiteral("staging")},
+             {QStringLiteral("env"), QStringLiteral("produccion")}});
+        QVERIFY2(!conOtro.bien(), qPrintable(conOtro.texto));
+        QVERIFY(m_servidor.loQueLlego.isEmpty());
+    }
+
+    // Y el canario: con el nombre escrito, sale.
+    void conElNombreEscritoSiSale() {
+        if (m_proceso.isEmpty()) QSKIP("no esta lemon-http.exe");
+        conCarpetaPropia();
+        guardarUnaDeVerdad(QStringLiteral("DELETE"));
+
+        Entorno e;
+        e.nombre = QStringLiteral("produccion");
+        e.base = QStringLiteral("http://127.0.0.1:%1").arg(m_servidor.serverPort());
+        e.esProduccion = true;
+        QVERIFY(PeticionesGuardadas::ponerEntorno(e));
+        m_servidor.loQueLlego.clear();
+
+        const Respuesta r = pedirApi(
+            {QStringLiteral("run"), QStringLiteral("la-mia")},
+            {{QStringLiteral("confirm"), QStringLiteral("produccion")},
+             {QStringLiteral("env"), QStringLiteral("produccion")}});
+        QVERIFY2(r.bien(), qPrintable(r.texto));
+        QVERIFY2(m_servidor.loQueLlego.startsWith("DELETE "),
+                 qPrintable(QString::fromUtf8(m_servidor.loQueLlego)));
+    }
+
+    // Un `GET` sí sale directo: no cambia nada y preguntarlo todo hace que nadie
+    // lea ninguna pregunta.
+    void unGetNoPreguntaNada() {
+        if (m_proceso.isEmpty()) QSKIP("no esta lemon-http.exe");
+        conCarpetaPropia();
+        guardarUnaDeVerdad(QStringLiteral("GET"));
+        m_servidor.loQueLlego.clear();
+
+        const Respuesta r = pedirApi({QStringLiteral("run"),
+                                      QStringLiteral("la-mia")});
+        QVERIFY2(r.bien(), qPrintable(r.texto));
+        QVERIFY(m_servidor.loQueLlego.startsWith("GET "));
+    }
+
+    // ── el JWT ────────────────────────────────────────────
+
+    // El token viaja **con su esquema y desde el Almacén**, y el registro no lo
+    // ve: lo que sube por la tubería es el nombre de la credencial.
+    void elJwtSaleComoBearerYDesdeElAlmacen() {
+        if (m_proceso.isEmpty()) QSKIP("no esta lemon-http.exe");
+        conCarpetaPropia();
+
+        Credenciales::guardar(QStringLiteral("api-jwt"),
+                              QStringLiteral("token-de-verdad-4417"));
+
+        Peticion_API p;
+        p.nombre = QStringLiteral("la-mia");
+        p.verbo = QStringLiteral("GET");
+        p.direccion = m_donde;
+        p.jwt = QStringLiteral("api-jwt");
+        QVERIFY(PeticionesGuardadas::poner(p));
+        m_servidor.loQueLlego.clear();
+
+        const Respuesta r = pedirApi({QStringLiteral("run"),
+                                      QStringLiteral("la-mia")});
+        QVERIFY2(r.bien(), qPrintable(r.texto));
+
+        const QString llego = QString::fromUtf8(m_servidor.loQueLlego);
+        // La cabecera llega **en minusculas**: es lo que hace el otro lado, y
+        // HTTP dice que el nombre de una cabecera no distingue mayusculas.
+        // Comparar como se escribio seria una prueba que falla por como se
+        // llama algo y no por lo que hace.
+        QVERIFY2(llego.contains(QStringLiteral("Authorization: Bearer "
+                                               "token-de-verdad-4417"),
+                                Qt::CaseInsensitive),
+                 qPrintable(llego.left(600)));
+
+        Credenciales::borrar(QStringLiteral("api-jwt"));
+    }
+
     void sePuedeCortarAMitad() {
         if (m_proceso.isEmpty()) QSKIP("no esta lemon-http.exe");
 
@@ -335,6 +563,37 @@ private slots:
     }
 
 private:
+    // Una carpeta de datos propia por prueba: lo guardado va a la
+    // configuracion, y una prueba que hereda la de la anterior no prueba nada.
+    void conCarpetaPropia() {
+        if (m_suya.isEmpty()) m_anteriorDir = qgetenv("LEMON_DATA_DIR");
+        m_suya = m_carpeta.filePath(
+            QStringLiteral("d%1").arg(QDateTime::currentMSecsSinceEpoch()));
+        QDir().mkpath(m_suya);
+        qputenv("LEMON_DATA_DIR", m_suya.toLocal8Bit());
+    }
+
+    void guardarUnaDeVerdad(const QString& verbo) {
+        Peticion_API p;
+        p.nombre = QStringLiteral("la-mia");
+        p.verbo = verbo;
+        p.direccion = m_donde;
+        QVERIFY(PeticionesGuardadas::poner(p));
+    }
+
+    Respuesta pedirApi(const QStringList& argumentos,
+                       const QHash<QString, QString>& opciones = {}) {
+        Peticion p;
+        p.nombre = QStringLiteral("api");
+        p.argumentos = argumentos;
+        p.opciones = opciones;
+        return OrdenesDeApi::atender(p);
+    }
+
+    QTemporaryDir m_carpeta;
+    QString m_suya;
+    QByteArray m_anteriorDir;
+
     QJsonObject disparar(const QString& verbo, const QString& credencial) {
         QProcess p;
         p.start(m_proceso, {});

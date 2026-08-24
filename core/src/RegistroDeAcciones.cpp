@@ -37,6 +37,9 @@ QString RegistroDeAcciones::comoSeLlama(Que que) {
         // que; las filas son datos de clientes y no van a un archivo de
         // registro.
         case Que::Consulta: return QStringLiteral("query");
+        // Verbo, direccion, entorno y codigo. **El cuerpo no**: ahi van datos
+        // de clientes, y un registro de auditoria no es sitio para ellos.
+        case Que::Peticion: return QStringLiteral("request");
     }
     return QStringLiteral("other");
 }

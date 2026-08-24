@@ -269,6 +269,10 @@ public:
     // Lo que trae una consulta, en la lista. Con la ventana cerrada no hace
     // nada: la consola ya contesta con su texto.
     void ensenarLoDeLaBase(const Peticion& orden, const Respuesta& r);
+    // Lo que contesto una peticion, en la lista. Y la pregunta de antes de
+    // disparar algo que cambia cosas.
+    void ensenarLoDeLaApi(const Peticion& orden, const Respuesta& r);
+    bool preguntarAntesDeDisparar(const QString& resumen);
     bool preguntarALaBaseDesdeLaMacro(const QJsonObject& que, QJsonObject* resultado,
                                       QString* porque);
     bool correrDesdeLaMacro(const QString& comando, QJsonObject* resultado,

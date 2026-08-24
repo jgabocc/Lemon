@@ -28,7 +28,8 @@ QString SalidaALaRed::rutaDelProceso() {
 bool SalidaALaRed::hayProceso() { return !rutaDelProceso().isEmpty(); }
 
 bool SalidaALaRed::disparar(const QJsonObject& que, QJsonObject* fuera,
-                            QString* porque) {
+                            QString* porque,
+                            const std::function<bool()>& hayQueCortar) {
     const QString exe = rutaDelProceso();
     if (exe.isEmpty()) {
         *porque = T(Txt::api_sinProceso);
@@ -54,13 +55,28 @@ bool SalidaALaRed::disparar(const QJsonObject& que, QJsonObject* fuera,
 
     QElapsedTimer reloj;
     reloj.start();
-    while (p.state() != QProcess::NotRunning && reloj.elapsed() < esperaMs)
+    bool seCorto = false;
+    while (p.state() != QProcess::NotRunning && reloj.elapsed() < esperaMs) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+
+        // Escape suelta la descarga **al otro lado**, no solo deja de escuchar:
+        // una respuesta de cuatrocientos megas que sigue bajando despues de
+        // cortarla se sigue comiendo la red y el disco.
+        if (!seCorto && hayQueCortar && hayQueCortar()) {
+            p.write("{\"do\":\"cancel\"}\n");
+            seCorto = true;
+            reloj.restart();
+            continue;
+        }
+        // Y si no atiende, se le corta la luz: un proceso que no contesta no
+        // puede quedarse ahi para siempre.
+        if (seCorto && reloj.elapsed() > 3000) break;
+    }
 
     if (p.state() != QProcess::NotRunning) {
         p.kill();
         p.waitForFinished(2000);
-        *porque = T(Txt::api_seAgoto);
+        *porque = seCorto ? T(Txt::api_cortada) : T(Txt::api_seAgoto);
         return false;
     }
 

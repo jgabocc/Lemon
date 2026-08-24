@@ -43,6 +43,25 @@ struct Peticion_API {
     QString credencial;   // el **nombre** de la credencial, nunca su valor
     QString ruta;         // de dónde se leyó, si vino de un archivo
 
+    // Las galletas que hay que mandar. Van aparte de las cabeceras porque se
+    // escriben de otra forma —`@cookie: sesion=abc`— y porque una API que pide
+    // una galleta de sesión suele pedir varias.
+    QHash<QString, QString> galletas;
+
+    // El JWT: **el nombre de la credencial**, no el token.
+    //
+    // Se manda como `Authorization: Bearer <valor>`, que es como lo pide
+    // prácticamente todo. Es lo mismo que `credencial` con el esquema puesto, y
+    // se separa porque quien configura una API piensa «aquí va el JWT» y no
+    // «aquí va una credencial que además lleva la palabra Bearer delante».
+    //
+    // **El valor no está aquí ni pasa por aquí.** Se resuelve en el proceso que
+    // sale, que es el único que lo ve.
+    QString jwt;
+
+    // Contra qué entorno se dispara si no se dice otra cosa.
+    QString entorno;
+
     bool vale() const { return !verbo.isEmpty() && !direccion.isEmpty(); }
 
     // ¿Es de las que hay que enseñar antes de disparar?

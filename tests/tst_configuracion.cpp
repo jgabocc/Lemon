@@ -110,7 +110,14 @@ void PruebaConfiguracion::estanTodasLasOpciones() {
                                   // despliega Lemon quiere poner las conexiones
                                   // de la casa y que nadie las cambie.
                                   QStringLiteral("db.connections"),
-                                  QStringLiteral("db.default")};
+                                  QStringLiteral("db.default"),
+                                  // Fase F: las peticiones guardadas, los
+                                  // entornos y los juegos de cabeceras. Ni un
+                                  // token aqui dentro: lo guardado es el
+                                  // nombre de la credencial.
+                                  QStringLiteral("api.requests"),
+                                  QStringLiteral("api.environments"),
+                                  QStringLiteral("api.headerSets")};
     for (const QString& c : esperadas)
         QVERIFY2(claves.contains(c), qPrintable(QStringLiteral("falta %1").arg(c)));
     for (const QString& c : anadidas)
@@ -166,6 +173,15 @@ void PruebaConfiguracion::cadaOpcionSeGuardaYSeRelee() {
                 // nombre, y el valor vive en el Almacen de Windows.
                 nuevo = QStringLiteral(
                     "[{\"name\":\"ventas\",\"engine\":\"sqlite\"}]");
+            } else if (clave == QStringLiteral("api.requests")) {
+                nuevo = QStringLiteral(
+                    "[{\"name\":\"crear\",\"verb\":\"POST\","
+                    "\"url\":\"/clientes\"}]");
+            } else if (clave == QStringLiteral("api.environments")) {
+                nuevo = QStringLiteral(
+                    "[{\"name\":\"staging\",\"base\":\"https://x\"}]");
+            } else if (clave == QStringLiteral("api.headerSets")) {
+                nuevo = QStringLiteral("[{\"name\":\"json\",\"headers\":{}}]");
             } else if (clave == QStringLiteral("db.default")) {
                 nuevo = QStringLiteral("ventas");
             } else if (clave == QStringLiteral("network.folders")) {

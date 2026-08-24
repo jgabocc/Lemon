@@ -132,7 +132,17 @@ int main(int argc, char** argv) {
         }
         // Si ya venía una cabecera de autorización puesta a mano, manda la de la
         // credencial: es la que no está escrita en ningún archivo.
-        peticion.setRawHeader("Authorization", valor.toUtf8());
+        //
+        // Con esquema —`Bearer`— para los JWT, que es como lo pide prácticamente
+        // todo. **El esquema viaja; el token no**: lo que entra por la tubería
+        // es el nombre de la credencial y la palabra `Bearer`, y el valor se
+        // pega aquí.
+        const QString esquema =
+            orden.value(QStringLiteral("credScheme")).toString().trimmed();
+        peticion.setRawHeader("Authorization",
+                              esquema.isEmpty()
+                                  ? valor.toUtf8()
+                                  : (esquema + QLatin1Char(' ') + valor).toUtf8());
     }
 
     const QByteArray cuerpo =

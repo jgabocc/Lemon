@@ -15,6 +15,8 @@
 #include <QScrollBar>
 #include <QVBoxLayout>
 
+#include "OrdenesDeApi.h"
+#include "lemon/PeticionesGuardadas.h"
 #include "OrdenesDeBase.h"
 #include "lemon/Conexiones.h"
 #include "ControlesConfig.h"
@@ -372,6 +374,43 @@ void VistaConfiguracion::construir() {
     anadir(m_dondeVanLasConexiones);
     rehacerLasConexiones();
 
+    // ── las peticiones a APIs (fase F) ────────────────────────
+    //
+    // Los entornos, los juegos de cabeceras y las peticiones guardadas. **Ni un
+    // token aquí dentro**: lo que se guarda es el nombre de la credencial, y el
+    // valor vive en el Almacén de Windows.
+    grupo(T(Txt::config_peticiones));
+    filaPastilla(T(Txt::config_entornos), T(Txt::config_entornos_detalle),
+                 &m_anadirEntorno);
+    m_anadirEntorno->setObjectName(QStringLiteral("api-env-add"));
+    m_anadirEntorno->establecerTexto(T(Txt::config_anadirEntorno));
+    connect(m_anadirEntorno, &Pastilla::pulsada, this,
+            &VistaConfiguracion::anadirUnEntorno);
+
+    m_dondeVanLosEntornos = new QWidget(m_cuerpo);
+    m_dondeVanLosEntornos->setObjectName(QStringLiteral("api-env-list"));
+    auto* columnaDeEntornos = new QVBoxLayout(m_dondeVanLosEntornos);
+    columnaDeEntornos->setContentsMargins(0, 0, 0, 0);
+    columnaDeEntornos->setSpacing(0);
+    anadir(m_dondeVanLosEntornos);
+
+    filaPastilla(T(Txt::config_peticiones), T(Txt::config_peticiones_detalle),
+                 &m_anadirPeticion);
+    m_anadirPeticion->setObjectName(QStringLiteral("api-add"));
+    m_anadirPeticion->establecerTexto(T(Txt::config_anadirPeticion));
+    connect(m_anadirPeticion, &Pastilla::pulsada, this,
+            &VistaConfiguracion::anadirUnaPeticion);
+
+    m_chapasDePeticiones = new Chapas(m_cuerpo);
+    m_chapasDePeticiones->setObjectName(QStringLiteral("api-list"));
+    anadir(m_chapasDePeticiones);
+    connect(m_chapasDePeticiones, &Chapas::quitada, this,
+            [this](const QString& texto, bool) {
+                PeticionesGuardadas::quitar(texto.section(QLatin1Char(' '), 0, 0));
+                rehacerLasPeticiones();
+            });
+    rehacerLasPeticiones();
+
     empezarPestana(QStringLiteral("busqueda"));
     grupo(T(Txt::config_contenidoIndexado));
     m_cifras = new RecuadroCifras(m_cuerpo);
@@ -631,6 +670,110 @@ void VistaConfiguracion::anadirUnaConexion() {
     emit ajusteCambiado(QStringLiteral("db.connections"), QVariant());
 }
 
+// Los entornos guardados, uno por fila, con su interruptor de producción.
+//
+// **La marca es un interruptor, no el nombre.** Así funciona igual con uno
+// llamado `prod`, `prd` o `canary`; mirar el nombre sería adivinar, y adivinar
+// mal aquí es disparar un `DELETE` contra el sitio donde están los clientes.
+void VistaConfiguracion::rehacerLosEntornos() {
+    if (!m_dondeVanLosEntornos) return;
+
+    const QList<QWidget*> viejos = m_dondeVanLosEntornos->findChildren<QWidget*>(
+        QString(), Qt::FindDirectChildrenOnly);
+    for (QWidget* w : viejos) {
+        w->setObjectName(QString());
+        w->deleteLater();
+    }
+
+    auto* columna = qobject_cast<QVBoxLayout*>(m_dondeVanLosEntornos->layout());
+    if (!columna) return;
+
+    for (const Entorno& e : PeticionesGuardadas::entornos()) {
+        auto* sw = new Interruptor;
+        sw->setObjectName(QStringLiteral("switch-api-%1-production").arg(e.nombre));
+        sw->establecer(e.esProduccion, /*avisando=*/false);
+        connect(sw, &Interruptor::cambiado, this, [this, e](bool si) {
+            Entorno suyo = e;
+            suyo.esProduccion = si;
+            PeticionesGuardadas::ponerEntorno(suyo);
+            emit ajusteCambiado(QStringLiteral("api.environments"), QVariant());
+        });
+
+        auto* fila = new FilaAjuste(
+            e.nombre,
+            e.base.isEmpty() ? T(Txt::config_entornoSinBase) : e.base, sw,
+            m_dondeVanLosEntornos);
+        columna->addWidget(fila);
+    }
+}
+
+// Y las peticiones guardadas, como chapas: son una lista, no un editor.
+void VistaConfiguracion::rehacerLasPeticiones() {
+    if (!m_chapasDePeticiones) return;
+    QStringList cuales;
+    for (const Peticion_API& p : PeticionesGuardadas::todas())
+        cuales.append(QStringLiteral("%1  ·  %2").arg(p.nombre, p.verbo));
+    // La segunda lista es la de las que no se pueden quitar: aqui no hay
+    // ninguna, todas se quitan.
+    m_chapasDePeticiones->establecer(cuales, QStringList());
+    rehacerLosEntornos();
+}
+
+void VistaConfiguracion::anadirUnEntorno() {
+    bool sigue = false;
+    const QString nombre = QInputDialog::getText(
+        this, T(Txt::config_anadirEntorno), T(Txt::config_comoSeLlama),
+        QLineEdit::Normal, QString(), &sigue);
+    if (!sigue || nombre.trimmed().isEmpty()) return;
+
+    const QString base = QInputDialog::getText(
+        this, T(Txt::config_anadirEntorno), T(Txt::config_direccionBase),
+        QLineEdit::Normal, QString(), &sigue);
+    if (!sigue) return;
+
+    Peticion p;
+    p.nombre = QStringLiteral("api");
+    p.argumentos = {QStringLiteral("env"), nombre.trimmed(), base.trimmed()};
+    const Respuesta r = OrdenesDeApi::atender(p);
+    if (!r.bien()) {
+        emit avisoPedido(r.texto);
+        return;
+    }
+    rehacerLosEntornos();
+    emit ajusteCambiado(QStringLiteral("api.environments"), QVariant());
+}
+
+// Añadir una petición: se escribe como se escribe un `.lemonapi`.
+//
+// **El mismo formato que el archivo**, no un formulario con doce casillas: es lo
+// que ya sabe leer, es lo que se puede pegar de otro sitio, y quien tenga la
+// petición escrita no tiene que traducirla a nada.
+void VistaConfiguracion::anadirUnaPeticion() {
+    bool sigue = false;
+    const QString texto = QInputDialog::getMultiLineText(
+        this, T(Txt::config_anadirPeticion), T(Txt::config_comoSeEscribe),
+        QStringLiteral("# crear cliente\nPOST {{base}}/clientes\n"
+                       "Content-Type: application/json\n"
+                       "@jwt: nuestra-api\n@cookie: sesion=abc\n\n"
+                       "{\"nombre\": \"Ana\"}"),
+        &sigue);
+    if (!sigue || texto.trimmed().isEmpty()) return;
+
+    QString porque;
+    Peticion_API suya = Peticiones::leerTexto(texto, &porque);
+    if (!suya.vale()) {
+        emit avisoPedido(porque);
+        return;
+    }
+    if (suya.nombre.isEmpty()) suya.nombre = suya.direccion;
+    if (!PeticionesGuardadas::poner(suya)) {
+        emit avisoPedido(porque);
+        return;
+    }
+    rehacerLasPeticiones();
+    emit ajusteCambiado(QStringLiteral("api.requests"), QVariant());
+}
+
 void VistaConfiguracion::releerTodo() {
     for (auto it = m_interruptores.constBegin(); it != m_interruptores.constEnd(); ++it)
         it.value()->establecer(m_ajustes.activo(it.key()), /*avisando=*/false);
@@ -650,6 +793,7 @@ void VistaConfiguracion::releerTodo() {
         it.value()->elegir(m_ajustes.texto(it.key()), /*avisando=*/false);
 
     rehacerLasConexiones();
+    rehacerLasPeticiones();
     m_monitor->establecerTexto(textoDeMonitor());
     m_navegador->establecerTexto(textoDeNavegador());
     m_prefijo->establecerTexto(m_ajustes.texto(QStringLiteral("ps.prefix")));

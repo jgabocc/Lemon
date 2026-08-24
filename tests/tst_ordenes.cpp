@@ -56,6 +56,8 @@ void PruebaOrdenes::estanTodasLasDeLaEspecificacion() {
         QStringLiteral("audit"),
         // Fase G: las bases de datos, que valen **sin la ventana**.
         QStringLiteral("db"),
+        // Fase F: las peticiones a APIs, que valen igual sin ella.
+        QStringLiteral("api"),
     };
     for (const QString& e : esperadas)
         QVERIFY2(buscarOrden(e) != nullptr,
