@@ -30,6 +30,7 @@ private slots:
     void lasFuentesSonLasQueSeBajaron();
     void noEstanElInterpreteDeConsolaNiElCompilador();
     void laLicenciaEstaAlLadoYNoEnterrada();
+    void luaSeCompilaComoCpp();
 };
 
 void PruebaLua::lasFuentesSonLasQueSeBajaron() {
@@ -87,6 +88,39 @@ void PruebaLua::noEstanElInterpreteDeConsolaNiElCompilador() {
 }
 
 // Es donde se busca al preparar el paquete.
+// Lua **tiene que** compilarse como C++, y esto lo deja clavado.
+//
+// Compilado como C, un error suyo sale con `longjmp` por encima de los marcos
+// de C++ que tienen los verbos -QString, QByteArray, QJsonObject- y eso es
+// comportamiento indefinido: se veia como una caida del proceso entero una de
+// cada tres ejecuciones, sin nada que la explicara. Compilado como C++ el mismo
+// error viaja como excepcion.
+//
+// La pregunta de siempre: *¿esta prueba fallaria si la cosa no funcionara?* Si
+// alguien quita esa linea del CMake, la prueba se pone roja **antes** de que
+// vuelva la caida intermitente, que es lo que hace falta: una caida de una de
+// cada tres pasadas se echa a la mala suerte y se sigue.
+//
+// Y se comprueba tambien que **no se incluye `lua.hpp`**: envuelve las
+// cabeceras en `extern "C"`, que con Lua como C++ pide los simbolos de otro
+// nombre y ni siquiera enlaza.
+void PruebaLua::luaSeCompilaComoCpp() {
+    const QDir raiz(QString::fromUtf8(LEMON_FUENTES));
+
+    QFile cmake(raiz.filePath(QStringLiteral("third_party/lua/CMakeLists.txt")));
+    QVERIFY(cmake.open(QIODevice::ReadOnly));
+    const QString texto = QString::fromUtf8(cmake.readAll());
+    QVERIFY2(texto.contains(QStringLiteral("LANGUAGE CXX")),
+             "Lua tiene que compilarse como C++: sin eso, un error suyo salta "
+             "por encima de los destructores de los verbos");
+
+    QFile interprete(raiz.filePath(QStringLiteral("macro/Interprete.cpp")));
+    QVERIFY(interprete.open(QIODevice::ReadOnly));
+    const QString fuente = QString::fromUtf8(interprete.readAll());
+    QVERIFY2(!fuente.contains(QStringLiteral("#include \"lua.hpp\"")),
+             "`lua.hpp` envuelve las cabeceras en extern \"C\"");
+}
+
 void PruebaLua::laLicenciaEstaAlLadoYNoEnterrada() {
     QFile f(QDir(carpetaDeLua()).filePath(QStringLiteral("LICENSE")));
     QVERIFY2(f.open(QIODevice::ReadOnly | QIODevice::Text), "falta el LICENSE");

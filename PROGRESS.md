@@ -2243,3 +2243,103 @@ aísla nada.
 **Y no lo causó la fase 2.6.** Antes de tocar nada volví al commit anterior y la
 suite falló igual: la carrera venía del encargo del aislamiento, no del trabajo
 nuevo. Comprobarlo costó dos minutos y evitó buscar donde no estaba.
+
+---
+
+## Fase 2.6 — `lemon macro` en la consola
+
+Todo lo que se hace en la ventana se hace desde una consola, **y sin ventana**.
+
+### Lo que costó: una caída que llevaba ahí desde la 2.1
+
+Escribiendo esta fase, la suite de unidad empezó a caerse. No a fallar: a
+**caerse**, con el proceso entero, una de cada tres pasadas, en una prueba
+distinta cada vez. Lo primero fue comprobar si lo había traído yo: volví al
+commit anterior y se caía igual. Estaba desde la 2.1.
+
+    Exception code : 0xc0000005
+    Nearby symbol  : QString::~QString
+    #10: _CxxFrameHandler4()
+
+Ese `_CxxFrameHandler4` es la máquina de desenrollado de C++ corriendo **durante
+un `longjmp`**. Lua estaba compilado como C, y compilado como C sale de un error
+con `longjmp`. Nuestros verbos son funciones de C llamadas desde Lua con objetos
+de C++ vivos —`QString`, `QByteArray`, `QJsonObject`—, y saltar por encima de
+esos marcos es comportamiento indefinido: MSVC desenrolla el marco y llama a los
+destructores de objetos que ya no están.
+
+Intenté primero sacar todo lo que tuviera destructor del camino del error.
+**No bastó, y el intento lo demostró**: pasó de caerse una de cada tres veces a
+caerse siempre. El desenrollado no mira si el objeto sigue vivo; mira la tabla
+del marco.
+
+Lo que lo arregla es lo que la propia documentación de Lua recomienda para
+empotrarlo en C++: **compilarlo como C++**. El mismo error viaja entonces como
+excepción, que es lo que los destructores saben atender.
+
+- No cambia la versión, ni el origen, ni la licencia: son **los mismos archivos
+  del tarball**, sin tocar una línea.
+- Consecuencia: los símbolos salen con nombre de C++, así que **no se incluye
+  `lua.hpp`** —envuelve las cabeceras en `extern "C"`— y se incluyen `lua.h`,
+  `lauxlib.h` y `lualib.h` directamente. `lua.hpp` se queda donde está, que viene
+  en el tarball.
+- Y tiene prueba: si alguien quita `LANGUAGE CXX` del CMake, la prueba se pone
+  roja **antes** de que vuelva la caída. Una caída de una de cada tres pasadas se
+  echa a la mala suerte y se sigue; una prueba roja, no.
+
+| | |
+|---|---|
+| antes | caída del proceso **1 de cada 3** pasadas |
+| después | **6 pasadas seguidas** de la clase que la provocaba, y 3 de la suite entera |
+
+### Los verbos salieron de la ventana
+
+`lemon macro run` tiene que funcionar sin sesión gráfica —en un agente de
+integración continua es donde más vale—, y para eso la consola necesita atender
+los mismos verbos.
+
+Lo que **no** se hizo: escribir una segunda versión de los verbos para la
+consola. Dos copias de la comprobación de permisos es exactamente el sitio donde
+una se queda atrás y nadie se entera hasta que alguien la usa para saltarse la
+otra. Hay una —`AnfitrionDeMacro`, en su propia biblioteca— y la usan las dos
+puertas.
+
+Los cinco verbos que hablan con quien la ejecuta —`say`, `message`, `progress`,
+`ask`, `pick_file`— entran por función. La ventana pone las suyas; la consola
+pone las que escriben por la salida estándar, y `ask` y `pick_file` contestan
+`nil`, que es lo mismo que contestan con la ventana cerrada: no hay un caso nuevo
+que aprender.
+
+### Los permisos son el punto delicado, y no se movieron
+
+**Desde la consola no se conceden. Nunca, y no hay bandera que lo salte.** Una
+macro cuyos permisos no se hayan concedido en la pantalla se rechaza y se dice
+cómo concederlos. Sin ventana se leen del índice, que es donde los dejó la
+pantalla; no se escriben.
+
+La prueba central de la fase es esa, y está escrita al revés a propósito: lo que
+se comprueba es que **no corre**. El canario es que la misma macro, con el
+permiso ya concedido en el índice, sí corre —sin él, una comprobación que
+rechazara siempre, o un `run` roto, pasarían por «bien hecho»—.
+
+Y un permiso mal escrito tampoco pasa por «no lo tiene» en esta puerta.
+
+### Lo demás
+
+- `run`, `list`, `add <archivo.lua>`, `save`, `star`, `unstar`, `rm`, `stop`,
+  `status`. `--json` en todas, códigos de salida coherentes.
+- Canónicas en inglés, alias en español —`ejecutar`, `lista`, `añadir`,
+  `marcar`, `quitar`, `parar`, `estado`—, en **una sola tabla** que comparten las
+  dos puertas. Dos tablas es donde una se queda corta y «ejecutar» funciona con
+  Lemon abierto y no sin él.
+- `stop` y `status` sin Lemon residente contestan la verdad —no hay ninguna
+  corriendo— en vez de fingir que hicieron algo.
+- Y lo que no se sabe hacer sin ventana lo dice, y quien llama enseña lo de
+  siempre; no se inventa nada.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias, con la salida cortada | **494 verdes, 0 rojas** |
+| casos de interfaz | **25**, 0 con fallo, dos pasadas seguidas |

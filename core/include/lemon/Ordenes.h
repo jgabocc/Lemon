@@ -37,6 +37,21 @@ inline constexpr int noEsta = 3;        // lo que se pedía no existe
 inline constexpr int sinLemon = 4;      // no se pudo hablar con Lemon
 }  // namespace salida
 
+// La subrden de `lemon macro`, en su forma canónica.
+//
+// Las canónicas van en inglés porque la consola es un contrato; los alias en
+// español valen y seguirán valiendo. La tabla está aquí, y no en cada puerta,
+// porque **hay dos puertas**: la ventana y el proceso que corre sin ella. Dos
+// tablas es donde una se queda corta y «ejecutar» funciona con Lemon abierto y
+// no sin él.
+//
+// ── EN ──────────────────────────────────────────────────────────────────────
+// The `lemon macro` subcommand, in its canonical form. Canonical names are in
+// English because the console is a contract; the Spanish aliases work and will
+// go on working. The table is here, not at each door, because **there are two
+// doors**.
+QString subordenDeMacro(const QString& que);
+
 // Una opción que admite una orden.
 struct Opcion {
     QString nombre;       // "limit", que en la consola se escribe --limit

@@ -1679,7 +1679,9 @@ bool AplicacionLemon::cortarLaMacro() {
 }
 
 Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
-    const QString que = orden.argumentos.value(0);
+    // Canonica en ingles, alias en espanol. La tabla es una y la comparten las
+    // dos puertas: la ventana y el proceso que corre sin ella.
+    const QString que = subordenDeMacro(orden.argumentos.value(0));
 
     if (que == QLatin1String("status")) {
         QJsonObject datos;
@@ -1724,8 +1726,24 @@ Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
         return Respuesta::ok(lineas.join(QStringLiteral("\n")), lista);
     }
 
-    if (que == QLatin1String("save")) {
-        const QString fuente = orden.valor(QStringLiteral("source"));
+    if (que == QLatin1String("save") || que == QLatin1String("add")) {
+        QString fuente = orden.valor(QStringLiteral("source"));
+        QString cual = orden.argumentos.value(1);
+
+        // `add <archivo.lua>` se trae una macro de un archivo, que es como se
+        // reparten: por correo, por un repositorio, por un compartido de red.
+        // Su nombre de archivo es la identidad si no se dice otra cosa.
+        if (que == QLatin1String("add") && fuente.trimmed().isEmpty()
+            && !cual.isEmpty()) {
+            QFile f(cual);
+            if (!f.open(QIODevice::ReadOnly))
+                return Respuesta::error(
+                    F(Txt::macro_noEsta).con(QStringLiteral("ruta"), cual),
+                    salida::noEsta);
+            fuente = QString::fromUtf8(f.readAll());
+            cual = QFileInfo(cual).completeBaseName();
+        }
+
         if (fuente.trimmed().isEmpty())
             return Respuesta::error(
                 F(Txt::cli_seUsa).con(
@@ -1734,7 +1752,7 @@ Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
                 salida::malEscrito);
 
         QString malos;
-        const Macro m = Guardadas::guardar(orden.argumentos.value(1), fuente, &malos);
+        const Macro m = Guardadas::guardar(cual, fuente, &malos);
         if (!m.vale())
             return Respuesta::error(
                 F(Txt::macro_noSeReconoce).con(QStringLiteral("cuales"), malos),

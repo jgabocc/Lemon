@@ -2263,3 +2263,100 @@ isolates nothing.
 previous commit and the suite failed the same way: the race came from the
 isolation brief, not from the new work. Checking took two minutes and saved
 looking where it was not.
+
+---
+
+## Phase 2.6 — `lemon macro` in the console
+
+Everything the window does can be done from a console, **and with no window**.
+
+### What it cost: a crash that had been there since 2.1
+
+While writing this phase the unit suite started crashing. Not failing:
+**crashing**, the whole process, about one run in three, in a different test each
+time. The first thing was to check whether I had brought it: I went back to the
+previous commit and it crashed the same. It had been there since 2.1.
+
+    Exception code : 0xc0000005
+    Nearby symbol  : QString::~QString
+    #10: _CxxFrameHandler4()
+
+That `_CxxFrameHandler4` is C++ unwinding machinery running **during a
+`longjmp`**. Lua was compiled as C, and compiled as C it leaves an error through
+`longjmp`. Our verbs are C functions called from Lua with live C++ objects
+—`QString`, `QByteArray`, `QJsonObject`— and jumping over those frames is
+undefined behaviour: MSVC unwinds the frame and calls destructors on objects that
+are no longer there.
+
+I first tried taking everything with a destructor out of the error path. **It was
+not enough, and the attempt proved it**: it went from crashing one time in three
+to crashing every time. Unwinding does not check whether the object is still
+alive; it reads the frame's table.
+
+What fixes it is what Lua's own documentation recommends for embedding it in C++:
+**compile it as C++**. The same error then travels as an exception, which is what
+destructors know how to deal with.
+
+- It changes neither the version, nor the provenance, nor the licence: they are
+  **the same files from the tarball**, without one line touched.
+- Consequence: the symbols come out with C++ names, so **`lua.hpp` is not
+  included** —it wraps the headers in `extern "C"`— and `lua.h`, `lauxlib.h` and
+  `lualib.h` are included directly. `lua.hpp` stays where it is; it comes in the
+  tarball.
+- And it has a test: if somebody removes `LANGUAGE CXX` from the CMake, the test
+  goes red **before** the crash comes back. A crash in one run out of three gets
+  blamed on bad luck and everyone carries on; a red test does not.
+
+| | |
+|---|---|
+| before | process crash **1 run in 3** |
+| after | **6 runs in a row** of the class that triggered it, and 3 of the whole suite |
+
+### The verbs came out of the window
+
+`lemon macro run` has to work with no graphical session —in a CI agent is where
+it is worth most— and for that the console needs to serve the same verbs.
+
+What was **not** done: writing a second version of the verbs for the console. Two
+copies of the permission check is exactly where one falls behind and nobody finds
+out until somebody uses it to get around the other. There is one
+—`AnfitrionDeMacro`, in its own library— and both doors use it.
+
+The five verbs that talk to whoever is running it —`say`, `message`, `progress`,
+`ask`, `pick_file`— come in as functions. The window supplies its own; the
+console supplies ones that write to standard output, and `ask` and `pick_file`
+answer `nil`, which is what they answer with the window closed: there is no new
+case to learn.
+
+### Permissions are the delicate point, and they did not move
+
+**The console does not grant. Ever, and no flag skips it.** A macro whose
+permissions have not been granted on the screen is refused, and it is said how to
+grant them. With no window they are read from the index, which is where the
+screen left them; they are not written.
+
+The phase's central test is that one, and it is written back to front on purpose:
+what is checked is that it **does not run**. The canary is that the same macro,
+with the permission already granted in the index, does run —without it, a check
+that always refused, or a broken `run`, would pass for "well done".
+
+And a misspelled permission does not pass for "it does not have it" at this door
+either.
+
+### The rest
+
+- `run`, `list`, `add <file.lua>`, `save`, `star`, `unstar`, `rm`, `stop`,
+  `status`. `--json` on all of them, coherent exit codes.
+- Canonical names in English, Spanish aliases, in **one single table** shared by
+  both doors. Two tables is where one falls short and "ejecutar" works with Lemon
+  open and not without it.
+- `stop` and `status` with no resident Lemon answer the truth —none is running—
+  instead of pretending they did something.
+- And what cannot be done without a window says so; nothing is invented.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests, with outbound traffic cut | **494 green, 0 red** |
+| interface cases | **25**, 0 failed, two runs in a row |

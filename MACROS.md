@@ -453,7 +453,7 @@ la siguiente.
 | ~~**2.3**~~ **Hecha** | Los permisos: declararlos, pedirlos, guardarlos, hacerlos cumplir. | ~~Una macro sin permiso de borrar que llama a `trash` se corta con un mensaje que se entiende.~~ Como caso de interfaz. `PROGRESS.md`. |
 | ~~**2.4**~~ **Hecha** | Guardarlas, verlas entre los favoritos, lanzarlas con alias. | ~~Se crea una macro, se le pone alias, se escribe el alias y corre.~~ Como caso de interfaz. `PROGRESS.md`. |
 | ~~**2.5**~~ **Hecha** | La pestaña de configuración y el editor. | ~~Se crea, se prueba, se edita y se borra una macro sin salir de Lemon.~~ Cuatro casos de interfaz. `PROGRESS.md`. |
-| **2.6** | `lemon macro` en la línea de órdenes, con `--json`. | Todo lo de la ventana se puede hacer desde una consola. |
+| ~~**2.6**~~ **Hecha** | `lemon macro` en la línea de órdenes, con `--json`. | ~~Todo lo de la ventana se puede hacer desde una consola.~~ Y **sin ventana**. `PROGRESS.md`. |
 | **2.7** | Cuatro o cinco macros de ejemplo que vienen puestas, apagadas. | Alguien que instala Lemon puede leer una, entenderla y cambiarla. |
 
 ---

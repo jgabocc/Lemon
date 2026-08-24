@@ -84,7 +84,14 @@ try {
   if (Test-Path $informe) { [IO.File]::Delete($informe) }
 
   $suelta = Join-Path $raiz "build\$Config\bin\pruebas-salida.txt"
+  # Lo que las pruebas escriban por la salida de errores **no es un fallo del
+  # script**. Una prueba que comprueba que algo se rechaza tiene que ver el
+  # rechazo escrito, y con 'Stop' PowerShell convierte esa linea en una
+  # excepcion y la suite entera se da por rota sin haber fallado nada.
+  $antes = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
   & $exe -platform offscreen *> $suelta
+  $ErrorActionPreference = $antes
   $codigo = $LASTEXITCODE
 
   if (-not (Test-Path $informe)) {

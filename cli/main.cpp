@@ -20,6 +20,7 @@
 #include <QTextStream>
 
 #include "lemon/Ajustes.h"
+#include "SinVentana.h"
 #include "lemon/Ordenes.h"
 #include "lemon/Textos.h"
 
@@ -404,6 +405,18 @@ int main(int argc, char** argv) {
             return salida::bien;
         }
         if (!levantarLemon() || !preguntarALemon(orden, &respuesta)) {
+            // ── sin ventana ─────────────────────────────────────────
+            //
+            // En un agente de integracion continua no hay sesion grafica, y ahi
+            // es donde `lemon macro run` mas vale. Si la tuberia no responde, la
+            // macro corre en este mismo proceso, con los mismos verbos y la
+            // misma comprobacion de permisos.
+            if (orden.nombre == QLatin1String("macro") && !esUnaPrueba()) {
+                bool sePudo = false;
+                const int codigo = macroSinVentana(orden, enJson, &sePudo);
+                if (sePudo) return codigo;
+            }
+
             const QString queja =
                 T(Txt::cli_sinLemon);
             if (enJson) {

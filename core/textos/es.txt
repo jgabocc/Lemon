@@ -681,3 +681,5 @@ editor.nombre = Nombre
 editor.alias = Alias
 config.macros = Macros
 cli.noSeMurio = El Lemon de prueba anterior no se cerró a tiempo; lo que salga puede venir de él.
+macro.ningunaCorriendo = No hay ninguna macro corriendo, y no hay ventana con la que hablar.
+macro.hayQueConceder = Esta macro pide {cuales} y todavía no se le ha concedido. Abre Lemon, ejecútala una vez y concédelo en la pantalla: desde la consola no se concede.

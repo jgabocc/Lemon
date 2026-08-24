@@ -37,6 +37,7 @@ add_subdirectory(third_party/lua)
 add_subdirectory(core)
 # `macro` antes que `app`: la ventana enlaza el catalogo de verbos, que vive ahi.
 add_subdirectory(macro)
+add_subdirectory(anfitrion)
 add_subdirectory(app)
 add_subdirectory(cli)
 add_subdirectory(indexador)

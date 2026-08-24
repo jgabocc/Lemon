@@ -22,7 +22,7 @@ parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
 pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
 **En números:** 41 archivos de pruebas con **470 pruebas** que pasan, 26 opciones
-de configuración, 27 órdenes de consola, 597 textos en dos idiomas, y 25 casos de
+de configuración, 27 órdenes de consola, 600 textos en dos idiomas, y 25 casos de
 interfaz que manejan la ventana de verdad —uno por cada modo, más 3 que tienen
 que fallar—.
 

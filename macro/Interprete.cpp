@@ -5,7 +5,13 @@
 #include <QRegularExpression>
 
 #include "Verbos.h"
-#include "lua.hpp"
+// Sin `lua.hpp` a proposito: envuelve las cabeceras en `extern "C"`, y aqui Lua
+// esta compilado **como C++** para que un error suyo viaje como excepcion y no
+// como `longjmp` por encima de nuestros destructores. Ver
+// `third_party/lua/CMakeLists.txt`.
+#include "lauxlib.h"
+#include "lua.h"
+#include "lualib.h"
 
 namespace lemon {
 namespace {
@@ -183,6 +189,14 @@ QJsonValue deLuaAJson(lua_State* L, int donde, int hondura = 0) {
 // Todas son la misma: empaqueta lo que le pasaron, se lo da al cartero, y
 // devuelve lo que conteste. Ninguna **hace** nada, y esa es la regla que
 // gobierna toda la subfase: el interprete pide, Lemon hace.
+//
+// **Aqui dentro hay objetos de C++ vivos cuando se llama a `luaL_error`**, y eso
+// solo es seguro porque Lua se compila **como C++**: el error sale como
+// excepcion y los destructores corren. Compilado como C saldria con `longjmp`
+// por encima de estos marcos, que es comportamiento indefinido -y se veia como
+// una caida del proceso una de cada tres veces-. La razon entera esta en
+// `third_party/lua/CMakeLists.txt`; si alguien vuelve a compilar Lua como C,
+// esto deja de ser correcto.
 int llamarAlVerbo(lua_State* L) {
     Interprete* yo = elDueno(L);
     const char* nombre = lua_tostring(L, lua_upvalueindex(1));

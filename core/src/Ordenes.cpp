@@ -169,11 +169,13 @@ QList<DefinicionOrden> construirCatalogo() {
 
     // ── macros ────────────────────────────────────────
     //
-    // De la subfase 2.1 solo está lo que hay: correr una macro escrita a mano y
-    // cortarla. Correrlas **por su nombre** es la 2.4, cuando existan guardadas.
+    // Todo lo de la ventana se puede desde aquí (2.6), y **sin ventana**: si la
+    // tubería no responde, la macro corre en el propio proceso. Lo único que no
+    // cruza esa puerta son los permisos: desde la consola no se conceden.
     c.append({QStringLiteral("macro"), T(Txt::ayuda_macro),
-              QStringLiteral("lemon macro run <name>|--source <lua> | save | list"
-                             " | star | unstar | rm | stop | status"),
+              QStringLiteral("lemon macro run <name>|--source <lua> | add <file>"
+                             " | list | save | star | unstar | rm"
+                             " | stop | status"),
               1, 2,
               {conValor(QStringLiteral("source"), T(Txt::ayuda_source),
                         QStringLiteral("lua")),
@@ -181,6 +183,7 @@ QList<DefinicionOrden> construirCatalogo() {
                         QStringLiteral("alias")),
                enJson()},
               {QStringLiteral("lemon macro list --json"),
+               QStringLiteral("lemon macro add ordenar.lua"),
                QStringLiteral("lemon macro run ordenar-las-descargas"),
                QStringLiteral("lemon macro star ordenar-las-descargas")}});
 
@@ -293,6 +296,27 @@ QList<DefinicionOrden> catalogoConAlias() {
 }
 
 }  // namespace
+
+QString subordenDeMacro(const QString& que) {
+    static const QHash<QString, QString> kAlias = {
+        {QStringLiteral("ejecutar"), QStringLiteral("run")},
+        {QStringLiteral("correr"), QStringLiteral("run")},
+        {QStringLiteral("lista"), QStringLiteral("list")},
+        {QStringLiteral("listar"), QStringLiteral("list")},
+        {QStringLiteral("anadir"), QStringLiteral("add")},
+        {QString::fromUtf8("aÃ±adir"), QStringLiteral("add")},
+        {QStringLiteral("guardar"), QStringLiteral("save")},
+        {QStringLiteral("marcar"), QStringLiteral("star")},
+        {QStringLiteral("desmarcar"), QStringLiteral("unstar")},
+        {QStringLiteral("quitar"), QStringLiteral("rm")},
+        {QStringLiteral("borrar"), QStringLiteral("rm")},
+        {QStringLiteral("parar"), QStringLiteral("stop")},
+        {QStringLiteral("cortar"), QStringLiteral("stop")},
+        {QStringLiteral("estado"), QStringLiteral("status")},
+    };
+    const QString limpio = que.trimmed().toLower();
+    return kAlias.value(limpio, limpio);
+}
 
 const QList<DefinicionOrden>& catalogoDeOrdenes() {
     // Se guarda hecho, pero atado al idioma con el que se hizo: dentro de la

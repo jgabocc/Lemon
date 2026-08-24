@@ -13,16 +13,12 @@ add_library(lemon-app STATIC
   src/Desenfoque.h      src/Desenfoque.cpp
   src/Rodaja.h          src/Rodaja.cpp
   src/Recursos.h        src/Recursos.cpp
-  src/Acciones.h        src/Acciones.cpp
   src/ProveedorIconos.h src/ProveedorIconos.cpp
   src/ModeloResultados.h src/ModeloResultados.cpp
   src/DelegadoResultado.h src/DelegadoResultado.cpp
   src/Escenario.h       src/Escenario.cpp
   src/GuionDePruebas.h  src/GuionDePruebas.cpp
-  src/PuenteDeMacro.h   src/PuenteDeMacro.cpp
-  src/AnfitrionDeMacro.h src/AnfitrionDeMacro.cpp
   src/VerbosDeMacro.cpp
-  src/QueHaceCadaVerbo.h src/QueHaceCadaVerbo.cpp
   src/ResaltadorLua.h   src/ResaltadorLua.cpp
   src/EditorDeMacro.h   src/EditorDeMacro.cpp
   src/PanelDeMacros.h   src/PanelDeMacros.cpp
@@ -49,7 +45,7 @@ target_include_directories(lemon-app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # `lemon-verbos` es el catalogo de lo que una macro puede pedir. Es una tabla y
 # nada mas: no trae Lua consigo, que sigue viviendo solo en el proceso de la
 # macro. Ver `macro/CMakeLists.txt`.
-target_link_libraries(lemon-app PUBLIC lemon-core lemon-verbos Qt6::Widgets Qt6::Svg
+target_link_libraries(lemon-app PUBLIC lemon-anfitrion lemon-core lemon-verbos Qt6::Widgets Qt6::Svg
                       Qt6::Multimedia Qt6::Concurrent Qt6::Network PRIVATE lemon-avisos)
 target_compile_definitions(lemon-app PUBLIC LEMON_VERSION="${PROJECT_VERSION}")
 

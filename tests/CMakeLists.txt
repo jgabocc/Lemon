@@ -43,8 +43,9 @@ add_executable(lemon-tests
   tst_mover.cpp
   tst_permisos.cpp
   tst_editor.cpp
+  tst_sin_ventana.cpp
 )
-target_link_libraries(lemon-tests PRIVATE lemon-app lemon-wiki-core lemon-macro-core Qt6::Test lemon-avisos)
+target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core Qt6::Test lemon-avisos)
 
 # La prueba de idiomas lee el codigo fuente para comprobar que no queda ninguna
 # frase suelta dentro de una llamada de interfaz. Necesita saber donde esta.

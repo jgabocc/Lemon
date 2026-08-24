@@ -47,3 +47,40 @@ demás.
 3. Rehacer `sumas.txt` y `LICENSE`, y actualizar la tabla de arriba.
 4. Correr la suite: la lista de globales del intérprete es lo primero que se
    entera si una versión nueva trae algo más dentro.
+
+## Se compila como C++
+
+Los archivos son los del tarball, sin tocar una línea, pero se compilan **como
+C++** y no como C.
+
+Compilado como C, Lua sale de un error con `longjmp`. Los verbos de Lemon son
+funciones de C llamadas desde Lua con objetos de C++ vivos —`QString`,
+`QByteArray`, `QJsonObject`— y un `longjmp` que salta por encima de esos marcos
+es comportamiento indefinido: MSVC desenrolla el marco y llama a los destructores
+de objetos que ya no están. Se veía como una caída del proceso entero **una de
+cada tres ejecuciones**, sin nada que la explicara.
+
+Compilado como C++, ese mismo error viaja como excepción, que es lo que los
+destructores saben atender. Es lo que la propia documentación de Lua recomienda
+para empotrarlo en C++.
+
+**Consecuencia:** los símbolos salen con nombre de C++, así que no se incluye
+`lua.hpp` —que envuelve las cabeceras en `extern "C"`—. Se incluyen `lua.h`,
+`lauxlib.h` y `lualib.h` directamente. `lua.hpp` se queda en la carpeta porque
+viene en el tarball, y quitarlo sería tocar la distribución.
+
+Hay una prueba que lo vigila: si alguien quita `LANGUAGE CXX` del `CMakeLists`,
+se pone roja antes de que vuelva la caída.
+
+## Built as C++
+
+The files are the tarball's, untouched, but they are compiled **as C++**, not as
+C. Compiled as C, Lua leaves an error through `longjmp`, and Lemon's verbs are C
+functions called from Lua with live C++ objects; jumping over those frames is
+undefined behaviour and showed up as a whole-process crash about one run in
+three. Compiled as C++ the same error travels as an exception.
+
+Consequence: `lua.hpp` is not included —it wraps the headers in `extern "C"`—;
+`lua.h`, `lauxlib.h` and `lualib.h` are included directly. A test watches the
+`LANGUAGE CXX` line.
+
