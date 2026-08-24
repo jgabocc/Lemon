@@ -97,7 +97,12 @@ void PruebaConfiguracion::estanTodasLasOpciones() {
                                   QStringLiteral("macros.enabled"),
                                   QStringLiteral("audit.enabled"),
                                   QStringLiteral("audit.days"),
-                                  QStringLiteral("audit.maxMB")};
+                                  QStringLiteral("audit.maxMB"),
+                                  // Fase D2: la auditoria del portapapeles.
+                                  QStringLiteral("clipboard.block"),
+                                  QStringLiteral("clipboard.audit"),
+                                  QStringLiteral("clipboard.patterns"),
+                                  QStringLiteral("audit.pseudonym")};
     for (const QString& c : esperadas)
         QVERIFY2(claves.contains(c), qPrintable(QStringLiteral("falta %1").arg(c)));
     for (const QString& c : anadidas)
@@ -141,6 +146,8 @@ void PruebaConfiguracion::cadaOpcionSeGuardaYSeRelee() {
                 nuevo = QStringLiteral("Firefox");
             } else if (clave == QStringLiteral("ui.language")) {
                 nuevo = QStringLiteral("en");
+            } else if (clave == QStringLiteral("clipboard.patterns")) {
+                nuevo = QStringLiteral("dni=[0-9]{8}[A-Z]");
             } else if (clave == QStringLiteral("audit.days")) {
                 nuevo = 30;
             } else if (clave == QStringLiteral("audit.maxMB")) {

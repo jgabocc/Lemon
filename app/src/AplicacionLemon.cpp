@@ -191,6 +191,19 @@ bool AplicacionLemon::arrancar() {
     // Lo que copias se apunta siempre, este Lemon abierto o no: de eso se trata.
     m_portapapeles.usarElIndice(&m_indice);
     m_vigilanteDelPortapapeles = new VigilanteDelPortapapeles(m_portapapeles, this);
+
+    // Los patrones de la fase D2. De fabrica no hay nada encendido; la empresa
+    // anade los suyos por politica, que es donde se pueden poner sin esperar a
+    // una version nueva.
+    aplicarLosPatronesDelPortapapeles();
+
+    connect(m_vigilanteDelPortapapeles, &VigilanteDelPortapapeles::seBloqueo, this,
+            [this] {
+                // **En el pie, en lenguaje llano y sin nombrar el patron.**
+                // Decirle a quien copio «esto parece una tarjeta» le confirma lo
+                // que hay. Y sin avisos del sistema, que es la regla 4.
+                decirEnLaVentana(T(Txt::aviso_portapapelesBloqueado));
+            });
     m_vigilanteDelPortapapeles->arrancar();
     connect(&m_portapapeles, &Portapapeles::cambio, this, [this] {
         // Si esta abierto ensenando la lista, que se vea al momento.
@@ -1403,6 +1416,34 @@ void AplicacionLemon::arrancarElMotorRemoto() {
     m_remoto->mirar(carpetas);
 }
 
+// Los patrones que no deben entrar al portapapeles.
+//
+// Los de serie son los que **no dependen del pais** -tarjeta con su digito de
+// control, IBAN, claves de servicios conocidos-. Los documentos nacionales los
+// pone la empresa por politica: cada pais tiene el suyo y no vamos a
+// perseguirlos uno a uno metiendolos en el codigo.
+void AplicacionLemon::aplicarLosPatronesDelPortapapeles() {
+    if (!m_vigilanteDelPortapapeles) return;
+
+    PatronesReservados cuales;
+    QList<PatronReservado> todos = PatronesReservados::losDeSerie();
+    todos += PatronesReservados::losDeLaPolitica(
+        m_ajustes.texto(QStringLiteral("clipboard.patterns")));
+    cuales.establecerPatrones(todos);
+    cuales.establecerEncendido(m_ajustes.activo(QStringLiteral("clipboard.block")));
+
+    m_vigilanteDelPortapapeles->establecerPatrones(cuales);
+    m_vigilanteDelPortapapeles->establecerAuditar(
+        m_ajustes.activo(QStringLiteral("clipboard.audit")));
+
+    RegistroDeAcciones::elDelProceso().establecerUsuarioSeudonimo(
+        m_ajustes.activo(QStringLiteral("audit.pseudonym")));
+    // El registro tiene que estar encendido para que la auditoria escriba: son
+    // el mismo archivo y la misma retencion.
+    if (m_ajustes.activo(QStringLiteral("clipboard.audit")))
+        RegistroDeAcciones::elDelProceso().establecerEncendido(true);
+}
+
 void AplicacionLemon::meterLasMacrosMarcadas(Resultados* r,
                                              const QString& texto) const {
     if (!r || r->modoPatron) return;   // en modo comodín se buscan archivos
@@ -1662,6 +1703,11 @@ void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant& valo
         } else {
             QMetaObject::invokeMethod(m_vigilante, [this] { m_vigilante->parar(); });
         }
+    } else if (clave == QLatin1String("clipboard.block")
+               || clave == QLatin1String("clipboard.audit")
+               || clave == QLatin1String("clipboard.patterns")
+               || clave == QLatin1String("audit.pseudonym")) {
+        aplicarLosPatronesDelPortapapeles();
     } else if (clave == QLatin1String("audit.enabled")) {
         RegistroDeAcciones::elDelProceso().establecerEncendido(valor.toBool());
     } else if (clave == QLatin1String("audit.days")) {

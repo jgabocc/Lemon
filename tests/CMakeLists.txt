@@ -49,6 +49,7 @@ add_executable(lemon-tests
   tst_remoto.cpp
   tst_politica.cpp
   tst_registro.cpp
+  tst_portapapeles_auditoria.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core Qt6::Test lemon-avisos)
 

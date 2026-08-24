@@ -261,6 +261,18 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
     declarar(QStringLiteral("audit.days"), 90, validarDias);
     declarar(QStringLiteral("audit.maxMB"), 64, validarDias);
 
+    // La auditoria del portapapeles (fase D2). **De fabrica, nada encendido**:
+    // quien lo encienda sabe lo que enciende.
+    declarar(QStringLiteral("clipboard.block"), false, validarBooleano);
+    declarar(QStringLiteral("clipboard.audit"), false, validarBooleano);
+    // El usuario como identificador seudonimo estable. Lo pide una empresa
+    // europea que quiera responder por el registro sin llevar el nombre de
+    // nadie escrito en cada linea.
+    declarar(QStringLiteral("audit.pseudonym"), false, validarBooleano);
+    // Los patrones que pone la empresa, como `nombre=expresion;nombre=expresion`.
+    // Vacio de fabrica: los de serie son los que no dependen del pais.
+    declarar(QStringLiteral("clipboard.patterns"), QString(), nullptr);
+
     for (const QString& c : m_orden) m_valores[c] = m_def[c].porDefecto;
 }
 

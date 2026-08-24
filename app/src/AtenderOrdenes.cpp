@@ -122,6 +122,7 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
     if (que == QLatin1String("index")) return atenderIndice(orden);
     if (que == QLatin1String("clip")) return atenderPortapapeles(orden);
     if (que == QLatin1String("macro")) return atenderMacros(orden);
+    if (que == QLatin1String("audit")) return atenderRegistro(orden);
     if (que == QLatin1String("run") || que == QLatin1String("session"))
         return atenderComandos(orden);
     if (que == QLatin1String("config")) return atenderConfiguracion(orden);
@@ -2135,6 +2136,55 @@ Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
                                               .con(QStringLiteral("porque"), porque))
                                 : porque,
                             salida::fallo);
+}
+
+// El registro de la empresa desde la consola.
+//
+// `list` para ver que hay, `export` para una solicitud de acceso y `purge` para
+// una de supresion. Las dos ultimas son lo que hace falta para responder por el
+// registro en Europa, y por eso van desde el primer dia y no cuando alguien las
+// pida por escrito.
+Respuesta AplicacionLemon::atenderRegistro(const Peticion& orden) {
+    const QString que = orden.argumentos.value(0);
+    RegistroDeAcciones& registro = RegistroDeAcciones::elDelProceso();
+    const QString dequien = orden.valor(QStringLiteral("user"));
+
+    if (que == QLatin1String("list")) {
+        QJsonArray lista;
+        QString texto;
+        for (const QString& archivo : registro.archivos()) {
+            const QFileInfo info(archivo);
+            QJsonObject o;
+            o.insert(QStringLiteral("file"), info.absoluteFilePath());
+            o.insert(QStringLiteral("day"), info.completeBaseName().left(10));
+            o.insert(QStringLiteral("bytes"), double(info.size()));
+            lista.append(o);
+            texto += QStringLiteral("%1  %2 bytes\n")
+                         .arg(info.fileName())
+                         .arg(info.size());
+        }
+        return Respuesta::ok(texto.trimmed(), lista);
+    }
+
+    if (que == QLatin1String("export"))
+        return Respuesta::ok(registro.exportarLoDe(dequien));
+
+    if (que == QLatin1String("purge")) {
+        if (dequien.trimmed().isEmpty())
+            return Respuesta::error(
+                F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                                      QStringLiteral("lemon audit purge --user <who>")),
+                salida::malEscrito);
+        const int cuantas = registro.quitarLoDe(dequien);
+        QJsonObject datos;
+        datos.insert(QStringLiteral("removed"), cuantas);
+        return Respuesta::ok(QString::number(cuantas), datos);
+    }
+
+    return Respuesta::error(
+        F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                              QStringLiteral("lemon audit list|export|purge")),
+        salida::malEscrito);
 }
 
 Respuesta AplicacionLemon::atenderConfiguracion(const Peticion& orden) {

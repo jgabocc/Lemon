@@ -2809,3 +2809,94 @@ corre. **No es un simulacro**: es el mismo código leyendo.
 | pruebas unitarias | **529 verdes, 0 rojas** |
 | casos de interfaz | **34**, dos nuevos, **0 con fallo** |
 | el MSI, con las plantillas dentro | **67,4 MB** |
+
+---
+
+## Fase D2 — Auditoría del portapapeles
+
+Una empresa quiere saber si salió información de un equipo. La respuesta fácil
+—guardar lo copiado— es inaceptable: por el portapapeles pasan contraseñas, y un
+registro con contenido es un almacén de credenciales en texto plano en cada
+máquina. Cifrarlo no lo resuelve; un registro de auditoría se lee, así que la
+llave está disponible por definición.
+
+**Las reglas 6 y 7 no se tocan. Lo copiado no se escribe a disco. Nunca.**
+
+### Qué se apunta
+
+Fecha y hora, usuario y equipo; la clase —texto, imagen, archivos—; el tamaño;
+para archivos, cuántos y **sus extensiones, no sus rutas**; un **resumen
+truncado** —SHA-256, doce caracteres—; y la clasificación, si algún patrón
+coincidió, y si se bloqueó.
+
+Y nada más. Ni una muestra. Ni los primeros caracteres.
+
+Doce caracteres del resumen bastan para saber si dos cosas copiadas eran la misma
+y **no bastan para volver atrás**, que es exactamente lo que se quiere.
+
+### El énfasis es impedir, no anotar
+
+La auditoría es forense y llega tarde. Lemon está en el camino y puede evitar que
+algo entre siquiera a la cola: los patrones se evalúan **en memoria y antes de
+encolar**, así que lo que se bloquea no llega a ninguna estructura de Lemon y no
+puede acabar en ningún sitio por accidente.
+
+De fábrica **no hay nada encendido**.
+
+De serie, los que **no dependen del país**: tarjeta de crédito con verificación
+de Luhn, IBAN, y claves de servicios conocidos —AWS, GitHub, Stripe, bloques de
+clave privada—. Los documentos nacionales **se declaran en la política**, por
+expresión regular: cada país tiene el suyo y no vamos a perseguirlos uno a uno
+metiéndolos en el código.
+
+Una expresión mal escrita en la política **no se acepta en silencio**: se queda
+fuera y las demás siguen valiendo. Aceptarla rota sería un patrón que nunca casa
+y una empresa creyendo que está protegida.
+
+### Al bloquear
+
+Lemon lo dice **en el pie**, en lenguaje llano y **sin nombrar el patrón**:
+decirle a quien copió «esto parece una tarjeta» le confirma lo que hay. Sin
+avisos del sistema, que es la regla 4. Y afecta solo a Lemon: el `Ctrl+V` de
+Windows sigue intacto.
+
+### Retención y protección de datos
+
+El registro guarda usuario y equipo: eso es tratamiento de datos personales.
+
+- **Tope obligatorio**, 90 días de fábrica, y no se puede quitar.
+- `lemon audit purge --user <quien>` para una solicitud de supresión y
+  `lemon audit export --user <quien>` para una de acceso. Van desde el primer día
+  y no cuando alguien las pida por escrito.
+- **Usuario como identificador seudónimo estable**, opcional: el resumen de
+  «usuario@equipo». El mismo usuario da siempre el mismo identificador, dos
+  usuarios distintos dan identificadores distintos, y del identificador no se
+  vuelve al nombre.
+
+### Las pruebas, y la que más importa
+
+- **El canario de la fase**: se apunta algo con un texto único y se busca ese
+  texto en **todo** el directorio de datos. Con el canario del canario: la línea
+  sí está, con su resumen, así que la búsqueda mira donde tiene que mirar.
+- **Lo marcado como reservado no genera ni línea.** Es lo que más se olvida y lo
+  que más importa: quien marca algo como reservado está diciendo «esto no existe
+  para nadie», y apuntar que existió sería contestarle que sí.
+
+  Se pone en el portapapeles **de verdad**, con el formato de verdad que usan los
+  gestores de contraseñas, y se comprueba que no queda rastro ni en la cola ni en
+  el registro. **Con canario**: antes se copia algo corriente y tiene que llegar
+  a la cola, porque si no, un vigilante que no se enterara de nada dejaría verde
+  toda la prueba.
+- **Luhn decide**: un número de dieciséis cifras que no cumple el dígito de
+  control **no es una tarjeta**. Marcarlo enseñaría a la gente a no hacer caso de
+  los avisos en una semana.
+- Y el coste de mirar diez megas.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias | **541 verdes, 0 rojas** |
+| casos de interfaz | **34**, 0 con fallo |
+| mirar 10 MB con todos los patrones | **48 ms** |
+| el resumen que se guarda | **12 caracteres** de SHA-256 |

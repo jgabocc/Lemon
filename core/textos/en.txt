@@ -706,3 +706,6 @@ config.carpetasDeRed.detalle = Particular folders on a server, not whole drives.
 config.contenidoRemoto = Search inside on the server too
 config.contenidoRemoto.detalle = Off: reading two hundred gigabytes over the network to search inside is not the same as reading them off the disk here.
 config.loDecideTuEmpresa = Your company decides this.
+aviso.portapapelesBloqueado = That was not kept: your company does not allow it.
+ayuda.audit = The action log: look at it, export it, or purge somebody's
+ayuda.auditUser = Whose

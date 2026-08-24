@@ -29,6 +29,11 @@ const DeQueVa kQueSeFija[] = {
     {"Language", "ui.language"},        // el idioma
     {"NetworkFolders", "network.folders"},
     {"ExcludedFolders", "index.excluded"},
+    // Los patrones de la fase D2. **Van aqui y no en el codigo**: cada pais
+    // tiene su documento de identidad y no vamos a perseguirlos uno a uno.
+    {"ClipboardBlock", "clipboard.block"},
+    {"ClipboardAudit", "clipboard.audit"},
+    {"ClipboardPatterns", "clipboard.patterns"},
 };
 
 QString& dondeSeLee() {
@@ -63,6 +68,8 @@ Politica Politica::leer() {
         // interruptor. Se convierte aquí y no en cada sitio que lo mire.
         const QString enLemon = QString::fromLatin1(que.enLemon);
         if (enLemon == QLatin1String("ui.language")) {
+            v = v.toString();
+        } else if (enLemon == QLatin1String("clipboard.patterns")) {
             v = v.toString();
         } else if (enLemon == QLatin1String("network.folders")
                    || enLemon == QLatin1String("index.excluded")) {

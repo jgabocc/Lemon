@@ -694,3 +694,6 @@ config.carpetasDeRed.detalle = Carpetas concretas de un servidor, no discos ente
 config.contenidoRemoto = Buscar dentro tambien en el servidor
 config.contenidoRemoto.detalle = Apagado: leer doscientos gigas por la red para buscar dentro no es lo mismo que leerlos del disco de aquí.
 config.loDecideTuEmpresa = Lo decide tu empresa.
+aviso.portapapelesBloqueado = Eso no se ha guardado: tu empresa no lo permite.
+ayuda.audit = El registro de acciones: verlo, sacarlo o borrar lo de alguien
+ayuda.auditUser = De quién

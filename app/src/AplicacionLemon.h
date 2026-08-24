@@ -130,6 +130,8 @@ private:
     Respuesta atenderPortapapeles(const Peticion& orden);
     Respuesta atenderComandos(const Peticion& orden);
     Respuesta atenderMacros(const Peticion& orden);
+    // El registro de la empresa: verlo, sacarlo o borrar lo de alguien.
+    Respuesta atenderRegistro(const Peticion& orden);
     Respuesta atenderConfiguracion(const Peticion& orden);
     Respuesta atenderRevision(const Peticion& orden);
     // De «#3» a la ruta que ocupaba ese sitio en la última búsqueda.
@@ -269,6 +271,8 @@ public:
     void meterLasMacrosMarcadas(Resultados* r, const QString& texto) const;
     // Marca lo que vino de un recurso de red que ahora no contesta.
     void marcarLoQueNoContesta(Resultados* r) const;
+    // Los patrones que no deben entrar al portapapeles (fase D2).
+    void aplicarLosPatronesDelPortapapeles();
     // El motor de las unidades de red, si hay carpetas que mirar.
     std::unique_ptr<PuenteRemoto> m_remoto;
     void arrancarElMotorRemoto();

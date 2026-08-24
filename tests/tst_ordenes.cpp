@@ -52,6 +52,8 @@ void PruebaOrdenes::estanTodasLasDeLaEspecificacion() {
         QStringLiteral("theme"),     QStringLiteral("hotkey"),
         QStringLiteral("startup"),   QStringLiteral("context-menu"),
         QStringLiteral("doctor"),    QStringLiteral("version"),
+        // Fase D: el registro de la empresa.
+        QStringLiteral("audit"),
     };
     for (const QString& e : esperadas)
         QVERIFY2(buscarOrden(e) != nullptr,

@@ -2779,3 +2779,80 @@ mock-up**: it is the same code reading.
 | unit tests | **529 green, 0 red** |
 | interface cases | **34**, two new, **0 failed** |
 | the MSI, templates included | **67.4 MB** |
+
+---
+
+## Phase D2 — Clipboard auditing
+
+A company wants to know whether information left a machine. The easy answer
+—keeping what was copied— is unacceptable: passwords go through the clipboard,
+and a log with content is a store of plain-text credentials on every machine.
+Encrypting it does not solve it; an audit log gets read, so the key is available
+by definition.
+
+**Rules 6 and 7 are not touched. What is copied is not written to disk. Ever.**
+
+### What is recorded
+
+Date and time, user and machine; the kind —text, image, files—; the size; for
+files, how many and **their extensions, not their paths**; a **truncated digest**
+—SHA-256, twelve characters—; and the classification, if a pattern matched, and
+whether it was blocked.
+
+And nothing else. Not a sample. Not the first few characters.
+
+Twelve characters of the digest are enough to know whether two copied things were
+the same and **not enough to go back**, which is exactly what is wanted.
+
+### The emphasis is on preventing, not recording
+
+Auditing is forensic and arrives late. Lemon is on the path and can stop
+something entering the queue at all: patterns are evaluated **in memory and
+before queueing**.
+
+Nothing is on by default.
+
+Built in, the ones that **do not depend on the country**: credit card with Luhn
+verification, IBAN, and well-known service keys. National identity documents are
+**declared in policy**, by regular expression: every country has its own and we
+are not going to chase them one by one in the code.
+
+A badly written expression in the policy **is not accepted silently**.
+
+### When it blocks
+
+Lemon says so **in the footer**, in plain words and **without naming the
+pattern**: telling whoever copied it "this looks like a card" confirms what is
+there. No system notifications, which is rule 4. And it affects Lemon only:
+Windows' own `Ctrl+V` is untouched.
+
+### Retention and data protection
+
+- **Mandatory ceiling**, 90 days by default, and it cannot be removed.
+- `lemon audit purge --user <who>` for an erasure request and
+  `lemon audit export --user <who>` for an access one.
+- **User as a stable pseudonymous identifier**, optional.
+
+### The tests, and the one that matters most
+
+- **The phase's canary**: something is recorded with a unique text and that text
+  is searched for across the **whole** data directory. With a canary for the
+  canary: the line is there, with its digest.
+- **What is marked as reserved does not generate even a line.** It is the most
+  easily forgotten and the most important: whoever marks something as reserved is
+  saying "this does not exist for anybody", and recording that it existed would
+  be answering that it does.
+
+  It is put on the **real** clipboard, with the real format password managers
+  use. **With a canary**: an ordinary copy first, which must reach the queue.
+- **Luhn decides**: a sixteen-digit number that fails the check digit **is not a
+  card**.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests | **541 green, 0 red** |
+| interface cases | **34**, 0 failed |
+| scanning 10 MB with every pattern | **48 ms** |
+| the digest that is kept | **12 characters** of SHA-256 |

@@ -44,6 +44,7 @@ public:
         Movido,        // se movió o se copió
         Abierto,       // se abrió con algo
         Macro,         // corrió una macro
+        Portapapeles,  // entró algo al portapapeles
     };
 
     // Dónde vive. Junto al índice, en la carpeta de datos.
@@ -61,6 +62,40 @@ public:
     // texto de un comando, el nombre de una macro— y `detalle` lo que haga
     // falta. **Nada de esto puede ser el contenido de nada.**
     bool apuntar(Que que, const QString& sobre, const QString& detalle = QString());
+
+    // ── el portapapeles ─────────────────────────────────────────────────
+    //
+    // Lo que se apunta de cada cosa copiada, **y nada más**: qué clase era,
+    // cuánto ocupaba, de qué aplicación vino, y un resumen truncado. Para
+    // archivos, cuántos y **sus extensiones**, no sus rutas.
+    //
+    // Ni una muestra. Ni los primeros caracteres. Si al revisar el código
+    // apareciera cualquier fragmento de lo copiado, la fase estaría mal hecha.
+    struct DelPortapapeles {
+        QString clase;      // "text", "image", "files"
+        qint64 tamano = 0;  // bytes, o cuántos archivos
+        QString aplicacion; // de dónde vino, si se sabe
+        QString resumen;    // SHA-256, doce caracteres
+        QStringList extensiones;   // solo en archivos
+        QString clasificacion;     // qué patrón casó, si alguno
+        bool bloqueado = false;
+    };
+    bool apuntarDelPortapapeles(const DelPortapapeles& que);
+
+    // El usuario como identificador seudónimo estable.
+    //
+    // Es lo que pide una empresa europea que quiera poder responder por el
+    // registro sin llevar el nombre de nadie escrito en cada línea. El mismo
+    // usuario da siempre el mismo identificador, y no se puede volver atrás.
+    void establecerUsuarioSeudonimo(bool si) { m_seudonimo = si; }
+    bool usuarioSeudonimo() const { return m_seudonimo; }
+
+    // Quita del registro todo lo de un usuario. Es una solicitud de supresión.
+    int quitarLoDe(const QString& usuario);
+    // Y saca todo lo suyo, que es una de acceso.
+    QString exportarLoDe(const QString& usuario) const;
+
+    static QString resumenDe(const QByteArray& que);
 
     // Tira lo que ya pasó del tope. Se llama al arrancar y al cambiar el tope.
     int limpiarLoViejo();
@@ -91,6 +126,9 @@ private:
     bool m_encendido = false;
     int m_dias = 90;   // el máximo de fábrica que pide el encargo
     int m_topeMB = 64;
+    bool m_seudonimo = false;
+
+    QString comoSeLlamaElUsuario() const;
 };
 
 }  // namespace lemon

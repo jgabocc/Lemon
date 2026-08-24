@@ -187,6 +187,16 @@ QList<DefinicionOrden> construirCatalogo() {
                QStringLiteral("lemon macro run ordenar-las-descargas"),
                QStringLiteral("lemon macro star ordenar-las-descargas")}});
 
+    // ── el registro de la empresa ───────────────────────────────────────
+    c.append({QStringLiteral("audit"), T(Txt::ayuda_audit),
+              QStringLiteral("lemon audit list|export|purge [--user <who>]"), 1, 2,
+              {conValor(QStringLiteral("user"), T(Txt::ayuda_auditUser),
+                        QStringLiteral("user")),
+               enJson()},
+              {QStringLiteral("lemon audit list --json"),
+               QStringLiteral("lemon audit export --user ana"),
+               QStringLiteral("lemon audit purge --user ana")}});
+
     // ── comandos ────────────────────────────────────────────────────────
     c.append({QStringLiteral("run"), T(Txt::ayuda_run),
               QStringLiteral("lemon run \"<command>\" [--stream]"), 1, 1,

@@ -14,6 +14,8 @@
 #include <QObject>
 #include <QString>
 
+#include "lemon/PatronesReservados.h"
+
 namespace lemon {
 
 class Portapapeles;
@@ -34,9 +36,24 @@ public:
     // subiría solo hasta arriba cada vez que se usa.
     void loPusimosNosotros(const QString& texto);
 
+    // Los patrones que no deben entrar a la cola. **Se evalúan en memoria y
+    // antes de encolar**: lo que se bloquea no llega a ninguna estructura de
+    // Lemon, así que tampoco puede acabar en ningún sitio por accidente.
+    void establecerPatrones(const PatronesReservados& cuales) {
+        m_patrones = cuales;
+    }
+    // Y si además de no encolarlo se apunta que pasó.
+    void establecerAuditar(bool si) { m_auditar = si; }
+
     // ¿La aplicación que copió esto pidió que no se apunte? Público para poder
     // comprobarlo desde las pruebas.
     static bool esReservado();
+
+signals:
+    // Se bloqueó algo. Lemon lo dice **en el pie**, en lenguaje llano y **sin
+    // nombrar el patrón**: decirle a quien copió «esto parece una tarjeta» le
+    // confirma lo que hay. Sin avisos del sistema (regla 4).
+    void seBloqueo();
 
 private slots:
     void alCambiarElPortapapeles();
@@ -45,6 +62,8 @@ private:
     Portapapeles& m_donde;
     QString m_loNuestro;
     bool m_enMarcha = false;
+    PatronesReservados m_patrones;
+    bool m_auditar = false;
 };
 
 }  // namespace lemon

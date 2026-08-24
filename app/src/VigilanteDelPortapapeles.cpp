@@ -1,5 +1,7 @@
 #include "VigilanteDelPortapapeles.h"
 
+#include "lemon/RegistroDeAcciones.h"
+
 #include <QApplication>
 #include <QClipboard>
 #include <QMimeData>
@@ -108,7 +110,40 @@ void VigilanteDelPortapapeles::alCambiarElPortapapeles() {
     }
 
     // Y lo que su dueño marcó como reservado, tampoco. Nunca.
+    //
+    // **Ni siquiera genera línea de auditoría.** Quien marca algo como
+    // reservado está diciendo «esto no existe para nadie», y apuntar que existió
+    // sería contestarle que sí. La regla 7 no admite matices.
     if (esReservado()) return;
+
+    // Los patrones, **antes de encolar y en memoria**.
+    //
+    // El énfasis es impedir, no anotar: la auditoría llega tarde y Lemon está en
+    // el camino. Lo que se bloquea no llega a ninguna estructura de Lemon.
+    const QString reconocido = m_patrones.queReconoce(texto);
+    if (!reconocido.isEmpty()) {
+        if (m_auditar) {
+            RegistroDeAcciones::DelPortapapeles suyo;
+            suyo.clase = QStringLiteral("text");
+            suyo.tamano = texto.toUtf8().size();
+            suyo.resumen = RegistroDeAcciones::resumenDe(texto.toUtf8());
+            suyo.clasificacion = reconocido;
+            suyo.bloqueado = true;
+            RegistroDeAcciones::elDelProceso().apuntarDelPortapapeles(suyo);
+        }
+        emit seBloqueo();
+        return;
+    }
+
+    // Y lo que sí entra, apuntado: qué clase era, cuánto ocupaba y su resumen.
+    // **Ni una muestra, ni los primeros caracteres.**
+    if (m_auditar) {
+        RegistroDeAcciones::DelPortapapeles suyo;
+        suyo.clase = QStringLiteral("text");
+        suyo.tamano = texto.toUtf8().size();
+        suyo.resumen = RegistroDeAcciones::resumenDe(texto.toUtf8());
+        RegistroDeAcciones::elDelProceso().apuntarDelPortapapeles(suyo);
+    }
 
     m_donde.anadir(texto);
 }
