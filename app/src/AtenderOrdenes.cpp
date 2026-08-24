@@ -1768,6 +1768,7 @@ bool AplicacionLemon::asegurarLosPermisos(const QString& fuente, QString* porque
 
     if (!faltaAlguno) {
         m_permisosDeLaMacro = pide.permisos;
+        m_dominiosDeLaMacro = pide.dominios;
         return true;
     }
 
@@ -1783,6 +1784,7 @@ bool AplicacionLemon::asegurarLosPermisos(const QString& fuente, QString* porque
     for (Permiso p : pide.permisos) comoSeGuardan.append(nombreDePermiso(p));
     m_indice.concederALaMacro(cual, comoSeGuardan);
     m_permisosDeLaMacro = pide.permisos;
+    m_dominiosDeLaMacro = pide.dominios;
     return true;
 }
 

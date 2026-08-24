@@ -236,6 +236,8 @@ private:
     // Lo que se le concedió a la macro que está corriendo. Vacío entre una y
     // otra: una macro no hereda lo de la anterior.
     QSet<Permiso> m_permisosDeLaMacro;
+    // Y a qué sitios puede ir, si declaró `net`. Sin lista, a ninguno.
+    QStringList m_dominiosDeLaMacro;
     QueContestar m_queContestar = QueContestar::Preguntar;
     void asegurarElProcesoDeMacro();
 

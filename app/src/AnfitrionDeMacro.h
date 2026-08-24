@@ -80,6 +80,12 @@ public:
         // Va por el puente de PowerShell que ya existe, con su salida en vivo y
         // sus barras: no se monta nada nuevo (`MACROS.md` §5).
         std::function<bool(const QString&, QJsonObject*, QString*)> ejecutar;
+        // `api_run` y `api_request`: la salida a la red, por `lemon-http.exe`.
+        //
+        // La comprobación de a **dónde** puede ir la macro no está aquí: está en
+        // `atender`, del lado de Lemon, igual que los permisos. El intérprete
+        // pide; Lemon mira si le corresponde.
+        std::function<bool(const QJsonObject&, QJsonObject*, QString*)> pedirALaRed;
     };
 
     AnfitrionDeMacro(Piezas piezas, Voces voces);
@@ -87,6 +93,10 @@ public:
     // Lo que se le concedió a la macro que está corriendo. Vacío entre una y
     // otra: una macro no hereda lo de la anterior.
     void establecerPermisos(const QSet<Permiso>& cuales) { m_permisos = cuales; }
+    // Y a qué sitios puede ir, si declaró `net`. **Sin lista no va a ninguno**:
+    // un permiso de red sin decir a dónde es un permiso para ir a cualquier
+    // sitio, y eso es lo que la octava regla no permite.
+    void establecerDominios(const QStringList& cuales) { m_dominios = cuales; }
     const QSet<Permiso>& permisos() const { return m_permisos; }
 
     // Atender una petición. Devuelve falso y llena `porque` si no se puede.
@@ -95,11 +105,14 @@ public:
 
     // La regla 5: una macro no alcanza lo que el índice no alcanza.
     bool noLlegaAhi(const QString& ruta, QString* porque) const;
+    // ¿Puede esta macro hablar con este sitio?
+    bool alcanzaA(const QString& anfitrion) const;
 
 private:
     Piezas m_piezas;
     Voces m_voces;
     QSet<Permiso> m_permisos;
+    QStringList m_dominios;
 };
 
 }  // namespace lemon

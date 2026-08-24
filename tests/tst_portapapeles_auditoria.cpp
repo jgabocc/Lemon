@@ -60,6 +60,12 @@ private slots:
 
     void cleanupTestCase() {
         RegistroDeAcciones::elDelProceso().establecerEncendido(false);
+        // **Y el portapapeles se deja como estaba.**
+        //
+        // Es del equipo, no de esta prueba: dejar algo puesto se lo encuentra la
+        // clase siguiente y falla por una razon que no tiene nada que ver. Lo
+        // cazo `PruebaPortapapeles`, que contaba una copia de mas.
+        if (QClipboard* c = QApplication::clipboard()) c->clear();
         qputenv("LEMON_DATA_DIR", m_antes);
     }
 

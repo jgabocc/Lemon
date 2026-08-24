@@ -52,8 +52,16 @@ QStringList carpetasDelProyecto() {
         const QString carpeta = it.next().captured(1);
 
         // `tests` tampoco: nombra lo prohibido a propósito, que es de lo que va.
+        //
+        // Y `http` tampoco, **y esa es toda la excepción**: es el proceso que
+        // dispara las peticiones que tú escribiste (fase F), la única salida
+        // prevista de la octava regla y la que `Lemon.md` §0 enmienda por su
+        // nombre. Que esté escrita aquí, en una sola línea y con nombre propio,
+        // es lo que hace que añadir una segunda salida tenga que ser un acto
+        // deliberado: quien la añada tiene que venir a tocar esta lista.
         if (carpeta.startsWith(QLatin1String("third_party")) ||
-            carpeta == QLatin1String("tests")) {
+            carpeta == QLatin1String("tests") ||
+            carpeta == QLatin1String("http")) {
             continue;
         }
 

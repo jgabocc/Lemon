@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QStandardPaths>
+#include <QUrl>
 
 #include "Acciones.h"
 #include "lemon/Ajustes.h"
@@ -98,6 +99,23 @@ QString queSignifica(Permiso p) {
 
 AnfitrionDeMacro::AnfitrionDeMacro(Piezas piezas, Voces voces)
     : m_piezas(piezas), m_voces(std::move(voces)) {}
+
+// ¿Puede esta macro hablar con este sitio?
+//
+// Se compara por etiquetas enteras: `api.ejemplo.com` casa con `ejemplo.com`, y
+// `malejemplo.com` **no**. Comparar por el final a pelo dejaria pasar
+// `noesejemplo.com`, que es el fallo clasico de las listas de dominios.
+bool AnfitrionDeMacro::alcanzaA(const QString& anfitrion) const {
+    if (m_dominios.isEmpty()) return false;
+    const QString suyo = anfitrion.trimmed().toLower();
+    if (suyo.isEmpty()) return false;
+    for (const QString& uno : m_dominios) {
+        const QString cual = uno.trimmed().toLower();
+        if (cual.isEmpty()) continue;
+        if (suyo == cual || suyo.endsWith(QLatin1Char('.') + cual)) return true;
+    }
+    return false;
+}
 
 bool AnfitrionDeMacro::noLlegaAhi(const QString& ruta, QString* porque) const {
     if (ruta.trimmed().isEmpty()) return false;
@@ -403,6 +421,45 @@ bool AnfitrionDeMacro::atender(const QString& verbo, const QJsonObject& args,
         }
         QJsonObject resultado;
         if (!m_voces.ejecutar(comoTexto(args, 1), &resultado, porque)) return false;
+        *valor = resultado;
+        return true;
+    }
+
+    // ── las peticiones a APIs ───────────────────────────────────────────
+    //
+    // Aqui esta la unica salida a la red, y por eso la comprobacion de a donde
+    // puede ir la macro esta **de este lado**: el proceso de la macro puede
+    // pedir lo que quiera -escribir la peticion a mano por la tuberia- y rebota
+    // igual. El interprete pide; Lemon mira si le corresponde.
+    if (nombre == QLatin1String("api_run")
+        || nombre == QLatin1String("api_request")) {
+        if (!m_voces.pedirALaRed) {
+            *porque = T(Txt::macro_sinRed);
+            return false;
+        }
+
+        QJsonObject que;
+        if (nombre == QLatin1String("api_run")) {
+            que.insert(QStringLiteral("saved"), comoTexto(args, 1));
+            que.insert(QStringLiteral("options"), comoEsta(args, 2).toObject());
+        } else {
+            que = comoEsta(args, 1).toObject();
+        }
+
+        // **A donde va, comprobado aqui.** Sin lista de dominios no va a
+        // ninguna parte; con lista, solo a lo que este en ella.
+        const QString direccion = que.value(QStringLiteral("url")).toString();
+        if (!direccion.isEmpty()) {
+            const QString anfitrion = QUrl(direccion).host();
+            if (!alcanzaA(anfitrion)) {
+                *porque = F(Txt::macro_dominioNoDeclarado)
+                              .con(QStringLiteral("donde"), anfitrion);
+                return false;
+            }
+        }
+
+        QJsonObject resultado;
+        if (!m_voces.pedirALaRed(que, &resultado, porque)) return false;
         *valor = resultado;
         return true;
     }

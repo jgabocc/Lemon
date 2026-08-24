@@ -31,6 +31,8 @@ QString queHaceElVerbo(const QString& nombre) {
         {QStringLiteral("ask"), Txt::verbo_ask},
         {QStringLiteral("pick_file"), Txt::verbo_pick_file},
         {QStringLiteral("run"), Txt::verbo_run},
+        {QStringLiteral("api_run"), Txt::verbo_api_run},
+        {QStringLiteral("api_request"), Txt::verbo_api_request},
         {QStringLiteral("add_favorite"), Txt::verbo_add_favorite},
         {QStringLiteral("remove_favorite"), Txt::verbo_remove_favorite},
     };

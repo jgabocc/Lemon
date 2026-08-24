@@ -34,6 +34,26 @@ QList<Permiso> permisosEnOrden() {
             Permiso::Red,        Permiso::Ejecutar};
 }
 
+// ¿Puede esta macro hablar con este sitio?
+//
+// Se compara por el final y por etiquetas enteras: `api.ejemplo.com` casa con
+// `ejemplo.com`, y `malejemplo.com` **no**. Comparar con `endsWith` a pelo
+// dejaría pasar `noesejemplo.com`, que es el fallo clasico de las listas de
+// dominios.
+bool LoQuePide::alcanzaA(const QString& anfitrion) const {
+    if (!permisos.contains(Permiso::Red)) return false;
+    if (dominios.isEmpty()) return false;   // `net` sin lista no llega a nada
+
+    const QString suyo = anfitrion.trimmed().toLower();
+    for (const QString& uno : dominios) {
+        const QString cual = uno.trimmed().toLower();
+        if (cual.isEmpty()) continue;
+        if (suyo == cual) return true;
+        if (suyo.endsWith(QLatin1Char('.') + cual)) return true;
+    }
+    return false;
+}
+
 LoQuePide loQuePideLaMacro(const QString& fuente) {
     LoQuePide fuera;
 
@@ -53,8 +73,24 @@ LoQuePide loQuePideLaMacro(const QString& fuente) {
         if (!m.hasMatch()) continue;
 
         fuera.hayDeclaracion = true;
-        const QStringList cuales = m.captured(2).split(QLatin1Char(','),
-                                                       Qt::SkipEmptyParts);
+
+        // `net(a.com, b.com)` se saca antes de partir por comas: la lista de
+        // dominios lleva comas dentro y partirla la haria trizas.
+        QString resto = m.captured(2);
+        static const QRegularExpression conDominios(
+            QStringLiteral("\\bnet\\s*\\(([^)]*)\\)"),
+            QRegularExpression::CaseInsensitiveOption);
+        const QRegularExpressionMatch conLista = conDominios.match(resto);
+        if (conLista.hasMatch()) {
+            for (const QString& d : conLista.captured(1).split(QLatin1Char(','),
+                                                               Qt::SkipEmptyParts))
+                if (!d.trimmed().isEmpty()) fuera.dominios.append(d.trimmed());
+            resto.replace(conLista.capturedStart(), conLista.capturedLength(),
+                          QStringLiteral("net"));
+        }
+
+        const QStringList cuales = resto.split(QLatin1Char(','),
+                                               Qt::SkipEmptyParts);
         for (const QString& uno : cuales) {
             const QString canonico = alCanonico(uno);
             if (canonico.isEmpty()) continue;

@@ -2856,3 +2856,93 @@ Windows' own `Ctrl+V` is untouched.
 | interface cases | **34**, 0 failed |
 | scanning 10 MB with every pattern | **48 ms** |
 | the digest that is kept | **12 characters** of SHA-256 |
+
+---
+
+## Phase F — API requests (first stretch)
+
+**This phase is not closed.** What is done is tested and works; what is missing is
+written below by name.
+
+### Rule eight, amended and not deleted
+
+A saved request is one **you wrote**: its address, its verb and its body were put
+there by you, and it leaves the machine when you fire it. There is no factory
+address and Lemon asks nobody on its own account.
+
+`Lemon.en.md` §0 says so in writing now, and the rule still says the same thing.
+
+**And it is watched by a test.** `PruebaSinInternet` walks every folder in the
+project looking for anything that takes something off the machine, and now has
+one single exception written by name: `http`. Adding a second way out means
+coming to touch that line, which is a conversation.
+
+### `lemon-http.exe`, the only process that goes out
+
+Apart for two non-negotiable reasons: the third rule —a four-hundred-megabyte
+response cannot freeze the window, so the response is written **to a temporary
+file as it arrives**— and the credential, which is resolved there, used there,
+and **does not leave there**.
+
+No cache and no cookies: a response saved to disk by Qt would be what rule 6 does
+not allow, and a cookie is state nobody asked for that travels to the next
+request.
+
+### The format
+
+`.lemonapi`, shaped like a `.http` so any editor colours it without knowing
+anything about Lemon. A file, not a row in a database: it indexes itself, it is
+versioned in Git, and put on a network share it is the company's API catalogue
+without building a catalogue at all.
+
+**Tokens do not go in the file. No exceptions**: one with a production token ends
+up in a repository within two weeks.
+
+And the production mark is **a switch, not the name**: it works the same with an
+environment called `prod`, `prd` or `canary`.
+
+### `net`, with its list of domains
+
+    -- requires: net(api.example.com, other.com)
+
+**`net` with no list reaches nowhere.** The check is **on Lemon's side**, like
+permissions: the macro's process can write the request by hand down the pipe and
+it bounces just the same.
+
+And it compares whole labels: `api.example.com` matches `example.com`, and
+`badexample.com` **does not**. Comparing by suffix alone would let
+`notexample.com` through, which is the classic domain-list bug and has its test.
+
+### What was tested, and against what
+
+A real server on `127.0.0.1`, written in the test itself: it is not the internet,
+so it runs the same with outbound traffic cut.
+
+- **The credential does not leave the process.** It is checked that it reached
+  the server —otherwise the test would prove nothing— and that it is **not** in
+  what the process reported nor in the response file.
+- It can be cut halfway, against a server that accepts and says nothing.
+- The store wins over the environment variable.
+
+### A test fault, of the kind that teaches
+
+`PruebaPortapapeles` started failing over one copy too many. It was not its
+fault: phase D2's test was leaving something on the **machine's** clipboard,
+which is one and belongs to nobody in particular. Now it leaves it as it was.
+
+### What is missing to close the phase
+
+1. **The response mode in the window**: the tree as the list, the header with
+   code, time and size, and filtering as you type.
+2. **`lemon api run|list|cred` in the console**, working without the window.
+3. **The preview for destructive verbs**, and typing the environment name against
+   production.
+4. The settings sections: header sets and environments.
+5. The crossing with phase D2 when sending a response to the clipboard.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests | **556 green, 0 red** |
+| interface cases | **34**, 0 failed |

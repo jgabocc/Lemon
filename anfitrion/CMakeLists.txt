@@ -15,6 +15,7 @@ add_library(lemon-anfitrion STATIC
   ../app/src/AnfitrionDeMacro.h  ../app/src/AnfitrionDeMacro.cpp
   ../app/src/PuenteDeMacro.h     ../app/src/PuenteDeMacro.cpp
   ../app/src/QueHaceCadaVerbo.h  ../app/src/QueHaceCadaVerbo.cpp
+  ../app/src/SalidaALaRed.h      ../app/src/SalidaALaRed.cpp
 )
 target_include_directories(lemon-anfitrion PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../app/src)
 # Qt6::Gui **solo** por el portapapeles y por abrir con el shell de Windows. No

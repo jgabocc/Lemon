@@ -94,6 +94,17 @@ const QList<DefinicionVerbo>& catalogoDeVerbos() {
         // ese permiso no se concede nunca en silencio (`MACROS.md` §6).
         {"run", "ejecutar", Permiso::Ejecutar, 1, 1},
 
+        // ── las peticiones a APIs (fase F) ─────────────────────────
+        //
+        // Encadenar dos llamadas **es una macro**, no un lenguaje de plantillas:
+        // ya hay un lenguaje con su proceso y sus permisos declarados, y
+        // `{{anterior.datos.id}}` seria inventar otro peor.
+        //
+        // Los dos piden `net`, **con su lista de dominios**: un permiso de red
+        // sin decir a donde es un permiso para ir a cualquier sitio.
+        {"api_run", "api_ejecutar", Permiso::Red, 1, 2},
+        {"api_request", "api_peticion", Permiso::Red, 1, 1},
+
         {"add_favorite", "anadir_favorito", Permiso::Favoritos, 1, 2},
         {"remove_favorite", "quitar_favorito", Permiso::Favoritos, 1, 1},
     };

@@ -76,6 +76,8 @@ add_library(lemon-core STATIC
   src/PuentePowerShell.cpp
   src/Politica.cpp
   src/PatronesReservados.cpp
+  src/Peticiones.cpp
+  src/plataforma/CredencialesWin.cpp
   src/RegistroDeAcciones.cpp
   src/plataforma/AtajoGlobal.cpp
   src/plataforma/AtajoGlobalWin.cpp
@@ -101,5 +103,5 @@ target_include_directories(lemon-core
 target_link_libraries(lemon-core PUBLIC Qt6::Core Qt6::Gui PRIVATE sqlite3 lemon-avisos)
 
 if(WIN32)
-  target_link_libraries(lemon-core PRIVATE user32 shell32 advapi32 ole32 oleaut32 shlwapi version propsys taskschd mpr)
+  target_link_libraries(lemon-core PRIVATE user32 shell32 advapi32 ole32 oleaut32 shlwapi version propsys taskschd mpr credui advapi32)
 endif()

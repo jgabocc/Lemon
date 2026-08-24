@@ -80,6 +80,19 @@ after the first ten phases and explain decisions that would otherwise look odd.
   macro and the list of domains declared. `MACROS.md` §10 develops it. Lemon
   still does not talk to the internet; the macro you wrote does, when you run
   it.
+- **API requests are the same exception under another name** (phase F). A saved
+  request is one **you wrote**: its address, its verb and its body were put there
+  by you, and it leaves the machine when you fire it. There is no factory
+  address, there is no catalogue, and Lemon asks nobody on its own account,
+  before or after.
+
+  From a macro it asks for the `net` permission with its list of domains, like
+  any other way out. From the window or the console, a person fires it.
+
+  **The rule is not deleted: it is amended here and says the same thing.** Lemon
+  still does not talk to the internet; the requests you wrote do, when you fire
+  them. If one day something in Lemon called an address nobody wrote, that would
+  be breaking the rule, and this amendment does not allow it.
 - **What does leave the machine, then:** nothing, other than the above. The
   PowerShell bridge runs commands you write, and if those commands download
   something, they are the ones downloading it.

@@ -19,6 +19,7 @@
 #include "AnfitrionDeMacro.h"
 #include "AplicacionLemon.h"
 #include "VentanaLemon.h"
+#include "SalidaALaRed.h"
 #include "VistaComandos.h"
 #include "lemon/PuentePowerShell.h"
 #include "lemon/Textos.h"
@@ -70,10 +71,15 @@ AnfitrionDeMacro& AplicacionLemon::anfitrionDeMacros() const {
                               QString* porque) {
             return yo->correrDesdeLaMacro(comando, resultado, porque);
         };
+        voces.pedirALaRed = [](const QJsonObject& que, QJsonObject* resultado,
+                               QString* porque) {
+            return SalidaALaRed::disparar(que, resultado, porque);
+        };
 
         m_anfitrion = std::make_unique<AnfitrionDeMacro>(piezas, std::move(voces));
     }
     m_anfitrion->establecerPermisos(m_permisosDeLaMacro);
+    m_anfitrion->establecerDominios(m_dominiosDeLaMacro);
     return *m_anfitrion;
 }
 

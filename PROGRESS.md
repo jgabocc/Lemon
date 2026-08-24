@@ -2900,3 +2900,110 @@ El registro guarda usuario y equipo: eso es tratamiento de datos personales.
 | casos de interfaz | **34**, 0 con fallo |
 | mirar 10 MB con todos los patrones | **48 ms** |
 | el resumen que se guarda | **12 caracteres** de SHA-256 |
+
+---
+
+## Fase F — Peticiones a APIs (primer tramo)
+
+**Esta fase no está cerrada.** Lo que está hecho está probado y funciona; lo que
+falta está escrito abajo con su nombre.
+
+### La octava regla, enmendada y no borrada
+
+Una petición guardada es una que **tú escribiste**: su dirección, su verbo y su
+cuerpo los pusiste tú, y sale del equipo cuando tú la disparas. No hay ninguna
+dirección de fábrica y Lemon no pregunta a nadie por su cuenta.
+
+`Lemon.md` §0 y `Lemon.en.md` §0 lo dicen ahora por escrito, y la regla sigue
+diciendo lo mismo: si algún día algo de Lemon llamara a una dirección que no
+escribió nadie, eso sería romperla.
+
+**Y se vigila con una prueba.** `PruebaSinInternet` recorre todas las carpetas del
+proyecto buscando cualquier cosa que saque algo del equipo, y ahora tiene una
+sola excepción escrita con nombre propio: `http`. Añadir una segunda salida
+obliga a venir a tocar esa línea, que es una conversación.
+
+### `lemon-http.exe`, el único proceso que sale
+
+Aparte por dos razones que no se negocian:
+
+- **La tercera regla.** Una respuesta de cuatrocientos megas o un servidor que no
+  contesta no pueden congelar la ventana. La respuesta se escribe **a un archivo
+  temporal a medida que llega**, no en memoria y no por la tubería.
+- **La credencial.** Se resuelve ahí, se usa ahí, y **no sale de ahí**.
+
+Sin caché y sin cookies: una respuesta guardada en disco por Qt sería lo que la
+regla 6 no permite, y una cookie es estado que nadie pidió y que viaja a la
+petición siguiente.
+
+### El formato
+
+`.lemonapi`, con la forma de un `.http` para que cualquier editor lo coloree sin
+saber nada de Lemon. Un archivo, no una fila en una base de datos: se indexa
+solo, se versiona en Git, se manda por correo y se pone en un compartido de red,
+que con la fase C es el catálogo de APIs de la empresa sin construir catálogo
+ninguno.
+
+**Los tokens no van en el archivo. Sin excepción**: uno con un token de
+producción termina en un repositorio en dos semanas. La petición nombra la
+credencial; el valor vive en el Almacén de Windows.
+
+Y la marca de producción es **un interruptor, no el nombre**: así funciona igual
+con un entorno llamado `prod`, `prd` o `canary`. Mirar el nombre sería adivinar, y
+adivinar mal aquí significa disparar un `DELETE` contra donde están los clientes.
+
+### `net`, con su lista de dominios
+
+    -- requires: net(api.ejemplo.com, otra.com)
+
+**`net` sin lista no llega a ninguna parte.** Un permiso de red sin decir a dónde
+es un permiso para ir a cualquier sitio, y eso es justo lo que la octava regla no
+permite.
+
+La comprobación está **del lado de Lemon**, como los permisos: el proceso de la
+macro puede escribir la petición a mano por la tubería y rebota igual.
+
+Y se compara por etiquetas enteras: `api.ejemplo.com` casa con `ejemplo.com`, y
+`malejemplo.com` **no**. Comparar por el final a pelo dejaría pasar
+`noesejemplo.com`, que es el fallo clásico de las listas de dominios y tiene su
+prueba.
+
+### Lo que se probó, y contra qué
+
+Un servidor de verdad en `127.0.0.1`, escrito en la propia prueba: no es
+internet, así que corre igual con el tráfico saliente cortado, y lo que se prueba
+es el proceso de Lemon y no la red de nadie.
+
+- Una petición de verdad vuelve con su código y su archivo.
+- **La credencial no sale del proceso.** Se comprueba que llegó al servidor —si
+  no, la prueba no probaría nada— y que **no está** ni en lo que el proceso contó
+  ni en el archivo de la respuesta.
+- Se puede cortar a mitad, contra un servidor que acepta y no contesta.
+- El almacén manda sobre la variable de entorno: una variable mal puesta no puede
+  pisar la credencial buena de un equipo de verdad.
+- Y el nombre de una credencial solo admite ASCII: un agente de integración en
+  Linux no acepta variables con tildes.
+
+### Un fallo de las pruebas, que es de los que enseñan
+
+`PruebaPortapapeles` empezó a fallar por una copia de más. No era suya: la prueba
+de la fase D2 dejaba algo puesto en el portapapeles **del equipo**, que es uno
+solo y no es de nadie en particular. Ahora lo deja como estaba. Es el mismo tipo
+de fallo que el aislamiento por archivo: estado compartido que se arrastra.
+
+### Lo que falta para cerrar la fase
+
+1. **El modo de respuesta en la ventana**: el árbol como lista, la cabecera con
+   código, tiempo y tamaño, y el filtro al escribir.
+2. **`lemon api run|list|cred` en la consola**, funcionando sin la ventana.
+3. **La vista previa de los verbos destructivos**, y escribir el nombre del
+   entorno contra producción.
+4. Las secciones de configuración: juegos de cabeceras y entornos.
+5. El cruce con la fase D2 al mandar una respuesta al portapapeles.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias | **556 verdes, 0 rojas** |
+| casos de interfaz | **34**, 0 con fallo |

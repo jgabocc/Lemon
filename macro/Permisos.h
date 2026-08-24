@@ -54,6 +54,18 @@ struct LoQuePide {
     // distinto de una que pide mal.
     bool hayDeclaracion = false;
 
+    // Los dominios que declara `net`, si declara alguno.
+    //
+    //     -- requires: net(api.ejemplo.com, otra.com)
+    //
+    // **`net` sin lista no vale para nada**: un permiso de red sin decir a dónde
+    // es un permiso para ir a cualquier sitio, y eso es justo lo que la octava
+    // regla no permite. Sin lista, la macro no llega a ninguna parte.
+    QStringList dominios;
+
+    // ¿Puede esta macro hablar con este sitio?
+    bool alcanzaA(const QString& anfitrion) const;
+
     bool vale() const { return noSeReconocen.isEmpty(); }
 };
 

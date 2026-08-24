@@ -79,6 +79,20 @@ modo parecerían raras.
   y la lista de dominios declarada. `MACROS.md` §10 lo desarrolla. Lemon sigue
   sin hablar con internet; lo hace la macro que tú escribiste, cuando tú la
   lanzas.
+- **Las peticiones a APIs son la misma excepción, con otro nombre** (fase F).
+  Una petición guardada es una que **tú escribiste**: su dirección, su verbo y su
+  cuerpo los pusiste tú, y sale del equipo cuando tú la disparas. No hay ninguna
+  dirección de fábrica, no hay ningún catálogo, y Lemon no pregunta a nadie por
+  su cuenta ni antes ni después.
+
+  Desde una macro pide el permiso `net` con su lista de dominios, igual que
+  cualquier otra salida. Desde la ventana o desde la consola, la dispara una
+  persona.
+
+  **La regla no se borra: se enmienda aquí y dice lo mismo.** Lemon sigue sin
+  hablar con internet; hablan las peticiones que tú escribiste, cuando tú las
+  lanzas. Si algún día algo de Lemon llamara a una dirección que no escribió
+  nadie, eso sería romper la regla, y esta enmienda no lo permite.
 - **Qué sí sale del equipo, entonces:** nada, salvo lo anterior. El puente de
   PowerShell corre órdenes que tú escribes, y si esas órdenes bajan algo, lo
   bajan ellas.
