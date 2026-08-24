@@ -206,6 +206,11 @@ ResumenDeCambios Vigilante::revisar(const QString& letra) {
         if (refPropia != 0 && (c.refPadre == refPropia || c.ref == refPropia))
             return true;
 
+        // Alguien toco los permisos: lo guardado sobre quien puede leer que
+        // deja de valer. Se apunta y se sigue -no cambia el indice-, y quien
+        // filtra tira su cache al recibir el resumen.
+        if (c.cambioDeSeguridad()) resumen.cambioLaSeguridad = true;
+
         // El nombre viejo de un renombrado no interesa: lo que cuenta es el
         // nuevo, que llega justo después con la misma referencia.
         if (c.nombreViejo() && !c.nombreNuevo()) return true;
@@ -365,7 +370,7 @@ ResumenDeCambios Vigilante::revisar(const QString& letra) {
     m_indice.establecerMeta(claveDeUsn(resumen.volumen), QString::number(siguiente));
     m_indice.confirmarTransaccion();
 
-    if (resumen.total() > 0) emit huboCambios(resumen);
+    if (resumen.total() > 0 || resumen.cambioLaSeguridad) emit huboCambios(resumen);
     return resumen;
 }
 

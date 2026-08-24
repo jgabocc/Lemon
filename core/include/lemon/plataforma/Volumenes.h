@@ -59,6 +59,9 @@ struct CambioArchivo {
     bool borrado() const { return (razones & 0x00000200) != 0; }       // FILE_DELETE
     bool nombreNuevo() const { return (razones & 0x00002000) != 0; }   // RENAME_NEW_NAME
     bool nombreViejo() const { return (razones & 0x00001000) != 0; }   // RENAME_OLD_NAME
+    // Alguien toco los permisos. Es lo que invalida lo que Lemon tenga
+    // guardado sobre quien puede leer que.
+    bool cambioDeSeguridad() const { return (razones & 0x00000800) != 0; }
     bool contenido() const {                                           // DATA_*
         return (razones & 0x00000003) != 0 || (razones & 0x80000000) != 0;
     }

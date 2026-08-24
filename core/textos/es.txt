@@ -685,3 +685,5 @@ macro.ningunaCorriendo = No hay ninguna macro corriendo, y no hay ventana con la
 macro.hayQueConceder = Esta macro pide {cuales} y todavía no se le ha concedido. Abre Lemon, ejecútala una vez y concédelo en la pantalla: desde la consola no se concede.
 verbo.run = Ejecuta un comando de PowerShell
 macro.sinPuente = Aquí no hay con qué ejecutar comandos.
+config.permisos = Esconder lo que no puedes abrir
+config.permisos.detalle = En un equipo con varios usuarios, no enseñar rutas que Windows no te deja leer. Cuesta unos milisegundos por búsqueda.

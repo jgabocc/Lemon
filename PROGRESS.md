@@ -2500,3 +2500,105 @@ consigue reproducir, porque la segunda vez funciona.
 | Escape sobre un comando de 30 s | **2 709 ms** (sin el arreglo: 30 671) |
 
 Con esto la fase 2 queda cerrada entera: de la 2.1 a la 2.8.
+
+---
+
+## Fase B — Permisos en el índice
+
+Hoy el índice es de la máquina y la consulta no filtraba. En un equipo con varios
+usuarios —RDP, VDI, un servidor compartido— alguien vería rutas que no le
+corresponden, **y una ruta ya dice cosas**: «Nóminas 2026\despidos.xlsx» cuenta
+media historia sin abrirse.
+
+### Las tres decisiones que hacen que quepa
+
+1. **Se filtra al consultar, no al indexar.** El índice sigue siendo uno solo. Un
+   índice por usuario multiplicaría el escaneo y volvería a contar lo mismo cada
+   vez.
+2. **Se pregunta por la carpeta contenedora, no por cada archivo.** En un
+   resultado de doscientas filas hay muchas menos carpetas distintas, y la
+   respuesta de cada una se guarda. Un archivo con permisos propios distintos de
+   los de su carpeta existe, pero es la excepción, y comprobarlos todos costaría
+   la promesa de producto entera.
+3. **Se filtra mientras se recorta, no antes.** Así se pregunta por las filas que
+   se van a enseñar y unas pocas más, no por el millón que casaron.
+
+### Medido, antes y después
+
+Sobre el índice del disco de verdad de este equipo, con las mismas consultas que
+la prueba de latencia:
+
+| | |
+|---|---|
+| mediana sin filtro | **12,07 ms** |
+| mediana con filtro, caché llena | **11,96 ms** |
+| la primera, con la caché vacía | **23,49 ms** |
+| preguntarle a Windows por una carpeta | **61,1 µs** |
+| la misma respuesta, desde la caché | **0,03 µs** |
+
+Con la caché llena **no se nota**, y la primera —la que paga— sigue cabiendo en
+los 30 ms de `Lemon.md` §4. Por eso se pudo hacer así y no hubo que cambiar de
+enfoque.
+
+### Apagado de fábrica
+
+En un equipo de una sola persona no protege de nadie, y lo que no protege de
+nadie no se paga. Se enciende con un interruptor en Buscar, y su explicación dice
+lo que cuesta.
+
+### La caché y cuándo se tira
+
+Por carpeta, mientras viva Lemon. Se tira **entera** cuando el diario de cambios
+dice que alguien tocó la seguridad de algo (`USN_REASON_SECURITY_CHANGE`).
+
+Entera y no la carpeta concreta: averiguar cuál cambió pide resolver la
+referencia del diario a una ruta, que es justo el trabajo que la vuelta del
+diario evita para poder acabar rápido con veinte mil apuntes. Un cambio de
+permisos no pasa cada minuto; rehacerla cuesta 61 µs por carpeta.
+
+### Las pruebas, con ACL de verdad
+
+Un simulacro aquí no prueba nada: quien decide es Windows, y una comprobación
+probada contra una tabla escrita a mano comprueba la tabla.
+
+- Se **crea una carpeta y se le pone una denegación de verdad** con `icacls`, que
+  es lo que usaría un administrador. Denegada, no se lee.
+- **Con canario**: quitada la denegación, la misma carpeta vuelve a leerse. Sin
+  eso, una comprobación que dijera siempre que no estaría verde —y Lemon no
+  enseñaría ni un resultado—.
+- `C:\System Volume Information`, que Windows deniega de serie sin que nadie la
+  toque: es lo más parecido a lo que pasa en un equipo compartido.
+- Y un caso de interfaz de punta a punta: una carpeta indexada, denegada de
+  verdad, deja de salir al encender el interruptor y vuelve al quitar la
+  denegación.
+
+### Lo que **no** se probó, y por qué
+
+El encargo pide probarlo **con dos usuarios reales**. Este equipo tiene un solo
+usuario, y crear una segunda cuenta de Windows es tocar la máquina de quien lo
+usa: no se hace sin decirlo.
+
+Queda probado que **una carpeta denegada a ti no sale**. Queda sin probar que esa
+misma carpeta **sí** la vea otro usuario. La comprobación se hace contra el
+testigo de quien consulta —`AccessCheck` con el testigo del proceso suplantado—,
+así que por construcción es por usuario, pero eso es un argumento, no una medida.
+**Pendiente, y anotado como pendiente.**
+
+### Y una cosa de la herramienta de pruebas
+
+Los interruptores de configuración no tenían nombre: un caso solo podía acertarle
+con el ratón. Ahora cada uno lleva el de su ajuste —`switch-search.permissions`—
+y hay un verbo `config:` que cambia un ajuste por la misma puerta que
+`lemon config set`, no por debajo.
+
+### Medido
+
+| | |
+|---|---|
+| pruebas unitarias | **509 verdes, 0 rojas** (3 saltadas: piden consola elevada) |
+| casos de interfaz | **31**, uno nuevo, **0 con fallo** |
+
+*Nota:* la pasada con el tráfico saliente cortado no se pudo lanzar en esta
+sesión —crear la regla de cortafuegos pide una consola de administrador y esta no
+lo era—. Las pruebas son las mismas; la que vigila que no haya ni una línea de
+red, `PruebaSinInternet`, sí corrió y está verde.

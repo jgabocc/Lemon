@@ -326,6 +326,67 @@ void PruebaIndiceGrande::escanearElDiscoDeVerdad() {
                                 .arg(QLatin1String(texto))));
     }
 
+    // ── lo que cuesta filtrar por permisos (fase B) ─────────────────────
+    //
+    // Medido **antes y despues**, y aqui porque aqui hay un indice del disco de
+    // verdad con carpetas de verdad: sobre rutas inventadas, Windows contesta
+    // que no existen y la medida no valdria nada.
+    //
+    // Es lo que decide si la fase B se puede encender. La latencia de escritura
+    // es una promesa de producto y va justa; si esto anadiera mas que unos pocos
+    // milisegundos habria que cambiar de enfoque, no bajar el liston.
+    {
+        static const char* const kTextos[] = {"e", "log", "json", "config", "exe"};
+        static const int kCuantas = 9;
+
+        const auto medirFiltro = [&](bool filtrando) {
+            b.establecerFiltrarPorPermisos(filtrando);
+            b.olvidarLosPermisos();
+
+            QList<double> muestras;
+            for (const char* texto : kTextos) {
+                Consulta q;
+                q.texto = QString::fromLatin1(texto);
+                q.limite = 20;
+                b.buscar(q);   // una para calentar, cache incluida
+                for (int n = 0; n < kCuantas; ++n) {
+                    QElapsedTimer t;
+                    t.start();
+                    b.buscar(q);
+                    muestras.append(double(t.nsecsElapsed()) / 1e6);
+                }
+            }
+            std::sort(muestras.begin(), muestras.end());
+            return muestras.at(muestras.size() / 2);
+        };
+
+        const double sinFiltro = medirFiltro(false);
+        const double conFiltro = medirFiltro(true);
+
+        // Y la primera con la cache vacia, que es la que de verdad paga.
+        b.establecerFiltrarPorPermisos(true);
+        b.olvidarLosPermisos();
+        Consulta primera;
+        primera.texto = QStringLiteral("e");
+        primera.limite = 20;
+        QElapsedTimer t;
+        t.start();
+        b.buscar(primera);
+        const double laPrimera = double(t.nsecsElapsed()) / 1e6;
+        b.establecerFiltrarPorPermisos(false);
+
+        qInfo("  permisos: sin filtro %.2f ms; con filtro %.2f ms; la primera "
+              "(cache vacia) %.2f ms",
+              sinFiltro, conFiltro, laPrimera);
+
+        QVERIFY2(conFiltro - sinFiltro < 1.0,
+                 qPrintable(QStringLiteral("filtrar anade %1 ms")
+                                .arg(conFiltro - sinFiltro, 0, 'f', 2)));
+        QVERIFY2(laPrimera < 60.0,
+                 qPrintable(QStringLiteral("la primera con la cache vacia cuesta "
+                                           "%1 ms").arg(laPrimera, 0, 'f', 2)));
+    }
+
     // Y las rutas tienen que estar bien armadas: si el remonte de padres
     // fallara, saldrian truncadas, con barras de mas o apuntando a nada. En vez
     // de fiarse de un archivo concreto, se comprueban veinte cualesquiera

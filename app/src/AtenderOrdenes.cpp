@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QProcess>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -874,6 +875,73 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 }
                 return true;
             }
+            if (verbo == QLatin1String("config")) {
+                // `config: search.permissions on`. Es la misma puerta que usa
+                // `lemon config set`, no un atajo por debajo.
+                const int hueco = valor.trimmed().indexOf(QLatin1Char(' '));
+                if (hueco < 0) {
+                    *porque = QStringLiteral("config: <clave> <valor>");
+                    return false;
+                }
+                Peticion p;
+                p.nombre = QStringLiteral("config");
+                p.argumentos = {QStringLiteral("set"),
+                                valor.trimmed().left(hueco),
+                                valor.trimmed().mid(hueco + 1).trimmed()};
+                const Respuesta r = atenderConfiguracion(p);
+                *leido = r.texto;
+                if (r.codigo != salida::bien) {
+                    *porque = r.texto;
+                    return false;
+                }
+                return true;
+            }
+            if (verbo == QLatin1String("deny-read")
+                || verbo == QLatin1String("allow-read")) {
+                // Una denegacion de verdad sobre una carpeta de verdad.
+                //
+                // Un simulacro aqui no probaria nada: lo que decide es Windows,
+                // y lo que hay que comprobar es que Lemon le hace caso. Se pone
+                // con `icacls`, que es lo que usaria un administrador.
+                // `%TEMP%\lo-que-sea` se entiende: un caso no puede escribir
+                // la ruta del temporal de este equipo, y tampoco tiene que
+                // saberla.
+                QString cual = valor.trimmed();
+                static const QRegularExpression deVariable(
+                    QStringLiteral("%([A-Za-z_][A-Za-z0-9_]*)%"));
+                QRegularExpressionMatch mv;
+                while ((mv = deVariable.match(cual)).hasMatch())
+                    cual.replace(mv.capturedStart(), mv.capturedLength(),
+                                 qEnvironmentVariable(
+                                     mv.captured(1).toLocal8Bit().constData()));
+
+                const QString donde = QDir::isAbsolutePath(cual)
+                                          ? cual
+                                          : QDir(junto).filePath(cual);
+                const QString quien =
+                    qEnvironmentVariable("USERDOMAIN").isEmpty()
+                        ? qEnvironmentVariable("USERNAME")
+                        : qEnvironmentVariable("USERDOMAIN") + QStringLiteral("\\")
+                              + qEnvironmentVariable("USERNAME");
+
+                QStringList args{QDir::toNativeSeparators(donde)};
+                if (verbo == QLatin1String("deny-read"))
+                    args << QStringLiteral("/deny") << quien + QStringLiteral(":(RX)");
+                else
+                    args << QStringLiteral("/remove:d") << quien;
+
+                QProcess icacls;
+                icacls.start(QStringLiteral("icacls"), args);
+                if (!icacls.waitForFinished(20000) || icacls.exitCode() != 0) {
+                    *porque = QStringLiteral("icacls no pudo con %1").arg(donde);
+                    return false;
+                }
+                // Y lo guardado deja de valer, como cuando lo dice el diario.
+                if (m_buscador) m_buscador->olvidarLosPermisos();
+                volverABuscar(true);
+                *leido = donde;
+                return true;
+            }
             if (verbo == QLatin1String("tab")) {
                 // Abrir una pestana de la configuracion por su nombre.
                 //
@@ -911,6 +979,20 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 // un nombre fijo, para que el caso pueda nombrarla.
                 const QString donde =
                     QDir(QDir::tempPath()).filePath(QStringLiteral("lemon-descargas"));
+
+                // Si un caso anterior la dejo denegada -y se puede, porque hay
+                // uno que la deniega a proposito-, ni se borra ni se escribe.
+                // Se quita la denegacion antes de nada: la carpeta es nuestra.
+                if (QDir(donde).exists()) {
+                    QProcess limpiar;
+                    limpiar.start(QStringLiteral("icacls"),
+                                  {QDir::toNativeSeparators(donde),
+                                   QStringLiteral("/remove:d"),
+                                   qEnvironmentVariable("USERDOMAIN")
+                                       + QStringLiteral("\\")
+                                       + qEnvironmentVariable("USERNAME")});
+                    limpiar.waitForFinished(20000);
+                }
                 QDir(donde).removeRecursively();
                 if (!QDir().mkpath(donde)) {
                     *porque = QStringLiteral("no se pudo crear %1").arg(donde);

@@ -2515,3 +2515,102 @@ manages to reproduce, because the second time it works.
 | Escape on a 30 s command | **2,709 ms** (without the fix: 30,671) |
 
 With this the whole of phase 2 is closed: from 2.1 to 2.8.
+
+---
+
+## Phase B — Permissions in the index
+
+Until now the index belonged to the machine and the query did not filter. On a
+machine with several users —RDP, VDI, a shared server— somebody would see paths
+that are not theirs, **and a path already tells you things**.
+
+### The three decisions that make it fit
+
+1. **Filtering happens at query time, not at index time.** The index stays a
+   single one. One index per user would multiply the scan and count the same
+   thing over again for each of them.
+2. **It asks about the containing folder, not about each file.** In a
+   two-hundred-row result there are far fewer distinct folders, and each answer
+   is kept. A file with its own permissions different from its folder's exists,
+   but it is the exception, and checking them all would cost the whole product
+   promise.
+3. **It filters while trimming, not before.** That way it asks about the rows
+   that are going to be shown and a few more, not about the million that matched.
+
+### Measured, before and after
+
+Over this machine's real disk index, with the same queries as the latency test:
+
+| | |
+|---|---|
+| median without the filter | **12.07 ms** |
+| median with the filter, warm cache | **11.96 ms** |
+| the first one, cold cache | **23.49 ms** |
+| asking Windows about one folder | **61.1 µs** |
+| the same answer from the cache | **0.03 µs** |
+
+With a warm cache it **cannot be noticed**, and the first one —the one that
+pays— still fits inside `Lemon.en.md` §4's 30 ms. That is why it could be done
+this way and there was no need to change approach.
+
+### Off by default
+
+On a one-person machine it protects nobody, and what protects nobody is not paid
+for. It is switched on in Search, and its explanation says what it costs.
+
+### The cache and when it is thrown away
+
+Per folder, for as long as Lemon lives. It is thrown away **whole** when the
+change journal says somebody touched the security of something
+(`USN_REASON_SECURITY_CHANGE`).
+
+Whole, not the particular folder: working out which one changed means resolving
+the journal's reference to a path, which is exactly the work the journal pass
+avoids so it can finish quickly with twenty thousand records. A permission change
+does not happen every minute; rebuilding costs 61 µs per folder.
+
+### The tests, with real ACLs
+
+A mock-up proves nothing here: Windows decides, and a check tested against a
+hand-written table tests the table.
+
+- A folder is **created and given a real denial** with `icacls`, which is what an
+  administrator would use. Denied, it cannot be read.
+- **With a canary**: with the denial removed, the same folder reads again.
+  Without that, a check that always said no would be green —and Lemon would show
+  no results at all—.
+- `C:\System Volume Information`, which Windows denies out of the box with
+  nobody touching it: the closest thing to what happens on a shared machine.
+- And an end-to-end interface case: an indexed folder, really denied, stops
+  showing when the switch is turned on and comes back when the denial is removed.
+
+### What was **not** tested, and why
+
+The brief asks for this to be tested **with two real users**. This machine has one
+user, and creating a second Windows account means touching the machine of whoever
+uses it: that is not done without saying so.
+
+It is proven that **a folder denied to you does not show**. It is not proven that
+the same folder **is** visible to another user. The check is made against the
+querying user's token —`AccessCheck` with the process's impersonation token— so
+by construction it is per user, but that is an argument, not a measurement.
+**Pending, and recorded as pending.**
+
+### And one thing from the test tool
+
+The settings switches had no name: a case could only hit them with the mouse. Now
+each carries its setting's —`switch-search.permissions`— and there is a `config:`
+verb that changes a setting through the same door as `lemon config set`, not
+underneath it.
+
+### Measured
+
+| | |
+|---|---|
+| unit tests | **509 green, 0 red** (3 skipped: they need an elevated console) |
+| interface cases | **31**, one new, **0 failed** |
+
+*Note:* the outbound-blocked run could not be launched in this session —creating
+the firewall rule needs an administrator console and this one was not—. The tests
+are the same ones; the one that watches that there is not a single line of
+network code, `PruebaSinInternet`, did run and is green.

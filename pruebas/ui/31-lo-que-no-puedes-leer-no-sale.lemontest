@@ -1,0 +1,26 @@
+# Una ruta que no te corresponde **no sale**, y una ruta ya dice cosas.
+#
+# El indice sigue siendo uno solo: se filtra al consultar. Aqui se usa una
+# denegacion **de verdad**, puesta con `icacls` como la pondria un administrador,
+# porque quien decide es Windows y lo que hay que comprobar es que Lemon le hace
+# caso. Un simulacro probaria el simulacro.
+name: Lo que Windows no te deja leer no sale entre los resultados
+steps:
+  # Una carpeta de verdad con archivos de verdad, en el indice.
+  - fake-downloads
+  - type: "informe"
+  - wait: list/row[name="informe.pdf"]
+  # Con el filtro apagado sale, denegada o no: apagado no esconde nada.
+  - deny-read: %TEMP%\lemon-descargas
+  - type: "informe"
+  - assert: list/row[name="informe.pdf"] exists
+  # Encendido, deja de salir.
+  - config: search.permissions true
+  - type: "informe"
+  - wait: list/row[name="informe.pdf"] not-exists
+  # Y el canario: quitada la denegacion, vuelve. Sin esto, un filtro que
+  # escondiera **todo** dejaria verde lo de arriba.
+  - allow-read: %TEMP%\lemon-descargas
+  - type: "informe"
+  - wait: list/row[name="informe.pdf"]
+  - assert: list/row[name="informe.pdf"] exists

@@ -257,6 +257,8 @@ void AplicacionLemon::abrirElIndice() {
         m_indice.reemplazarAplicaciones(detector->detectar());
 
     m_buscador = std::make_unique<Buscador>(m_indice);
+    m_buscador->establecerFiltrarPorPermisos(
+        m_ajustes.activo(QStringLiteral("search.permissions")));
     m_buscador->recargar();
     rehacerLosDestinos();
 
@@ -616,6 +618,15 @@ void AplicacionLemon::arrancarElVigilante() {
 
 void AplicacionLemon::alHaberCambios(ResumenDeCambios resumen) {
     if (!m_buscador) return;
+
+    // Alguien toco los permisos de algo: lo guardado sobre quien puede leer que
+    // deja de valer y se tira entero.
+    //
+    // Entero y no la carpeta concreta: averiguar cual cambio pide resolver la
+    // referencia del diario a una ruta, que es justo el trabajo que la vuelta
+    // del diario evita para poder acabar rapido. Un cambio de permisos no pasa
+    // cada minuto; rehacer la cache cuesta 61 microsegundos por carpeta.
+    if (resumen.cambioLaSeguridad) m_buscador->olvidarLosPermisos();
 
     // Lo que aparece y lo que desaparece se aplica sobre la copia en memoria,
     // que es instantáneo. Lo demás —renombrar una carpeta entera, o un montón
@@ -1581,6 +1592,15 @@ void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant& valo
         } else {
             QMetaObject::invokeMethod(m_vigilante, [this] { m_vigilante->parar(); });
         }
+    } else if (clave == QLatin1String("search.permissions")) {
+        // Se enciende y se apaga en caliente, y lo guardado se tira: si estaba
+        // apagado no hay nada guardado, y si se apaga no vale seguir
+        // escondiendo con respuestas de antes.
+        if (m_buscador) {
+            m_buscador->establecerFiltrarPorPermisos(valor.toBool());
+            m_buscador->olvidarLosPermisos();
+        }
+        volverABuscar(true);
     } else if (clave == QLatin1String("search.content")) {
         valor.toBool() ? arrancarElLectorDeContenido() : pararElLectorDeContenido();
         volverABuscar();

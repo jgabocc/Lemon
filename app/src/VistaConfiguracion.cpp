@@ -101,6 +101,11 @@ FilaAjuste* VistaConfiguracion::filaInterruptor(const QString& clave,
                                                 const QString& titulo,
                                                 const QString& explicacion) {
     auto* sw = new Interruptor;
+    // Con el nombre de su ajuste dentro: `switch-search.permissions`. Sin eso un
+    // caso tendria que acertarle con el raton a un interruptor concreto, y una
+    // prueba que depende de donde cae un pixel deja de probar lo que dice en
+    // cuanto cambia el alto de una fila.
+    sw->setObjectName(QStringLiteral("switch-") + clave);
     sw->establecer(m_ajustes.activo(clave), /*avisando=*/false);
     auto* fila = new FilaAjuste(titulo, explicacion, sw, m_cuerpo);
     connect(sw, &Interruptor::cambiado, this,
@@ -330,6 +335,8 @@ void VistaConfiguracion::construir() {
     anadir(m_cifras);
     filaInterruptor(QStringLiteral("index.watch"),
                     T(Txt::config_vigilar), T(Txt::config_vigilar_detalle));
+    filaInterruptor(QStringLiteral("search.permissions"),
+                    T(Txt::config_permisos), T(Txt::config_permisos_detalle));
     filaInterruptor(QStringLiteral("index.systemFiles"),
                     T(Txt::config_sistema), T(Txt::config_sistema_detalle));
     filaInterruptor(QStringLiteral("index.folderSizes"),

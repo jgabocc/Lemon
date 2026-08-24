@@ -194,6 +194,14 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
     declarar(QStringLiteral("index.systemFiles"), true, validarBooleano);
     declarar(QStringLiteral("index.folderSizes"), true, validarBooleano);
 
+    // Filtrar los resultados por lo que el usuario que consulta puede leer.
+    //
+    // **Apagado de fabrica**: en un equipo de una sola persona no protege de
+    // nadie, y lo que no protege de nadie no se paga. Se enciende donde hay
+    // varios -RDP, VDI, un servidor compartido-, que es donde una ruta que no te
+    // corresponde ya cuenta media historia.
+    declarar(QStringLiteral("search.permissions"), false, validarBooleano);
+
     for (const QString& c : m_orden) m_valores[c] = m_def[c].porDefecto;
 }
 

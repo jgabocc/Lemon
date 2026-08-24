@@ -82,6 +82,7 @@ add_library(lemon-core STATIC
   src/plataforma/VolumenesFalsos.cpp
   src/plataforma/IntegracionWindowsWin.cpp
   src/plataforma/IntegracionOtros.cpp
+  src/plataforma/QuienPuedeLeerWin.cpp
 )
 
 # `Claves.h` sale generado y lo incluye `Textos.h`, que es pública: la carpeta

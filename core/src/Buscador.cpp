@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QHash>
 #include <QSet>
 
@@ -817,7 +818,32 @@ Resultados Buscador::buscar(const Consulta& c) const {
                              return a.nombre().localeAwareCompare(b.nombre()) < 0;
                          });
     };
+    // Recortar y, si toca, filtrar por permisos **a la vez**.
+    //
+    // Se comprueba mientras se corta y no antes: asi se pregunta por las filas
+    // que se van a ensenar y unas pocas mas, no por el millon que casaron. La
+    // pregunta es por la **carpeta contenedora**, y la respuesta se guarda: en
+    // doscientas filas hay muchas menos carpetas distintas.
+    //
+    // El contador de la pestana sigue contando lo que casó, no lo que se ve. Es
+    // una mentira pequena y a proposito: la alternativa es comprobar todas las
+    // coincidencias, y eso son 61 microsegundos por carpeta contra un tope de
+    // treinta milisegundos por tecla.
     auto recortar = [&](QList<Resultado>* lista) {
+        if (m_quienPuedeLeer.encendido()) {
+            QList<Resultado> puestos;
+            puestos.reserve(qMin(lista->size(), c.limite));
+            for (const Resultado& r : *lista) {
+                if (puestos.size() >= c.limite) break;
+                const QString ruta = r.ruta();
+                if (ruta.isEmpty()
+                    || m_quienPuedeLeer.puedeLeer(
+                           QFileInfo(ruta).absolutePath()))
+                    puestos.append(r);
+            }
+            *lista = puestos;
+            return;
+        }
         if (lista->size() > c.limite)
             lista->erase(lista->begin() + c.limite, lista->end());
     };

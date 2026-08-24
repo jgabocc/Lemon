@@ -84,7 +84,9 @@ void PruebaConfiguracion::estanTodasLasOpciones() {
     const QStringList anadidas = {QStringLiteral("sound.enabled"),
                                   QStringLiteral("hotkey.clipboard"),
                                   QStringLiteral("hotkey.capture"),
-                                  QStringLiteral("ui.language")};
+                                  QStringLiteral("ui.language"),
+                                  // Fase B: filtrar por lo que se puede leer.
+                                  QStringLiteral("search.permissions")};
     for (const QString& c : esperadas)
         QVERIFY2(claves.contains(c), qPrintable(QStringLiteral("falta %1").arg(c)));
     for (const QString& c : anadidas)

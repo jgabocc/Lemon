@@ -54,6 +54,9 @@ struct ResumenDeCambios {
     int actualizados = 0;
     int porReleer = 0;  // archivos que cambiaron por dentro y hay que releer
     bool huboQueRehacer = false;  // el diario se desbordó
+    // Alguien toco los permisos de algo. Lo que Lemon tuviera guardado sobre
+    // quien puede leer que acaba de quedar viejo, y hay que tirarlo.
+    bool cambioLaSeguridad = false;
 
     // Qué entradas concretas entraron y salieron, para que el buscador pueda
     // ponerse al día sin rehacer su copia entera. Si fueron demasiadas, se

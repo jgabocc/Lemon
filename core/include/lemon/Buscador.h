@@ -34,6 +34,7 @@
 #include "lemon/Entrada.h"
 #include "lemon/Destinos.h"
 #include "lemon/Herramientas.h"
+#include "lemon/plataforma/QuienPuedeLeer.h"
 #include "lemon/Portapapeles.h"
 
 namespace lemon {
@@ -251,7 +252,28 @@ public:
     void marcarSucio() { m_sucio = true; }
     bool estaSucio() const { return m_sucio; }
 
+    // ── permisos al consultar ───────────────────────────────────────────
+    //
+    // Se filtra **al consultar y no al indexar**: el índice sigue siendo uno
+    // solo. Y se filtra sobre lo que se va a enseñar, no sobre todo lo que casa:
+    // comprobar los permisos de un millón de coincidencias para enseñar
+    // doscientas cuesta la promesa de latencia entera.
+    //
+    // De fábrica está **apagado**. En un equipo de una sola persona no protege
+    // de nadie, y lo que no protege de nadie no se paga.
+    void establecerFiltrarPorPermisos(bool si) {
+        m_quienPuedeLeer.establecerEncendido(si);
+    }
+    bool filtraPorPermisos() const { return m_quienPuedeLeer.encendido(); }
+    // Alguien tocó la seguridad de algo: lo guardado ya no vale.
+    void olvidarLosPermisos() { m_quienPuedeLeer.olvidar(); }
+
 private:
+    // Mutable porque `buscar` es `const` y esto es una caché: preguntar dos
+    // veces por la misma carpeta da lo mismo, y guardar la respuesta no cambia
+    // lo que Lemon contesta.
+    mutable QuienPuedeLeer m_quienPuedeLeer;
+
     // Una entrada del volcado en memoria.
     //
     // Ni la ruta ni el nombre se guardan enteros por fila: el nombre vive en
