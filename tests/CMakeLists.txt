@@ -51,8 +51,9 @@ add_executable(lemon-tests
   tst_registro.cpp
   tst_portapapeles_auditoria.cpp
   tst_api.cpp
+  tst_sql.cpp
 )
-target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core Qt6::Test Qt6::Network lemon-avisos)
+target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core Qt6::Test Qt6::Network Qt6::Sql lemon-avisos)
 
 # La prueba de idiomas lee el codigo fuente para comprobar que no queda ninguna
 # frase suelta dentro de una llamada de interfaz. Necesita saber donde esta.

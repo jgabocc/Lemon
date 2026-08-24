@@ -22,3 +22,18 @@ if(WIN32)
   # Programa de consola: habla por su entrada y su salida.
   set_target_properties(lemon-http PROPERTIES WIN32_EXECUTABLE OFF)
 endif()
+
+if(WIN32)
+  # Y los complementos de TLS, que es lo que hace falta para hablar `https`. Sin
+  # ellos una peticion cifrada falla con un error que no dice lo que pasa.
+  get_target_property(_qt_moc_http Qt6::moc IMPORTED_LOCATION)
+  get_filename_component(_qt_bin_http "${_qt_moc_http}" DIRECTORY)
+  find_program(LEMON_WINDEPLOYQT_HTTP windeployqt HINTS "${_qt_bin_http}")
+  if(LEMON_WINDEPLOYQT_HTTP)
+    add_custom_command(TARGET lemon-http POST_BUILD
+      COMMAND "${LEMON_WINDEPLOYQT_HTTP}" --no-translations --no-system-d3d-compiler
+              --no-opengl-sw --no-compiler-runtime
+              --dir "$<TARGET_FILE_DIR:lemon-http>" "$<TARGET_FILE:lemon-http>"
+      COMMENT "Copiando lo que hace falta para hablar https junto a lemon-http.exe")
+  endif()
+endif()

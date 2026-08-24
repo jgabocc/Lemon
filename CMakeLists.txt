@@ -28,7 +28,7 @@ else()
   target_compile_options(lemon-avisos INTERFACE -Wall -Wextra)
 endif()
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Svg Test Multimedia Concurrent Network)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Svg Test Multimedia Concurrent Network Sql)
 
 enable_testing()
 
@@ -43,5 +43,6 @@ add_subdirectory(cli)
 add_subdirectory(indexador)
 add_subdirectory(remoto)
 add_subdirectory(http)
+add_subdirectory(sql)
 add_subdirectory(wiki)
 add_subdirectory(tests)

@@ -76,7 +76,9 @@ add_library(lemon-core STATIC
   src/PuentePowerShell.cpp
   src/Politica.cpp
   src/PatronesReservados.cpp
+  src/Conexiones.cpp
   src/Peticiones.cpp
+  src/ReglasDeEscritura.cpp
   src/plataforma/CredencialesWin.cpp
   src/RegistroDeAcciones.cpp
   src/plataforma/AtajoGlobal.cpp

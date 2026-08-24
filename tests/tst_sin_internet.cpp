@@ -59,9 +59,14 @@ QStringList carpetasDelProyecto() {
         // nombre. Que esté escrita aquí, en una sola línea y con nombre propio,
         // es lo que hace que añadir una segunda salida tenga que ser un acto
         // deliberado: quien la añada tiene que venir a tocar esta lista.
+        // Y `sql` tampoco, **por lo mismo**: una conexión a una base de datos
+        // sale del equipo igual que una petición, y es igual de tuya —la
+        // configuraste tú y la disparas tú—. Son las dos únicas salidas
+        // previstas, y están las dos escritas aquí con nombre propio.
         if (carpeta.startsWith(QLatin1String("third_party")) ||
             carpeta == QLatin1String("tests") ||
-            carpeta == QLatin1String("http")) {
+            carpeta == QLatin1String("http") ||
+            carpeta == QLatin1String("sql")) {
             continue;
         }
 
@@ -81,6 +86,10 @@ const char* const kProhibido[] = {
     "QTcpSocket", "QTcpServer", "QUdpSocket", "QSslSocket", "QSctpSocket",
     "QHostInfo", "QDnsLookup", "QHttpMultiPart", "QAbstractSocket",
     "QNetworkCookieJar", "QNetworkDiskCache", "QRestAccessManager",
+    // Y las bases de datos. Una conexion sale del equipo igual que una
+    // peticion, asi que **solo `lemon-sql` puede abrir una**: si aparece aqui,
+    // es que alguien puso una salida nueva sin decirlo.
+    "QSqlDatabase", "QSqlQuery", "QSqlDriver",
     // Windows. `socket(` y `connect(` no están: son los nombres de Qt también
     // -`QObject::connect`- y una prueba que grita por eso enseña a ignorarla.
     // Lo que hay que abrir para usarlos sí está, y sin eso no compilan.
