@@ -308,6 +308,19 @@ CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
             ph.bien = p.masTardeMs > 0
                           ? escenario.escribirMasTarde(p.valor, p.masTardeMs, &porque)
                           : escenario.escribir(p.valor, &porque);
+        } else if (p.verbo == QLatin1String("type-in")
+                   || p.verbo == QLatin1String("escribir-en")) {
+            // `type-in: <pieza>|<texto>` —escribir dentro de una casilla con
+            // nombre—. Sin esto un caso solo puede escribir en la barra, y toda
+            // la configuracion se queda sin poder rellenarse.
+            const int corte = p.valor.indexOf(QLatin1Char('|'));
+            if (corte <= 0) {
+                ph.bien = false;
+                porque = QStringLiteral("type-in pide «pieza|texto»");
+            } else {
+                ph.bien = escenario.escribirEn(p.valor.left(corte),
+                                               p.valor.mid(corte + 1), &porque);
+            }
         } else if (p.verbo == QLatin1String("click")) {
             ph.bien = escenario.clic(p.valor, p.doble, p.conControl,
                                      p.conMayusculas, &porque);

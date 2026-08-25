@@ -20,6 +20,9 @@
 #include "Preguntar.h"
 #include "lemon/Conexiones.h"
 #include "ControlesConfig.h"
+#include <QPushButton>
+#include <QTimer>
+#include "EditorDePeticion.h"
 #include "Fuentes.h"
 #include "PanelDeMacros.h"
 #include "PiezasConfig.h"
@@ -399,14 +402,28 @@ void VistaConfiguracion::construir() {
     connect(m_anadirPeticion, &Pastilla::pulsada, this,
             &VistaConfiguracion::anadirUnaPeticion);
 
-    m_chapasDePeticiones = new Chapas(m_cuerpo);
-    m_chapasDePeticiones->setObjectName(QStringLiteral("api-list"));
-    anadir(m_chapasDePeticiones);
-    connect(m_chapasDePeticiones, &Chapas::quitada, this,
-            [this](const QString& texto, bool) {
-                PeticionesGuardadas::quitar(texto.section(QLatin1Char(' '), 0, 0));
-                rehacerLasPeticiones();
-            });
+    m_dondeVanLasPeticiones = new QWidget(m_cuerpo);
+    m_dondeVanLasPeticiones->setObjectName(QStringLiteral("api-list"));
+    auto* columnaDePeticiones = new QVBoxLayout(m_dondeVanLasPeticiones);
+    columnaDePeticiones->setContentsMargins(0, 0, 0, 0);
+    columnaDePeticiones->setSpacing(0);
+    anadir(m_dondeVanLasPeticiones);
+
+    // ── y el editor, por partes ─────────────────────────────
+    //
+    // Antes una peticion se creaba escribiendo el bloque entero en un cuadro de
+    // texto: eso es un archivo con otro nombre, y obliga a saberse un formato
+    // antes de poder mandar nada. Nace escondido: aparece al crear o al editar.
+    m_editorDePeticion = new EditorDePeticion(m_cuerpo);
+    m_editorDePeticion->hide();
+    anadir(m_editorDePeticion);
+    connect(m_editorDePeticion, &EditorDePeticion::cancelado, this,
+            [this] { cerrarElEditorDePeticion(); });
+    connect(m_editorDePeticion, &EditorDePeticion::guardarPedido, this,
+            &VistaConfiguracion::guardarLaPeticion);
+    connect(m_editorDePeticion, &EditorDePeticion::probarPedido, this,
+            [this](const Peticion_API& cual) { emit peticionDePruebaPedida(cual); });
+
     rehacerLasPeticiones();
 
     empezarPestana(QStringLiteral("busqueda"));
@@ -704,15 +721,111 @@ void VistaConfiguracion::rehacerLosEntornos() {
 }
 
 // Y las peticiones guardadas, como chapas: son una lista, no un editor.
+// Las peticiones guardadas, **una fila cada una** y no una chapa.
+//
+// Una chapa da para un nombre y una cruz. Una peticion tiene verbo y direccion,
+// y eso es lo que hace falta leer para saber cual es cual: dos peticiones al
+// mismo sitio con distinto verbo son dos cosas muy diferentes.
 void VistaConfiguracion::rehacerLasPeticiones() {
-    if (!m_chapasDePeticiones) return;
-    QStringList cuales;
-    for (const Peticion_API& p : PeticionesGuardadas::todas())
-        cuales.append(QStringLiteral("%1  ·  %2").arg(p.nombre, p.verbo));
-    // La segunda lista es la de las que no se pueden quitar: aqui no hay
-    // ninguna, todas se quitan.
-    m_chapasDePeticiones->establecer(cuales, QStringList());
+    if (!m_dondeVanLasPeticiones) return;
+
+    const QList<QWidget*> viejas = m_dondeVanLasPeticiones->findChildren<QWidget*>(
+        QString(), Qt::FindDirectChildrenOnly);
+    for (QWidget* w : viejas) {
+        w->setObjectName(QString());
+        w->hide();
+        w->deleteLater();
+    }
+
+    auto* columna = qobject_cast<QVBoxLayout*>(m_dondeVanLasPeticiones->layout());
+    if (!columna) return;
+
+    bool primera = true;
+    for (const Peticion_API& p : PeticionesGuardadas::todas()) {
+        auto* mandos = new QWidget(m_dondeVanLasPeticiones);
+        auto* h = new QHBoxLayout(mandos);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->setSpacing(6);
+
+        const QString nombre = p.nombre;
+        auto* editar = new QPushButton(T(Txt::editor_editar), mandos);
+        editar->setObjectName(QStringLiteral("api-editar-") + nombre);
+        editar->setCursor(Qt::PointingHandCursor);
+        editar->setStyleSheet(hojaDeBoton(m_tema, false, false));
+        editar->setFont(Fuentes::interfaz(11.5));
+        connect(editar, &QPushButton::clicked, this, [this, nombre] {
+            abrirElEditorDePeticion(PeticionesGuardadas::porNombre(nombre));
+        });
+        h->addWidget(editar);
+
+        // Dos clics para quitar, igual que en las macros: el primero pregunta.
+        auto* quitar = new QPushButton(T(Txt::editor_quitar), mandos);
+        quitar->setObjectName(QStringLiteral("api-quitar-") + nombre);
+        quitar->setCursor(Qt::PointingHandCursor);
+        quitar->setStyleSheet(hojaDeBoton(m_tema, false, false));
+        quitar->setFont(Fuentes::interfaz(11.5));
+        connect(quitar, &QPushButton::clicked, this, [this, nombre, quitar] {
+            if (quitar->property("seguro").toBool()) {
+                PeticionesGuardadas::quitar(nombre);
+                rehacerLasPeticiones();
+                emit ajusteCambiado(QStringLiteral("api.requests"), QVariant());
+                return;
+            }
+            quitar->setProperty("seguro", true);
+            quitar->setText(T(Txt::editor_quitarSeguro));
+            quitar->setStyleSheet(hojaDeBoton(m_tema, false, true));
+            QTimer::singleShot(4000, quitar, [this, quitar] {
+                if (!quitar->property("seguro").toBool()) return;
+                quitar->setProperty("seguro", false);
+                quitar->setText(T(Txt::editor_quitar));
+                quitar->setStyleSheet(hojaDeBoton(m_tema, false, false));
+            });
+        });
+        h->addWidget(quitar);
+
+        auto* fila = new FilaAjuste(
+            p.nombre,
+            QStringLiteral("%1  ·  %2")
+                .arg(p.verbo.isEmpty() ? QStringLiteral("GET") : p.verbo,
+                     p.direccion),
+            mandos, m_dondeVanLasPeticiones);
+        fila->setObjectName(QStringLiteral("api-fila-") + p.nombre);
+        fila->establecerConLinea(!primera);
+        primera = false;
+        fila->aplicarTema(m_tema);
+        columna->addWidget(fila);
+    }
+
     rehacerLosEntornos();
+}
+
+void VistaConfiguracion::abrirElEditorDePeticion(const Peticion_API& cual) {
+    if (!m_editorDePeticion) return;
+    m_editorDePeticion->aplicarTema(m_tema);
+    m_editorDePeticion->establecer(cual);
+    m_editorDePeticion->show();
+    if (m_dondeVanLasPeticiones) m_dondeVanLasPeticiones->hide();
+    if (m_anadirPeticion) m_anadirPeticion->hide();
+}
+
+void VistaConfiguracion::cerrarElEditorDePeticion() {
+    if (m_editorDePeticion) m_editorDePeticion->hide();
+    if (m_dondeVanLasPeticiones) m_dondeVanLasPeticiones->show();
+    if (m_anadirPeticion) m_anadirPeticion->show();
+}
+
+void VistaConfiguracion::guardarLaPeticion(const Peticion_API& cual) {
+    if (cual.direccion.trimmed().isEmpty()) {
+        emit avisoPedido(T(Txt::api_faltaLaDireccion));
+        return;
+    }
+    if (!PeticionesGuardadas::poner(cual)) {
+        emit avisoPedido(T(Txt::api_noSePudoGuardar));
+        return;
+    }
+    cerrarElEditorDePeticion();
+    rehacerLasPeticiones();
+    emit ajusteCambiado(QStringLiteral("api.requests"), QVariant());
 }
 
 void VistaConfiguracion::anadirUnEntorno() {
@@ -741,31 +854,9 @@ void VistaConfiguracion::anadirUnEntorno() {
 // que ya sabe leer, es lo que se puede pegar de otro sitio, y quien tenga la
 // petición escrita no tiene que traducirla a nada.
 void VistaConfiguracion::anadirUnaPeticion() {
-    // La barra acepta varias líneas y crece con el texto —desde la fase 6—, que
-    // es exactamente lo que hace falta para escribir una petición entera.
-    QString texto;
-    if (!Preguntar::porTexto(
-            T(Txt::config_comoSeEscribe), &texto,
-            QStringLiteral("# crear cliente\nPOST {{base}}/clientes\n"
-                           "Content-Type: application/json\n"
-                           "@jwt: nuestra-api\n@cookie: sesion=abc\n\n"
-                           "{\"nombre\": \"Ana\"}"))
-        || texto.trimmed().isEmpty())
-        return;
-
-    QString porque;
-    Peticion_API suya = Peticiones::leerTexto(texto, &porque);
-    if (!suya.vale()) {
-        emit avisoPedido(porque);
-        return;
-    }
-    if (suya.nombre.isEmpty()) suya.nombre = suya.direccion;
-    if (!PeticionesGuardadas::poner(suya)) {
-        emit avisoPedido(porque);
-        return;
-    }
-    rehacerLasPeticiones();
-    emit ajusteCambiado(QStringLiteral("api.requests"), QVariant());
+    // **Por el editor, no por un cuadro de texto.** Escribir la peticion entera
+    // con su sintaxis es un archivo con otro nombre.
+    abrirElEditorDePeticion(Peticion_API{});
 }
 
 void VistaConfiguracion::releerTodo() {

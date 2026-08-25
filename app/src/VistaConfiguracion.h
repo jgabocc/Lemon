@@ -9,6 +9,7 @@
 
 #include <QWidget>
 
+#include "lemon/Peticiones.h"
 #include "lemon/Theme.h"
 
 class QPropertyAnimation;
@@ -24,6 +25,7 @@ class Interruptor;
 class ListaFavoritos;
 class PanelDeMacros;
 class Chapas;
+class EditorDePeticion;
 class Pastilla;
 class ProveedorIconos;
 class RecuadroCifras;
@@ -66,6 +68,8 @@ signals:
     void avisoPedido(const QString& texto);
     // Probar una macro sin guardarla: quien tiene el puente la ejecuta.
     void macroDePruebaPedida(const QString& fuente);
+    // Probar una peticion sin guardarla: quien sabe salir a la red la lanza.
+    void peticionDePruebaPedida(const lemon::Peticion_API& cual);
 
 protected:
     void paintEvent(QPaintEvent* e) override;
@@ -97,6 +101,9 @@ private:
     // Y lo de la fase F: entornos y peticiones guardadas.
     void rehacerLosEntornos();
     void rehacerLasPeticiones();
+    void abrirElEditorDePeticion(const Peticion_API& cual);
+    void cerrarElEditorDePeticion();
+    void guardarLaPeticion(const Peticion_API& cual);
     void anadirUnEntorno();
     void anadirUnaPeticion();
 
@@ -157,7 +164,8 @@ private:
     Pastilla* m_anadirEntorno = nullptr;
     QWidget* m_dondeVanLosEntornos = nullptr;
     Pastilla* m_anadirPeticion = nullptr;
-    Chapas* m_chapasDePeticiones = nullptr;
+    QWidget* m_dondeVanLasPeticiones = nullptr;
+    EditorDePeticion* m_editorDePeticion = nullptr;
     Chapas* m_chapasDeRed = nullptr;
     RecuadroCifras* m_cifras = nullptr;
     QWidget* m_chapas = nullptr;

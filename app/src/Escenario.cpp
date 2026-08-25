@@ -229,6 +229,8 @@ bool Escenario::resolver(const QString& selector, Objetivo* fuera,
     Objetivo o;
     o.widget = w;
     o.visible = w->isVisible();
+    o.clave = clave;
+    o.valor = valor;
 
     // ── lo que hay dentro de la lista ───────────────────────────────────
     if (tramos.size() > 1) {
@@ -346,6 +348,20 @@ bool Escenario::clic(const QString& selector, bool doble, bool conControl,
     if (conMayus) mods |= Qt::ShiftModifier;
 
     QWidget* donde = o.widget;
+
+    // ── un grupo de opciones se elige por su valor ────────────────
+    //
+    // Pulsar el centro del control saca la que este en medio, que con cinco
+    // opciones no es ninguna en concreto. `clic: secciones[value="headers"]`
+    // dice cual, y eso no se rompe cuando cambia el orden.
+    if (auto* segmento = qobject_cast<Segmentado*>(donde)) {
+        if (!o.valor.isEmpty()) {
+            segmento->elegir(o.valor, /*avisando=*/true);
+            QApplication::processEvents();
+            return true;
+        }
+    }
+
     QPoint punto = donde->rect().center();
 
     // En una fila se pulsa donde de verdad está esa fila, no en el centro de la
@@ -431,6 +447,38 @@ bool Escenario::tecla(const QString& combinacion, QString* porque) {
 
     pulsarTecla(donde, static_cast<Qt::Key>(tecla),
                 static_cast<Qt::KeyboardModifiers>(mods));
+    QApplication::processEvents();
+    return true;
+}
+
+bool Escenario::escribirEn(const QString& selector, const QString& texto,
+                           QString* porque) {
+    Objetivo o;
+    if (!resolver(selector, &o, porque) || !o.widget) return false;
+    if (!o.visible) {
+        if (porque)
+            *porque = QStringLiteral("«%1» esta en la ventana, pero no se ve")
+                          .arg(selector);
+        return false;
+    }
+
+    // Se le da el foco primero: un campo que no lo tiene no recibe las teclas,
+    // y el caso se quedaria verde sin haber escrito nada.
+    o.widget->setFocus(Qt::OtherFocusReason);
+    QApplication::processEvents();
+
+    if (auto* campo = qobject_cast<QPlainTextEdit*>(o.widget)) campo->clear();
+    if (auto* linea = qobject_cast<QLineEdit*>(o.widget)) linea->clear();
+
+    for (const QChar c : texto) {
+        if (c == QLatin1Char('\n') || c == QLatin1Char('\r')) {
+            pulsarTecla(o.widget, Qt::Key_Return, Qt::NoModifier,
+                        QStringLiteral("\n"));
+            continue;
+        }
+        const auto codigo = static_cast<Qt::Key>(c.toUpper().unicode());
+        pulsarTecla(o.widget, codigo, Qt::NoModifier, QString(c));
+    }
     QApplication::processEvents();
     return true;
 }

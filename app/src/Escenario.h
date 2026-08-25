@@ -46,6 +46,11 @@ struct Objetivo {
     QString texto;      // lo que se lee de ahí
     bool visible = false;
     bool elegido = false;
+    // La condicion que traia el selector, si traia alguna: `pieza[clave=valor]`.
+    // La usa el clic sobre un grupo de opciones para elegir **cual**, que si no
+    // se pulsa el centro del control y sale la que este en medio.
+    QString clave;
+    QString valor;
 
     bool vale() const { return widget != nullptr; }
 };
@@ -87,6 +92,13 @@ public:
     bool escribirMasTarde(const QString& texto, int cuandoMs,
                           QString* porque);
     bool escribir(const QString& texto, QString* porque);
+    // Escribir **dentro de una pieza con nombre**, no en la barra.
+    //
+    // Sin esto un caso solo puede escribir donde este el foco, que es la barra
+    // de Lemon: todas las casillas de la configuracion -el nombre de una
+    // peticion, su direccion, una cabecera- se quedan sin poder rellenarse, y
+    // con ellas todo lo que se hace desde ahi.
+    bool escribirEn(const QString& selector, const QString& texto, QString* porque);
     bool rodar(const QString& selector, int cuanto, QString* porque);
 
     // Espera a que exista y esté visible, sin dormir.

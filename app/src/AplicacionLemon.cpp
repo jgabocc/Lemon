@@ -207,6 +207,24 @@ bool AplicacionLemon::arrancar() {
     // que ejecutarla de verdad -mismo proceso, mismos permisos, misma pantalla
     // de concesión-: un botón de probar que se saltara los permisos sería la
     // puerta trasera que §6 dice que no puede existir.
+    // Probar una peticion desde su editor. **Se lanza la guardada con ese
+    // nombre**: por ahi dentro esta la confirmacion de lo que escribe y la de
+    // produccion, y dos caminos a lo mismo es uno de los dos quedandose corto.
+    // Si todavia no se ha guardado, se dice en vez de lanzar algo a medias.
+    connect(m_ventana.get(), &VentanaLemon::peticionDePruebaPedida, this,
+            [this](const QString& nombre) {
+                if (nombre.trimmed().isEmpty()
+                    || !PeticionesGuardadas::porNombre(nombre).vale()) {
+                    decirEnLaVentana(T(Txt::api_guardalaParaProbarla));
+                    return;
+                }
+                Peticion p;
+                p.nombre = QStringLiteral("api");
+                p.argumentos = {QStringLiteral("run"), nombre};
+                const Respuesta r = atenderOrden(p);
+                if (!r.bien()) decirEnLaVentana(r.texto);
+            });
+
     connect(m_ventana.get(), &VentanaLemon::macroDePruebaPedida, this,
             [this](const QString& fuente) {
                 Peticion p;

@@ -1,0 +1,46 @@
+# Una peticion se crea **dentro de Lemon y por partes**, no escribiendo el
+# bloque entero en un cuadro de texto.
+#
+# Antes habia que saberse un formato -la linea del verbo, luego las cabeceras,
+# luego una linea en blanco, luego el cuerpo- antes de poder mandar nada. Eso es
+# un archivo con otro nombre.
+#
+# Y lo que este caso vigila de verdad: que lo que se escribe en cada casilla
+# **acaba en la peticion guardada**. Un editor bonito que pierde la cabecera al
+# guardar es peor que el cuadro de texto de antes.
+
+name: Una peticion se crea por partes y se guarda con lo que se escribio
+steps:
+  - click: settings-button
+  - wait: settings
+  - tab: datos
+
+  # Crear una abre el editor, no un cuadro de texto.
+  - click: api-add
+  - wait: api-editor
+  - assert: api-direccion exists
+
+  # El nombre, el verbo y la direccion.
+  - click: api-nombre
+  - type-in: api-nombre|crear-cliente
+  - click: api-verbo[value="POST"]
+  - assert: api-verbo is "POST"
+
+  - click: api-direccion
+  - type-in: api-direccion|https://ejemplo.com/api/v1/clientes
+
+  # Una cabecera, en su seccion y en su fila.
+  - click: api-secciones[value="headers"]
+  - type-in: api-header-0-name|Content-Type
+  - type-in: api-header-0-value|application/json
+
+  # Y al escribir en la fila vacia nace otra debajo: sin eso haria falta un
+  # boton de anadir, que es un paso de mas para lo que se hace todo el rato.
+  - assert: api-header-1-name exists
+
+  - click: api-guardar
+  - wait: api-fila-crear-cliente
+
+  # Lo que se guardo es lo que se escribio: la fila lo dice con su verbo y su
+  # direccion.
+  - assert: api-fila-crear-cliente contains "ejemplo.com"

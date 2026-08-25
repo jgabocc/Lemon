@@ -31,6 +31,7 @@
 #include "Preparando.h"
 #include "VistaComandos.h"
 #include "VistaConfiguracion.h"
+#include "lemon/Peticiones.h"
 #include "PintorSombra.h"
 #include "Rodaja.h"
 #include "lemon/Textos.h"
@@ -419,6 +420,10 @@ void VentanaLemon::prepararConfiguracion(Ajustes* ajustes) {
                 &VentanaLemon::avisoPedido);
         connect(m_config, &VistaConfiguracion::macroDePruebaPedida, this,
                 &VentanaLemon::macroDePruebaPedida);
+        connect(m_config, &VistaConfiguracion::peticionDePruebaPedida, this,
+                [this](const Peticion_API& cual) {
+                    emit peticionDePruebaPedida(cual.nombre);
+                });
     }
     recolocarContenido();
 }

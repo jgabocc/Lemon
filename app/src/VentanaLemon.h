@@ -298,6 +298,7 @@ signals:
     void avisoPedido(const QString& texto);
     // Probar una macro sin guardarla, desde el editor de la configuración.
     void macroDePruebaPedida(const QString& fuente);
+    void peticionDePruebaPedida(const QString& nombre);
     // Enter con la sesión abierta o con el prefijo escrito.
     void comandoPedido(const QString& texto);
     // Escape dentro de la sesión: cortar lo que corre, o cerrarla.
