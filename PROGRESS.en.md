@@ -3575,12 +3575,44 @@ in a straight line with how many there are: 1 pattern 5.40 ms, 5 → 9.00, 15 �
 is nearly three tenths of a second per copy — which is exactly why it no longer
 runs in the window.
 
-### A defect left open, stated because it belongs here
+### The defect I thought was open, and what it turned out to be
 
-`lemon bench run` **hangs when no module is named**: the report is written and the
-window finishes, but the reply never comes back through the pipe. With a named
-module —or with short orders like `bench list`— it works, so it is about duration,
-not about the route. It is not this phase's business and I have not fixed it; it
-is recorded with what is known. Incidentally: in the console's pipe client there
-is a computed timeout variable that is **never used** —the wait is hardcoded to
-ten minutes—, which is where it is worth starting to look.
+I wrote down that `lemon bench run` with no module named **hung**: the report was
+written and the reply never came back. Going to fix it, **it did not reproduce**:
+36 seconds and all 31 measurements, with `ventana` and `iconos` among them.
+
+They were two different things, and neither was the one I named.
+
+**One is mine and belongs to my console, not to the product.** The `bench list`
+runs that hung were launched with a `Select-Object -First 4` in front, which cuts
+the PowerShell pipeline and leaves the process alive. I was measuring my own
+command, not Lemon.
+
+**The other is real, but it is not the pipe.** Those runs started a Lemon that had
+to **build its index from scratch** —394 MB— and while it rebuilds the searcher it
+does not answer: the code already said so, "rebuilding it whole costs a couple of
+seconds", which is why it defers that when the window is open. The console waited
+**ten minutes without saying anything** because its pipe client computed a
+thirty-second timeout for short orders and then **never used it**: the
+`waitForReadyRead` had ten minutes hardcoded. Now the computed one is used, and
+the benchmark joins the orders that may genuinely take long.
+
+### And what I found while looking for that: what I had not measured
+
+The drawers **are built at load time**, and that was in no figure at all. Searching
+faster in exchange for opening slower is not an improvement: it is the cost moved
+somewhere else, and unmeasured it does not show.
+
+| loading the searcher, 700 000 entries | |
+|---|---|
+| without drawers | 1 357.63 ms |
+| with drawers | **1 809.20 ms** |
+| | **+451.57 ms (+33 %)** |
+
+It is a move that pays —loading happens once, searching happens on every
+keystroke— but **it is not free and it had not been said**. And it weighs more than
+it looks: that reload does not only happen when opening, but every time the scan
+brings changes, and it runs on the window's thread. It stands as the first item on
+the performance list, with an obvious cure: build them on another thread and swap
+them in when ready, so that meanwhile search uses the old walk and still answers,
+only slower.

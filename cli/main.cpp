@@ -220,8 +220,10 @@ bool preguntarALemon(const Peticion& orden, Respuesta* fuera) {
     // tardar de verdad, y ahÃ­ sÃ­ se espera lo que haga falta.
     // Una suite de pruebas de interfaz tarda lo que tarde, igual que un comando
     // largo: cada `wait` puede llegar a su tope de cinco segundos.
+    // Y el banco, que corre motores enteros: una vuelta completa son minutos.
     const bool puedeTardar = orden.nombre == QLatin1String("run")
-                             || orden.nombre == QLatin1String("test");
+                             || orden.nombre == QLatin1String("test")
+                             || orden.nombre == QLatin1String("bench");
     const int espera = puedeTardar ? 10 * 60 * 1000 : 30 * 1000;
 
     QLocalSocket tuberia;
@@ -235,7 +237,11 @@ bool preguntarALemon(const Peticion& orden, Respuesta* fuera) {
     QByteArray entrada;
     // Diez minutos: hay Ã³rdenes que tardan, como ejecutar un comando largo.
     while (!entrada.contains('\n')) {
-        if (!tuberia.waitForReadyRead(10 * 60 * 1000)) return false;
+        // **Lo que se calcula arriba, usado.** Estaba puesto a mano en diez
+        // minutos para todo, asi que una orden corta contra un Lemon ocupado
+        // -rehaciendo el buscador mientras indexa, que cuesta segundos y corre
+        // en su hilo- dejaba la consola quieta diez minutos sin decir nada.
+        if (!tuberia.waitForReadyRead(espera)) return false;
         entrada += tuberia.readAll();
     }
 

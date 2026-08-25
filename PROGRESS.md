@@ -3663,12 +3663,43 @@ línea recta con cuántos haya: 1 patrón 5,40 ms, 5 → 9,00, 15 → 17,06, 30 
 Con los diez megas del tope y treinta patrones de empresa son casi tres décimas
 de segundo por copia — que es exactamente por lo que ya no corre en la ventana.
 
-### Un fallo que queda abierto, dicho porque toca
+### El fallo que creí abierto, y lo que resultó ser
 
-`lemon bench run` **sin nombrar módulo se queda colgado**: el informe se escribe y
-la ventana termina, pero la respuesta no vuelve por la tubería. Con un módulo
-nombrado —o con órdenes cortas como `bench list`— funciona bien, así que es cosa
-de la duración, no del camino. No es de esta fase y no lo he arreglado; queda
-apuntado con lo que se sabe. De paso: en `preguntarALemon` hay una variable
-`espera` que se calcula y **no se usa** —la espera está puesta a mano en diez
-minutos—, que es por donde conviene empezar a mirar.
+Apunté que `lemon bench run` sin nombrar módulo **se quedaba colgado**: el informe
+se escribía y la respuesta no volvía. Al ir a arreglarlo, **no se reprodujo**:
+36 segundos y las 31 medidas, con `ventana` e `iconos` dentro.
+
+Eran dos cosas distintas, y ninguna era la que dije.
+
+**Una es mía y de mi consola, no del producto.** Los `bench list` que se colgaban
+los lancé con `Select-Object -First 4` delante, que corta la tubería de PowerShell
+y deja el proceso vivo. Medía mi comando, no Lemon.
+
+**Y la otra es real, pero no es la tubería.** Aquellas vueltas levantaron un Lemon
+que tenía que **construir su índice desde cero** —394 MB—, y mientras rehace el
+buscador no atiende: el propio código ya lo decía, «rehacerla entera cuesta un par
+de segundos», y por eso lo aplaza cuando la ventana está abierta. La consola
+esperaba **diez minutos sin decir nada** porque en `preguntarALemon` se calculaba
+una espera de treinta segundos para las órdenes cortas y luego **no se usaba**: el
+`waitForReadyRead` tenía los diez minutos puestos a mano. Ahora se usa la que se
+calcula, y el banco entra en la lista de las que pueden tardar de verdad.
+
+### Y lo que encontré buscando eso: lo que no había medido
+
+Los cajones **se construyen al cargar**, y eso no estaba en ninguna cifra. Buscar
+más rápido a cambio de tardar más en abrir no es una mejora: es el gasto mudado
+de sitio, y sin medirlo no se ve.
+
+| cargar el buscador, 700 000 entradas | |
+|---|---|
+| sin cajones | 1 357,63 ms |
+| con cajones | **1 809,20 ms** |
+| | **+451,57 ms (+33 %)** |
+
+Es una mudanza que sale a cuenta —cargar pasa una vez, buscar pasa en cada tecla—
+pero **no es gratis y no estaba dicha**. Y pesa más de lo que parece: esa recarga
+no ocurre solo al abrir, sino cada vez que el escaneo trae cambios, y corre en el
+hilo de la ventana. Queda como la primera de la lista de rendimiento, con una cura
+clara: construirlos en otro hilo y ponerlos cuando estén, que mientras tanto
+buscar usa el recorrido de siempre y contesta igual, solo que más despacio.
+

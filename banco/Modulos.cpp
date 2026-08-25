@@ -161,6 +161,23 @@ QList<Medicion> elModuloDeLaBusqueda() {
             9, /*limite=*/30.0));
     }
 
+    // ── lo que cuesta tener el buscador en pie ──────────────────
+    //
+    // **Esto faltaba, y por eso se apunta.** Los cajones se construyen al cargar,
+    // y buscar mas rapido a cambio de tardar en abrir no es un cambio bueno: es
+    // el gasto mudado de sitio. Sin esta cifra, la mudanza no se ve.
+    fuera.append(Banco::medirCifra(
+        modulo, QStringLiteral("cargar el buscador en memoria"),
+        QStringLiteral("ms"),
+        [&d] {
+            QElapsedTimer reloj;
+            reloj.start();
+            Buscador suyo(d.indice);
+            suyo.recargar();
+            return double(reloj.nsecsElapsed()) / 1e6;
+        },
+        3));
+
     // ── y cómo crece con el disco ─────────────────────────────
     //
     // Una cifra sola no dice si el problema está resuelto o solo aplazado: lo
