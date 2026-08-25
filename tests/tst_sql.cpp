@@ -213,7 +213,14 @@ private slots:
                   QString(), /*tope=*/2);
 
         const QJsonArray filas = r.value(QStringLiteral("rows")).toArray();
-        QCOMPARE(filas.size(), 2);
+        // **Con lo que contestó delante.** Esta prueba fallaba de vez en cuando
+        // y lo único que decía era «esperaba 2 y había 0», que no permite ir a
+        // ningún sitio: no distingue una base vacía de un puente que contestó un
+        // error. Un fallo sin pista enseña a volver a lanzar la prueba.
+        QVERIFY2(filas.size() == 2,
+                 qPrintable(QStringLiteral("contesto: ")
+                            + QString::fromUtf8(QJsonDocument(r).toJson(
+                                  QJsonDocument::Compact))));
         // **Nunca una tabla entera a memoria**: dice que hay más y para.
         QVERIFY(r.value(QStringLiteral("more")).toBool());
     }
@@ -298,7 +305,20 @@ private slots:
     }
 
 private:
+    // ── cada prueba, su propio archivo ────────────────────────
+    //
+    // Antes todas compartían `prueba.db`, y borrarlo entre una y otra **no
+    // bastaba**: el puente de SQL vive todo el rato y tiene el archivo abierto,
+    // así que en Windows el borrado no siempre se hace. Con eso, una prueba que
+    // vacía la tabla dejaba a la siguiente contando filas que ya no estaban, y
+    // fallaba una de cada tres veces **según el orden en que corrieran**.
+    //
+    // Una prueba que falla una de cada tres no protege: enseña a volver a
+    // lanzarla en vez de a mirar.
     void prepararLaBase() {
+        static int cuantas = 0;
+        m_base = QDir(m_dir.path())
+                     .filePath(QStringLiteral("prueba-%1.db").arg(++cuantas));
         QFile::remove(m_base);
         QSqlDatabase db =
             QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),

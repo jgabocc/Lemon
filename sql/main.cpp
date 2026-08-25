@@ -322,6 +322,18 @@ public:
                 QJsonDocument::fromJson(QByteArray::fromStdString(linea)).object();
             const QString que = o.value(QStringLiteral("do")).toString();
             if (que == QLatin1String("cancel")) {
+                // ── lo que falta: **decir qué consulta se corta** ────────
+                //
+                // Un `cancel` sin nombre solo puede querer decir «corta lo que
+                // haya», y eso deja una carrera: si llega tarde —entre el final
+                // de una consulta y el principio de la siguiente— mata a la
+                // siguiente, que nadie pidió cortar. Se ve como una consulta que
+                // contesta «cancelada» sin que nadie la haya cancelado.
+                //
+                // La cura es que el `cancel` lleve el número de la consulta y
+                // que aquí se compare: un corte para una que ya acabó no toca la
+                // que está corriendo. Falta por hacer, y esta escrito aqui
+                // porque es donde se va a leer.
                 hayQueCortar.store(true, std::memory_order_relaxed);
                 matarLaConsultaEnElServidor();
                 continue;
@@ -407,6 +419,19 @@ int main(int argc, char** argv) {
         contarElEsquema(db, orden.value(QStringLiteral("table")).toString());
     } else if (que == QLatin1String("query")) {
         const QString sentencia = orden.value(QStringLiteral("sql")).toString();
+
+        // ── una cancelación vale para **la consulta que se canceló** ──────
+        //
+        // La marca se ponía a cierto al cortar y no la bajaba nadie: a partir de
+        // ahí, **todas las consultas siguientes de este puente morían sin haber
+        // empezado**, y contestaban «cancelada» sin que nadie hubiera cancelado
+        // nada. Quien corta una consulta lenta y lanza otra no está cortando la
+        // segunda.
+        //
+        // Se baja aquí, al empezar una nueva, y no al acabar la de antes: si se
+        // bajara al acabar, un «cancel» que llegue tarde —entre el final de una
+        // y el principio de otra— se comería la siguiente igual.
+        hayQueCortar.store(false, std::memory_order_relaxed);
 
         // **Las reglas, antes de que salga nada.**
         //
