@@ -51,6 +51,7 @@ add_executable(lemon-tests
   tst_portapapeles_auditoria.cpp
   tst_api.cpp
   tst_sql.cpp
+  tst_flujo.cpp
   tst_db.cpp
   tst_arbol.cpp
   tst_sin_cuadros.cpp

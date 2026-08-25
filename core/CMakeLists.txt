@@ -60,6 +60,7 @@ add_library(lemon-core STATIC
   src/Indice.cpp
   src/IndiceConsultas.cpp
   src/Buscador.cpp
+  src/Flujo.cpp
   src/Calculadora.cpp
   src/Portapapeles.cpp
   src/Herramientas.cpp
