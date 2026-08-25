@@ -3,11 +3,13 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLayout>
 #include <QPushButton>
 #include <QStackedLayout>
 #include <QVBoxLayout>
 
 #include "EditorDeMacro.h"
+#include "ControlesConfig.h"
 #include "Fuentes.h"
 #include "AnfitrionDeMacro.h"   // queSignifica(Permiso)
 #include "QueHaceCadaVerbo.h"
@@ -39,7 +41,16 @@ PanelDeMacros::PanelDeMacros(Indice* indice, QWidget* padre)
 }
 
 QSize PanelDeMacros::sizeHint() const {
-    return {medida::panelAncho, editando() ? 520 : 240};
+    if (editando()) return {medida::panelAncho, 520};
+
+    // **Lo que ocupa, no un número fijo.** Estaban puestos 240 píxeles pasara lo
+    // que pasara, así que a partir de cuatro macros la lista se salía del hueco
+    // y el botón de crear una nueva quedaba pisando lo de debajo. Cuantas macros
+    // tenga cada uno no lo sabe nadie de antemano: lo dice el contenido.
+    const int alto = m_hojaLista && m_hojaLista->layout()
+                         ? m_hojaLista->layout()->totalSizeHint().height()
+                         : 240;
+    return {medida::panelAncho, qMax(120, alto)};
 }
 
 bool PanelDeMacros::editando() const {
@@ -52,6 +63,7 @@ void PanelDeMacros::construir() {
 
     // ── la lista ────────────────────────────────────────────────────────────
     m_hojaLista = new QWidget(this);
+    m_hojaLista->setObjectName(QStringLiteral("macro-lista"));
     auto* vLista = new QVBoxLayout(m_hojaLista);
     vLista->setContentsMargins(0, 0, 0, 0);
     vLista->setSpacing(6);
@@ -62,6 +74,7 @@ void PanelDeMacros::construir() {
     vLista->addLayout(m_filas);
 
     auto* nueva = new QPushButton(T(Txt::editor_nueva), m_hojaLista);
+    m_nueva = nueva;
     nueva->setObjectName(QStringLiteral("macro-nueva"));
     nueva->setCursor(Qt::PointingHandCursor);
     connect(nueva, &QPushButton::clicked, this, [this] { abrirEditor(Macro{}); });
@@ -121,6 +134,7 @@ void PanelDeMacros::construir() {
             [this] { emit probarPedido(m_editor->toPlainText()); });
 
     auto* guardarlo = new QPushButton(T(Txt::editor_guardar), m_hojaEditor);
+    m_guardar = guardarlo;
     guardarlo->setObjectName(QStringLiteral("macro-guardar"));
     guardarlo->setCursor(Qt::PointingHandCursor);
     connect(guardarlo, &QPushButton::clicked, this, &PanelDeMacros::guardar);
@@ -142,6 +156,15 @@ void PanelDeMacros::construir() {
 
 void PanelDeMacros::aplicarTema(const Tema& t) {
     m_tema = t;
+    // Los botones de esta pestaña no los tocaba nadie, así que Windows los
+    // pintaba a su manera: tres grises de sistema en medio del vidrio.
+    for (QPushButton* b : findChildren<QPushButton*>()) {
+        const bool esPrincipal = b == m_nueva || b == m_guardar;
+        const bool esPeligro = b->objectName().startsWith(
+            QStringLiteral("macro-quitar-"));
+        b->setStyleSheet(hojaDeBoton(t, esPrincipal, esPeligro));
+        b->setFont(Fuentes::interfaz(12));
+    }
     if (m_editor) m_editor->aplicarTema(t);
     if (m_estadoPermisos)
         m_estadoPermisos->setFont(Fuentes::interfaz(12));
@@ -155,6 +178,9 @@ void PanelDeMacros::aplicarTema(const Tema& t) {
 void PanelDeMacros::recargar() {
     m_macros = Guardadas::todas();
     repintarLaLista();
+    // El hueco depende de cuantas haya, asi que quien lo coloca tiene que
+    // volver a preguntar. Sin esto la lista crece y el sitio no.
+    updateGeometry();
 }
 
 void PanelDeMacros::repintarLaLista() {
@@ -203,12 +229,22 @@ void PanelDeMacros::repintarLaLista() {
         auto* permisos = new QLabel(cuales.join(QStringLiteral(", ")), fila);
         permisos->setObjectName(QStringLiteral("macro-permisos-") + m.id);
         permisos->setFont(Fuentes::datos(11));
+        // En el gris de los datos y separados de los botones: son lo que la
+        // macro **puede hacer**, no algo que se pulse. Sin color propio se leian
+        // como parte del nombre, y pegados al boton parecian su etiqueta.
+        QPalette suya = permisos->palette();
+        suya.setColor(QPalette::WindowText, m_tema.textoSuave);
+        permisos->setPalette(suya);
+        permisos->setAlignment(Qt::AlignTrailing | Qt::AlignVCenter);
         h->addWidget(permisos);
+        h->addSpacing(8);
 
         auto* editar = new QPushButton(T(Txt::editor_editar), fila);
         editar->setObjectName(QStringLiteral("macro-editar-") + m.id);
         editar->setProperty("macro", m.id);
         editar->setCursor(Qt::PointingHandCursor);
+        editar->setStyleSheet(hojaDeBoton(m_tema, false, false));
+        editar->setFont(Fuentes::interfaz(12));
         const QString id = m.id;
         connect(editar, &QPushButton::clicked, this,
                 [this, id] { abrirEditor(Guardadas::porId(id)); });
@@ -218,11 +254,27 @@ void PanelDeMacros::repintarLaLista() {
         quitarlo->setObjectName(QStringLiteral("macro-quitar-") + m.id);
         quitarlo->setProperty("macro", m.id);
         quitarlo->setCursor(Qt::PointingHandCursor);
+        // La que quita algo se ve que quita algo, en el rojo de avisar.
+        quitarlo->setStyleSheet(hojaDeBoton(m_tema, false, true));
+        quitarlo->setFont(Fuentes::interfaz(12));
         connect(quitarlo, &QPushButton::clicked, this, [this, id] { quitar(id); });
         h->addWidget(quitarlo);
 
         m_filas->addWidget(fila);
     }
+
+    // **Y se recalcula el hueco de verdad.**
+    //
+    // Sin esto la lista crece y el sitio no: la disposicion guarda el alto que
+    // calculo la ultima vez, y mientras el panel no se enseñe nadie se lo pide
+    // otra vez. Con la configuracion abierta y macros nuevas, la lista se salia
+    // por abajo pisando lo de debajo.
+    if (QLayout* suya = m_hojaLista ? m_hojaLista->layout() : nullptr) {
+        m_filas->invalidate();
+        suya->invalidate();
+        suya->activate();
+    }
+    updateGeometry();
 }
 
 // ── el editor ───────────────────────────────────────────────────────────────

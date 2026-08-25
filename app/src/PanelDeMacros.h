@@ -30,6 +30,7 @@
 
 class QLabel;
 class QLineEdit;
+class QPushButton;
 class QStackedLayout;
 class QVBoxLayout;
 
@@ -76,6 +77,9 @@ private:
     // La lista
     QWidget* m_hojaLista = nullptr;
     QVBoxLayout* m_filas = nullptr;
+    // Los dos que llevan la accion que se espera: van rellenos, y los demas no.
+    QPushButton* m_nueva = nullptr;
+    QPushButton* m_guardar = nullptr;
     QList<Macro> m_macros;
 
     // El editor

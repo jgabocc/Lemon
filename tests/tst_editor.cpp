@@ -18,6 +18,11 @@
 #include <QTextDocument>
 #include <QtTest>
 
+#include "PanelDeMacros.h"
+#include "Guardadas.h"
+#include <QLayout>
+#include <QPushButton>
+#include <QTemporaryDir>
 #include "EditorDeMacro.h"
 #include "Interprete.h"
 #include "QueHaceCadaVerbo.h"
@@ -57,6 +62,102 @@ private slots:
         m_resaltador = new ResaltadorLua(m_doc);
         m_tema = Tema::oscuro();
         m_resaltador->aplicarTema(m_tema);
+    }
+
+    // ── la lista de macros ────────────────────────────────
+
+    // **El hueco crece con cuantas macros haya.**
+    //
+    // Estaba puesto a 240 pixeles pasara lo que pasara, y a partir de cuatro
+    // macros la lista se salia del sitio: el boton de crear una nueva acababa
+    // pisando lo de debajo. Cuantas tenga cada uno no lo sabe nadie de antemano.
+    //
+    // Esta pestana no la probaba nadie, y por eso paso.
+    void elHuecoDeLaListaCreceConLasMacros() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray antes = qgetenv("LEMON_DATA_DIR");
+        qputenv("LEMON_DATA_DIR", dir.path().toLocal8Bit());
+
+        PanelDeMacros panel;
+        panel.aplicarTema(Tema::oscuro());
+        panel.recargar();
+        const int vacio = panel.sizeHint().height();
+
+        auto ponerUna = [](int n) {
+            QString porque;
+            const QString fuente =
+                QStringLiteral("-- requires: read\nlemon.log(\"la %1\")\n").arg(n);
+            const Macro puesta = Guardadas::guardar(
+                QStringLiteral("prueba-%1").arg(n), fuente, &porque);
+            QVERIFY2(puesta.vale(), qPrintable(porque));
+        };
+
+        for (int n = 0; n < 3; ++n) ponerUna(n);
+        panel.recargar();
+        QCOMPARE(panel.cuantas(), 3);
+        const int conTres = panel.sizeHint().height();
+        qInfo("  el hueco: vacio %d, con tres %d", vacio, conTres);
+
+        for (int n = 3; n < 8; ++n) ponerUna(n);
+        panel.recargar();
+        const int conOcho = panel.sizeHint().height();
+
+        qputenv("LEMON_DATA_DIR", antes);
+
+        QVERIFY2(conTres > vacio,
+                 qPrintable(QStringLiteral("vacio %1, con tres %2")
+                                .arg(vacio)
+                                .arg(conTres)));
+        QVERIFY2(conOcho > conTres,
+                 qPrintable(QStringLiteral("con tres %1, con ocho %2: el hueco "
+                                           "no crece y la lista se sale")
+                                .arg(conTres)
+                                .arg(conOcho)));
+    }
+
+    // Y los botones **no son los de Windows**.
+    //
+    // La regla de la fase N vale para toda la ventana, no solo para los avisos:
+    // un gris de sistema en medio del vidrio canta a otra aplicacion. Aqui se
+    // comprueba que el tema los alcanza, que es lo que no pasaba.
+    void losBotonesDeLaListaLlevanLaPintaDeLemon() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QByteArray antes = qgetenv("LEMON_DATA_DIR");
+        qputenv("LEMON_DATA_DIR", dir.path().toLocal8Bit());
+
+        QString porque;
+        QVERIFY2(Guardadas::guardar(QStringLiteral("con-botones"),
+                                    QStringLiteral("-- requires: read\nlemon.log(\"x\")\n"),
+                                    &porque)
+                     .vale(),
+                 qPrintable(porque));
+
+        PanelDeMacros panel;
+        panel.recargar();
+        panel.aplicarTema(Tema::oscuro());
+
+        const QList<QPushButton*> botones = panel.findChildren<QPushButton*>();
+        QVERIFY(!botones.isEmpty());
+        for (QPushButton* b : botones)
+            QVERIFY2(!b->styleSheet().isEmpty(),
+                     qPrintable(QStringLiteral("el boton \"%1\" se queda con la "
+                                               "pinta de Windows")
+                                    .arg(b->objectName().isEmpty() ? b->text()
+                                                                   : b->objectName())));
+
+        // Y la que quita algo se distingue de la que no: el rojo de avisar.
+        QPushButton* quitar = panel.findChild<QPushButton*>(
+            QStringLiteral("macro-quitar-con-botones"));
+        QPushButton* editar = panel.findChild<QPushButton*>(
+            QStringLiteral("macro-editar-con-botones"));
+        QVERIFY(quitar != nullptr);
+        QVERIFY(editar != nullptr);
+        QVERIFY2(quitar->styleSheet() != editar->styleSheet(),
+                 "quitar y editar se ven igual");
+
+        qputenv("LEMON_DATA_DIR", antes);
     }
 
     // ── el resaltado ────────────────────────────────────────────────────────

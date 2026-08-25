@@ -173,4 +173,15 @@ private:
     QString m_texto;
 };
 
+// Cómo se pinta un botón de texto de Lemon.
+//
+// **Vive aquí porque lo usan dos sitios.** Estaba suelto dentro del panel de
+// detalles, así que la pestaña de macros se quedó con los botones de Windows: un
+// gris de sistema en medio del vidrio, que es justo lo que la fase N dijo que no
+// podía pasar. Un ayudante escondido en un `.cpp` no es un ayudante compartido.
+//
+// `principal` es la acción que se espera —guardar, crear— y va rellena.
+// `peligro` es la que quita algo, y va en el rojo de avisar.
+QString hojaDeBoton(const Tema& tema, bool principal, bool peligro);
+
 }  // namespace lemon

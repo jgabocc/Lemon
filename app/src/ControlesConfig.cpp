@@ -532,4 +532,28 @@ void TituloGrupo::paintEvent(QPaintEvent*) {
                Qt::AlignLeading | Qt::AlignVCenter, m_texto);
 }
 
+QString hojaDeBoton(const Tema& tema, bool principal, bool peligro) {
+    if (principal)
+        return QStringLiteral(R"(
+QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 %1, stop:1 %2);
+  color: %3; border: none; border-radius: 8px; padding: 7px 12px;
+  font-weight: 600; }
+QPushButton:hover { background: %1; }
+)")
+            .arg(tema.brote.name(), tema.cascara.name(), tema.solido.name());
+
+    const QString color = peligro ? tema.peligro.name() : tema.textoSuave.name();
+    const QString borde = peligro
+                              ? QStringLiteral("rgba(226,96,63,0.25)")
+                              : tema.membrana.name(QColor::HexArgb);
+    const QString encima = peligro ? QStringLiteral("rgba(226,96,63,0.12)")
+                                   : tema.hover.name(QColor::HexArgb);
+    return QStringLiteral(R"(
+QPushButton { background: transparent; color: %1; border: 1px solid %2;
+  border-radius: 8px; padding: 7px 12px; }
+QPushButton:hover { background: %3; color: %4; }
+)")
+        .arg(color, borde, encima, peligro ? tema.peligro.name() : tema.texto.name());
+}
+
 }  // namespace lemon
