@@ -37,6 +37,7 @@ class QVBoxLayout;
 namespace lemon {
 
 class BotonAccion;
+class Pastilla;
 class EditorDeMacro;
 class Indice;
 
@@ -78,7 +79,7 @@ private:
     QWidget* m_hojaLista = nullptr;
     QVBoxLayout* m_filas = nullptr;
     // Los dos que llevan la accion que se espera: van rellenos, y los demas no.
-    QPushButton* m_nueva = nullptr;
+    Pastilla* m_nueva = nullptr;
     QPushButton* m_guardar = nullptr;
     QList<Macro> m_macros;
 

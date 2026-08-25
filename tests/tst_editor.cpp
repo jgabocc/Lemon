@@ -18,6 +18,7 @@
 #include <QTextDocument>
 #include <QtTest>
 
+#include "ControlesConfig.h"
 #include "PanelDeMacros.h"
 #include "Guardadas.h"
 #include <QLayout>
@@ -147,15 +148,13 @@ private slots:
                                     .arg(b->objectName().isEmpty() ? b->text()
                                                                    : b->objectName())));
 
-        // Y la que quita algo se distingue de la que no: el rojo de avisar.
-        QPushButton* quitar = panel.findChild<QPushButton*>(
-            QStringLiteral("macro-quitar-con-botones"));
-        QPushButton* editar = panel.findChild<QPushButton*>(
-            QStringLiteral("macro-editar-con-botones"));
-        QVERIFY(quitar != nullptr);
-        QVERIFY(editar != nullptr);
-        QVERIFY2(quitar->styleSheet() != editar->styleSheet(),
-                 "quitar y editar se ven igual");
+        // Y la fila es **la misma pieza** que usa el resto de la
+        // configuracion: sin eso se ve otra cosa en la misma ventana.
+        QVERIFY(panel.findChild<FilaAjuste*>(
+                    QStringLiteral("macro-fila-con-botones"))
+                != nullptr);
+        QVERIFY(panel.findChild<FilaAjuste*>(QStringLiteral("macro-cabecera"))
+                != nullptr);
 
         qputenv("LEMON_DATA_DIR", antes);
     }

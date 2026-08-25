@@ -10,6 +10,7 @@
 
 #include "EditorDeMacro.h"
 #include "ControlesConfig.h"
+#include "Preguntar.h"
 #include "Fuentes.h"
 #include "AnfitrionDeMacro.h"   // queSignifica(Permiso)
 #include "QueHaceCadaVerbo.h"
@@ -72,13 +73,22 @@ void PanelDeMacros::construir() {
     m_filas->setContentsMargins(0, 0, 0, 0);
     m_filas->setSpacing(4);
     vLista->addLayout(m_filas);
+    vLista->addStretch(0);
 
-    auto* nueva = new QPushButton(T(Txt::editor_nueva), m_hojaLista);
-    m_nueva = nueva;
-    nueva->setObjectName(QStringLiteral("macro-nueva"));
-    nueva->setCursor(Qt::PointingHandCursor);
-    connect(nueva, &QPushButton::clicked, this, [this] { abrirEditor(Macro{}); });
-    vLista->addWidget(nueva, 0, Qt::AlignLeading);
+    // La accion de crear va **arriba y a la derecha**, en una pastilla, igual que
+    // «anadir una base» en la pestana de al lado. Abajo y a la izquierda era otra
+    // forma de hacer lo mismo en la misma ventana, que es una de mas.
+    m_nueva = new Pastilla(m_hojaLista);
+    m_nueva->setObjectName(QStringLiteral("macro-nueva"));
+    m_nueva->establecerTexto(T(Txt::editor_nueva));
+    connect(m_nueva, &Pastilla::pulsada, this, [this] { abrirEditor(Macro{}); });
+
+    auto* cabecera = new FilaAjuste(T(Txt::config_macros),
+                                    T(Txt::editor_macrosDetalle), m_nueva,
+                                    m_hojaLista);
+    cabecera->setObjectName(QStringLiteral("macro-cabecera"));
+    cabecera->establecerConLinea(false);
+    vLista->insertWidget(0, cabecera);
 
     m_capas->addWidget(m_hojaLista);
 
@@ -158,12 +168,16 @@ void PanelDeMacros::aplicarTema(const Tema& t) {
     m_tema = t;
     // Los botones de esta pestaña no los tocaba nadie, así que Windows los
     // pintaba a su manera: tres grises de sistema en medio del vidrio.
+    for (FilaAjuste* f : findChildren<FilaAjuste*>()) f->aplicarTema(t);
+    if (m_nueva) m_nueva->aplicarTema(t);
     for (QPushButton* b : findChildren<QPushButton*>()) {
-        const bool esPrincipal = b == m_nueva || b == m_guardar;
-        const bool esPeligro = b->objectName().startsWith(
-            QStringLiteral("macro-quitar-"));
-        b->setStyleSheet(hojaDeBoton(t, esPrincipal, esPeligro));
-        b->setFont(Fuentes::interfaz(12));
+        const bool esPrincipal = b == m_guardar;
+        // **Sin rojos por fila.** En el resto de la configuracion no hay
+        // ninguno, y cinco «quitar» en rojo uno debajo de otro gritan sin
+        // decir nada. Lo que quita algo avisa **cuando se pulsa**, que es
+        // cuando hace falta: ahi si va el rojo, en el boton de la pregunta.
+        b->setStyleSheet(hojaDeBoton(t, esPrincipal, false));
+        b->setFont(Fuentes::interfaz(11.5));
     }
     if (m_editor) m_editor->aplicarTema(t);
     if (m_estadoPermisos)
@@ -199,66 +213,69 @@ void PanelDeMacros::repintarLaLista() {
         return;
     }
 
+    // **Con las mismas piezas que el resto de la configuracion.**
+    //
+    // Esta lista se habia hecho a mano —una fila suya, con botones sueltos— y se
+    // notaba al lado de la pestana de las bases: alli cada cosa es un titulo, una
+    // linea de debajo que la explica y su control a la derecha, con su raya de
+    // separacion. Aqui era otra cosa en la misma ventana. `FilaAjuste` es esa
+    // pieza, y usarla es lo que hace que se vea igual sin copiar medidas.
+    bool primera = true;
     for (const Macro& m : m_macros) {
-        auto* fila = new QWidget(m_hojaLista);
-        // Con su identificador dentro: sin eso un caso solo puede hablar de
-        // «la primera fila», y en cuanto hay mas de una macro eso no dice nada.
-        fila->setObjectName(QStringLiteral("macro-fila-") + m.id);
-        fila->setProperty("macro", m.id);
-        auto* h = new QHBoxLayout(fila);
+        // Los dos botones viajan juntos dentro del hueco del control.
+        auto* mandos = new QWidget(m_hojaLista);
+        auto* h = new QHBoxLayout(mandos);
         h->setContentsMargins(0, 0, 0, 0);
-        h->setSpacing(8);
+        h->setSpacing(6);
 
-        // Una que borra o que llega a Windows **se distingue a simple
-        // vista**, con el mismo simbolo que la marca en la fila de resultados.
-        auto* nombre = new QLabel(
-            m.esDeLasQuePreguntan()
-                ? QStringLiteral("\u26a0  ") + m.nombre
-                : m.nombre,
-            fila);
-        nombre->setObjectName(QStringLiteral("macro-nombre-") + m.id);
-        nombre->setFont(Fuentes::interfaz(13));
-        h->addWidget(nombre, 1);
-
-        // Qué permisos tiene cada una, ahí mismo: es la pregunta que se hace
-        // quien mira la lista, y esconderla detrás de «editar» la deja sin
-        // responder.
-        QStringList cuales;
-        for (Permiso p : permisosEnOrden())
-            if (m.pide.permisos.contains(p)) cuales.append(nombreDePermiso(p));
-        auto* permisos = new QLabel(cuales.join(QStringLiteral(", ")), fila);
-        permisos->setObjectName(QStringLiteral("macro-permisos-") + m.id);
-        permisos->setFont(Fuentes::datos(11));
-        // En el gris de los datos y separados de los botones: son lo que la
-        // macro **puede hacer**, no algo que se pulse. Sin color propio se leian
-        // como parte del nombre, y pegados al boton parecian su etiqueta.
-        QPalette suya = permisos->palette();
-        suya.setColor(QPalette::WindowText, m_tema.textoSuave);
-        permisos->setPalette(suya);
-        permisos->setAlignment(Qt::AlignTrailing | Qt::AlignVCenter);
-        h->addWidget(permisos);
-        h->addSpacing(8);
-
-        auto* editar = new QPushButton(T(Txt::editor_editar), fila);
+        // **Pintados al nacer, no despues.** El tema los pintaba y acto seguido
+        // rehacia la lista, asi que los que se veian eran siempre los de
+        // Windows. Y ademas la lista se rehace sola al guardar o al quitar una,
+        // no solo al cambiar de tema.
+        auto* editar = new QPushButton(T(Txt::editor_editar), mandos);
         editar->setObjectName(QStringLiteral("macro-editar-") + m.id);
         editar->setProperty("macro", m.id);
         editar->setCursor(Qt::PointingHandCursor);
         editar->setStyleSheet(hojaDeBoton(m_tema, false, false));
-        editar->setFont(Fuentes::interfaz(12));
+        editar->setFont(Fuentes::interfaz(11.5));
         const QString id = m.id;
         connect(editar, &QPushButton::clicked, this,
                 [this, id] { abrirEditor(Guardadas::porId(id)); });
         h->addWidget(editar);
 
-        auto* quitarlo = new QPushButton(T(Txt::editor_quitar), fila);
+        auto* quitarlo = new QPushButton(T(Txt::editor_quitar), mandos);
         quitarlo->setObjectName(QStringLiteral("macro-quitar-") + m.id);
         quitarlo->setProperty("macro", m.id);
         quitarlo->setCursor(Qt::PointingHandCursor);
-        // La que quita algo se ve que quita algo, en el rojo de avisar.
-        quitarlo->setStyleSheet(hojaDeBoton(m_tema, false, true));
-        quitarlo->setFont(Fuentes::interfaz(12));
+        quitarlo->setStyleSheet(hojaDeBoton(m_tema, false, false));
+        quitarlo->setFont(Fuentes::interfaz(11.5));
         connect(quitarlo, &QPushButton::clicked, this, [this, id] { quitar(id); });
         h->addWidget(quitarlo);
+
+        // Que permisos tiene, **debajo del nombre**: es la pregunta que se hace
+        // quien mira la lista, y es lo mismo que hace la fila de una base con su
+        // motor y su ruta. Flotando a la derecha se leia como la etiqueta del
+        // boton de al lado.
+        QStringList cuales;
+        for (Permiso p : permisosEnOrden())
+            if (m.pide.permisos.contains(p)) cuales.append(nombreDePermiso(p));
+        const QString debajo = cuales.isEmpty()
+                                   ? T(Txt::editor_sinPermisos)
+                                   : cuales.join(QStringLiteral(" · "));
+
+        // Una que borra o que llega a Windows **se distingue a simple vista**,
+        // con el mismo simbolo que la marca en la fila de resultados.
+        auto* fila = new FilaAjuste(m.esDeLasQuePreguntan()
+                                        ? QStringLiteral("⚠  ") + m.nombre
+                                        : m.nombre,
+                                    debajo, mandos, m_hojaLista);
+        // Con su identificador dentro: sin eso un caso solo puede hablar de «la
+        // primera fila», y en cuanto hay mas de una macro eso no dice nada.
+        fila->setObjectName(QStringLiteral("macro-fila-") + m.id);
+        fila->setProperty("macro", m.id);
+        fila->establecerConLinea(!primera);
+        primera = false;
+        fila->aplicarTema(m_tema);
 
         m_filas->addWidget(fila);
     }
@@ -328,6 +345,18 @@ void PanelDeMacros::guardar() {
 void PanelDeMacros::quitar(const QString& id) {
     const Macro m = Guardadas::porId(id);
     if (!m.vale()) return;
+
+    // **Se pregunta antes.**
+    //
+    // Esto borraba la macro con un clic y sin decir nada: un roce con el raton
+    // y lo escrito se iba, sin papelera y sin volver atras. Un boton que esta
+    // pegado al de editar y que no se puede deshacer tiene que preguntar. El
+    // elegido de entrada es el que no hace dano, como en todas las demas.
+    if (!Preguntar::siONo(F(Txt::editor_quitarSeguro)
+                              .con(QStringLiteral("cual"), m.nombre),
+                          T(Txt::editor_quitar), T(Txt::detalle_cancelar)))
+        return;
+
     if (m_indice) m_indice->quitarFavorito(m.ruta);
     Guardadas::borrar(id);
     recargar();
