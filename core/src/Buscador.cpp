@@ -399,6 +399,7 @@ QString nombreDeGrupo(ClaseGrupo g) {
         case ClaseGrupo::Macros:       return T(Txt::grupo_macros);
         case ClaseGrupo::Tablas:       return T(Txt::grupo_tablas);
         case ClaseGrupo::Api:          return T(Txt::grupo_api);
+        case ClaseGrupo::Consulta_SQL: return T(Txt::grupo_consulta);
     }
     return {};
 }

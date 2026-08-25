@@ -345,6 +345,11 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
         // §5): uno solo, para que signifique una cosa.
         abajo = r.macro.avisa ? QStringLiteral("⚠  ") + T(Txt::resultado_macroOjo)
                               : T(Txt::resultado_macro);
+    } else if (r.esConsultaSql()) {
+        // Contra que base va, que es lo que decide si esto es inofensivo o no.
+        arriba = r.conexion;
+        abajo = r.conexion.isEmpty() ? T(Txt::db_ningunaGuardada)
+                                     : T(Txt::resultado_consulta);
     } else if (r.esApi()) {
         // Enter aqui **sale a internet**, que no es abrir un archivo. El verbo
         // va donde va el tamano porque es lo que cambia lo que va a pasar: un

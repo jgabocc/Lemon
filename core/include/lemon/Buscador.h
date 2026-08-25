@@ -57,6 +57,7 @@ enum class ClaseGrupo {
     Macros,       // las macros que has marcado con la estrella
     Tablas,       // tablas de las bases configuradas (fase G)
     Api,          // las peticiones guardadas (fase F)
+    Consulta_SQL, // una consulta escrita en la barra con `#`
 };
 
 // Cómo casó el texto buscado, que es lo que ordena los resultados.
@@ -178,6 +179,11 @@ struct Resultado {
     QString peticion;
     QString metodo;
 
+    // Y si es una consulta escrita en la barra, cual y contra que conexion.
+    // **No se lanza al escribir**: la fila dice lo que va a preguntar y Enter la
+    // manda, por el mismo sitio que la consola.
+    QString consulta;
+
     bool esCuenta() const { return clase == ClaseGrupo::Cuenta; }
     bool esActividad() const { return clase == ClaseGrupo::Actividad; }
     bool esHerramienta() const { return clase == ClaseGrupo::Herramientas; }
@@ -186,11 +192,13 @@ struct Resultado {
     bool esMacro() const { return clase == ClaseGrupo::Macros; }
     bool esTabla() const { return clase == ClaseGrupo::Tablas; }
     bool esApi() const { return clase == ClaseGrupo::Api; }
+    bool esConsultaSql() const { return clase == ClaseGrupo::Consulta_SQL; }
     bool esComandoDeAntes() const {
         return esActividad() && claseActividad == ClaseActividad::Comando;
     }
 
     QString nombre() const {
+        if (esConsultaSql()) return consulta;
         if (esApi()) return peticion;
         if (esTabla()) return tabla;
         if (esMacro()) return macro.nombre;
@@ -203,6 +211,7 @@ struct Resultado {
     QString ruta() const {
         // Una tabla no está en ningún sitio del disco: lo que la señala es de
         // qué conexión es.
+        if (esConsultaSql()) return conexion;
         if (esApi()) return peticion;
         if (esTabla()) return conexion + QLatin1Char('.') + tabla;
         if (esMacro()) return macro.ruta;

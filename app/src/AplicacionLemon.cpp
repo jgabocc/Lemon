@@ -43,6 +43,7 @@
 #include "lemon/ProgresoDeTexto.h"
 #include "lemon/Vigilante.h"
 #include "lemon/plataforma/IntegracionWindows.h"
+#include "lemon/Conexiones.h"
 #include "lemon/PeticionesGuardadas.h"
 #include "lemon/Textos.h"
 
@@ -1489,8 +1490,10 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
         Resultados suyos;
         if (cual == Prefijo::Macro)
             meterLasMacrosMarcadas(&suyos, loBuscado, /*loPidioUnPrefijo=*/true);
-        else
+        else if (cual == Prefijo::Api)
             meterLasPeticiones(&suyos, loBuscado, /*loPidioUnPrefijo=*/true);
+        else
+            meterLaConsulta(&suyos, loBuscado);
 
         // El pie cuenta lo que hay, que aqui es lo que trae el prefijo.
         for (const Grupo& g : suyos.grupos)
@@ -1719,12 +1722,51 @@ AplicacionLemon::Prefijo AplicacionLemon::queSePidio(const QString& texto,
     Prefijo cual = Prefijo::Ninguno;
     if (limpio.at(0) == QLatin1Char('/')) cual = Prefijo::Macro;
     else if (limpio.at(0) == QLatin1Char('@')) cual = Prefijo::Api;
+    else if (limpio.at(0) == QLatin1Char('#')) cual = Prefijo::Base;
     if (cual == Prefijo::Ninguno) return cual;
 
     QString resto = limpio.mid(1);
     if (resto.startsWith(QLatin1Char(' '))) resto.remove(0, 1);
     if (restoFuera) *restoFuera = resto;
     return cual;
+}
+
+// Lo que se escribe detras de `#`: **una fila que dice lo que va a preguntar**.
+//
+// No se lanza al escribir, y eso no es prudencia de mas: una consulta puede
+// escribir, y la barra entrena a teclear rapido y pulsar Enter. Lo que sale es
+// la consulta y contra que conexion va; Enter la manda por el mismo sitio que la
+// consola, donde estan lo de solo lectura, lo del `DELETE` sin `WHERE` y lo de
+// tener que escribir el nombre del entorno contra produccion.
+void AplicacionLemon::meterLaConsulta(Resultados* r, const QString& sql) const {
+    if (!r) return;
+
+    const QString limpia = sql.trimmed();
+    if (limpia.isEmpty()) return;
+
+    const Conexion donde = Conexiones::laPorDefecto();
+    if (donde.nombre.isEmpty()) {
+        // Sin ninguna conexion puesta, decirlo es mas util que no ensenar nada:
+        // quien escribe `#` esta buscando una base de datos que no ha anadido.
+        Grupo suyo;
+        suyo.clase = ClaseGrupo::Consulta_SQL;
+        Resultado x;
+        x.clase = ClaseGrupo::Consulta_SQL;
+        x.consulta = limpia;
+        x.noDisponible = true;
+        suyo.filas.append(x);
+        r->grupos.append(suyo);
+        return;
+    }
+
+    Grupo suyo;
+    suyo.clase = ClaseGrupo::Consulta_SQL;
+    Resultado x;
+    x.clase = ClaseGrupo::Consulta_SQL;
+    x.consulta = limpia;
+    x.conexion = donde.nombre;
+    suyo.filas.append(x);
+    r->grupos.append(suyo);
 }
 
 void AplicacionLemon::meterLasPeticiones(Resultados* r, const QString& texto,
@@ -2018,6 +2060,23 @@ void AplicacionLemon::alAbrir(const Resultado& r) {
     // por la misma puerta que la consola —`api run`—: ahi dentro esta lo de
     // resolver la credencial en el proceso que sale, y dos caminos a lo mismo es
     // uno de los dos quedandose corto.
+    // Una consulta escrita en la barra **se lanza**, por el mismo sitio que la
+    // consola: ahi dentro estan lo de solo lectura, lo del `DELETE` sin `WHERE`
+    // y lo de tener que escribir el nombre del entorno contra produccion. Dos
+    // caminos a lo mismo es uno de los dos quedandose corto.
+    if (r.esConsultaSql()) {
+        if (r.conexion.isEmpty()) {
+            decirEnLaVentana(T(Txt::db_ningunaGuardada));
+            return;
+        }
+        Peticion p;
+        p.nombre = QStringLiteral("db");
+        p.argumentos = {QStringLiteral("query"), r.conexion, r.consulta};
+        const Respuesta res = atenderOrden(p);
+        if (!res.bien()) decirEnLaVentana(res.texto);
+        return;
+    }
+
     if (r.esApi()) {
         Peticion p;
         p.nombre = QStringLiteral("api");

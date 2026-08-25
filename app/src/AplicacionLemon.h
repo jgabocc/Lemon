@@ -305,7 +305,10 @@ public:
     // archivos, y algo que **hace** cosas solo sale ahí si tú lo pusiste
     // (`MACROS.md` §8).
     // Los prefijos de la barra: `/` macros, `@` peticiones.
-    enum class Prefijo { Ninguno, Macro, Api };
+    enum class Prefijo { Ninguno, Macro, Api, Base };
+    // Lo que se escribe detras de `#`: una consulta contra la conexion de
+    // siempre. Se ensena, no se lanza.
+    void meterLaConsulta(Resultados* r, const QString& sql) const;
     Prefijo queSePidio(const QString& texto, QString* restoFuera) const;
 
     void meterLasPeticiones(Resultados* r, const QString& texto,

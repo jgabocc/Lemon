@@ -1,0 +1,33 @@
+# `#` en la barra: una consulta contra la conexion de siempre.
+#
+# **No se lanza al escribir, y eso no es prudencia de mas.** Una consulta puede
+# escribir, y la barra entrena a teclear rapido y pulsar Enter: excelente para
+# buscar, peligroso para un DELETE. Lo que sale es una fila que dice **que se va
+# a preguntar y contra que base**, y Enter la manda.
+#
+# Y la manda por el mismo sitio que la consola, que es donde estan lo de solo
+# lectura, lo del DELETE sin WHERE y lo de tener que escribir el nombre del
+# entorno contra produccion. Dos caminos a lo mismo es uno de los dos quedandose
+# corto.
+
+name: Una consulta se escribe en la barra y Enter la manda
+steps:
+  - order: db add ventas "sqlite:///%CASOS%/casos/barra-de-prueba.db" --writable
+  - order: db default ventas
+  - order: db query ventas "CREATE TABLE IF NOT EXISTS clientes (id INTEGER PRIMARY KEY, nombre TEXT)"
+  - order: db query ventas "DELETE FROM clientes WHERE id > 0"
+  - order: db query ventas "INSERT INTO clientes (nombre) VALUES ('Ana'),('Beto')"
+
+  # Escribirla **no la lanza**: sale la fila con lo que se va a preguntar.
+  - type: "#SELECT id, nombre FROM clientes ORDER BY id"
+  - wait: list/row[name="SELECT id, nombre FROM clientes ORDER BY id"]
+  - assert: mode is "searching"
+
+  # Lo que trae el prefijo es solo eso: ni archivos ni macros mezclados.
+  - assert: list/row[name="prueba.lemontxt"] not-exists
+
+  # Y Enter la manda: lo que conteste se ve como arbol, igual que una respuesta.
+  - click: list/row[name="SELECT id, nombre FROM clientes ORDER BY id"]
+  - key: Enter
+  - wait: list/row[name="nombre"] exists
+  - assert: mode is "response"
