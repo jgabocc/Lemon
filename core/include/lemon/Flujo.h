@@ -47,6 +47,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonValue>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -91,6 +92,35 @@ struct QuejaDelFlujo {
     QString otro;      // el otro implicado, si lo hay
 };
 
+// Lo que dejó un paso ya hecho.
+//
+// Una petición y una macro devuelven **una cosa** —un objeto, un número, un
+// texto—. Una consulta devuelve **una tabla**, y para dar un valor hay que
+// resolver la fila y la columna. No es el mismo problema y por eso no se guarda
+// igual.
+struct LoQueDioUnPaso {
+    ClaseDePaso clase = ClaseDePaso::Peticion;
+
+    // Peticiones y macros.
+    QJsonValue json;
+
+    // Consultas.
+    QStringList columnas;
+    QList<QStringList> filas;
+};
+
+// Un valor sacado de un paso, o el porqué de que no se pueda.
+//
+// **El porqué no es un adorno.** Un flujo que se para diciendo «no se pudo»
+// obliga a adivinar cuál de siete pasos fue y qué le faltaba; uno que dice «la
+// consulta `ventas` trajo 7 filas y hace falta una» se arregla sin volver a
+// correr nada.
+struct ValorSacado {
+    bool vale = false;
+    QString texto;
+    QString porque;
+};
+
 class Flujo {
 public:
     QString nombre;
@@ -126,6 +156,34 @@ public:
     QStringList orden() const;
 
     bool vale() const { return revisar().isEmpty(); }
+
+    // ── sacar un valor de lo que dejó un paso ───────────────────
+    //
+    // `pieza` es lo que va detrás del punto: `token`, `data.id`, el nombre de una
+    // columna. Vacía significa «lo que devuelva, si es una sola cosa».
+    //
+    // Las reglas, que son lo que hace esto de fiar:
+    //
+    //   • Una consulta que trae **varias filas** no da un valor: se para y dice
+    //     cuántas. Coger la primera de siete y seguir es la clase de fallo que
+    //     nadie ve —el flujo funciona, manda el `POST`, y va con el cliente
+    //     equivocado—. Quien quiera la primera la pide con `LIMIT 1`, que es SQL
+    //     de siempre.
+    //   • Una consulta que no trae ninguna tampoco: seguir con vacío manda una
+    //     llamada a medias.
+    //   • Sin columna, vale si la consulta trae **una sola**; si trae varias, se
+    //     para y dice cuáles hay, para poder elegir.
+    //   • Una macro que no devuelve nada no sirve de paso.
+    //   • Y un camino que no existe en la respuesta se para: seguir con vacío es
+    //     mandar una llamada a medias.
+    static ValorSacado sacarDe(const LoQueDioUnPaso& lo, const QString& pieza);
+
+    // Cambia los `{{paso.pieza}}` de un texto por lo que dejaron esos pasos.
+    // Devuelve falso y el porqué en cuanto uno no se pueda: **a medias no se
+    // manda nada**.
+    static bool sustituir(const QString& texto,
+                          const QHash<QString, LoQueDioUnPaso>& hechos,
+                          QString* fuera, QString* porque);
 };
 
 }  // namespace lemon

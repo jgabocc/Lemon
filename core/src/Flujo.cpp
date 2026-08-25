@@ -1,5 +1,6 @@
 #include "lemon/Flujo.h"
 
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -170,6 +171,155 @@ QStringList Flujo::orden() const {
         }
     }
     return fuera;
+}
+
+// ── sacar un valor ─────────────────────────────────────────
+
+namespace {
+
+// Un valor de JSON como texto, si es **una sola cosa**. Un objeto o una lista no
+// lo son: meterlos en una cabecera dejaria un `[object Object]` de los de toda la
+// vida, que es un fallo que se ve en produccion y no antes.
+bool comoTexto(const QJsonValue& v, QString* fuera) {
+    if (v.isString()) {
+        *fuera = v.toString();
+        return true;
+    }
+    if (v.isDouble()) {
+        const double d = v.toDouble();
+        // Sin `.0` detras cuando es entero: un `id` de 7 no se manda como «7.0».
+        *fuera = (d == qint64(d)) ? QString::number(qint64(d)) : QString::number(d);
+        return true;
+    }
+    if (v.isBool()) {
+        *fuera = v.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+        return true;
+    }
+    return false;
+}
+
+// Bajar por el camino `data.token` dentro de un objeto.
+bool porElCamino(const QJsonValue& de, const QString& camino, QJsonValue* fuera) {
+    QJsonValue donde = de;
+    for (const QString& tramo : camino.split(QLatin1Char('.'), Qt::SkipEmptyParts)) {
+        if (!donde.isObject()) return false;
+        const QJsonObject o = donde.toObject();
+        if (!o.contains(tramo)) return false;
+        donde = o.value(tramo);
+    }
+    *fuera = donde;
+    return true;
+}
+
+ValorSacado noSePudo(const QString& porque) {
+    ValorSacado v;
+    v.vale = false;
+    v.porque = porque;
+    return v;
+}
+
+ValorSacado siSePudo(const QString& texto) {
+    ValorSacado v;
+    v.vale = true;
+    v.texto = texto;
+    return v;
+}
+
+}  // namespace
+
+ValorSacado Flujo::sacarDe(const LoQueDioUnPaso& lo, const QString& pieza) {
+    if (lo.clase == ClaseDePaso::Consulta) {
+        // **La fila no se adivina.**
+        if (lo.filas.isEmpty())
+            return noSePudo(QStringLiteral(
+                "la consulta no trajo ninguna fila, y hace falta un valor"));
+        if (lo.filas.size() > 1)
+            return noSePudo(
+                QStringLiteral("la consulta trajo %1 filas y hace falta una: "
+                               "acotala, o pidele una con LIMIT 1")
+                    .arg(lo.filas.size()));
+
+        const QStringList fila = lo.filas.first();
+
+        // Sin columna: vale si solo hay una. Si hay varias, se dice cuales para
+        // poder elegir, que es mas util que decir que faltaba elegir.
+        if (pieza.trimmed().isEmpty()) {
+            if (lo.columnas.size() == 1 && !fila.isEmpty()) return siSePudo(fila.first());
+            return noSePudo(
+                QStringLiteral("la consulta trae %1 columnas y hay que decir "
+                               "cual: %2")
+                    .arg(lo.columnas.size())
+                    .arg(lo.columnas.join(QStringLiteral(", "))));
+        }
+
+        const int donde = lo.columnas.indexOf(pieza);
+        if (donde < 0 || donde >= fila.size())
+            return noSePudo(QStringLiteral("la consulta no trae ninguna columna "
+                                           "«%1». Trae: %2")
+                                .arg(pieza, lo.columnas.join(QStringLiteral(", "))));
+        return siSePudo(fila.at(donde));
+    }
+
+    // ── peticiones y macros ───────────────────────────────
+    //
+    // Una macro que no devuelve nada no sirve de paso: no hay valor que meter en
+    // ningun sitio, y seguir con vacio manda una llamada a medias.
+    if (lo.json.isNull() || lo.json.isUndefined())
+        return noSePudo(lo.clase == ClaseDePaso::Macro
+                            ? QStringLiteral("la macro no devolvio nada")
+                            : QStringLiteral("la peticion no contesto nada"));
+
+    QJsonValue donde = lo.json;
+    if (!pieza.trimmed().isEmpty()) {
+        if (!porElCamino(lo.json, pieza, &donde))
+            return noSePudo(
+                QStringLiteral("lo que contesto no trae «%1»").arg(pieza));
+    }
+
+    QString texto;
+    if (!comoTexto(donde, &texto))
+        return noSePudo(
+            pieza.trimmed().isEmpty()
+                ? QStringLiteral("lo que contesto no es un solo valor: di que "
+                                 "pieza hace falta")
+                : QStringLiteral("«%1» no es un solo valor").arg(pieza));
+    return siSePudo(texto);
+}
+
+bool Flujo::sustituir(const QString& texto,
+                      const QHash<QString, LoQueDioUnPaso>& hechos, QString* fuera,
+                      QString* porque) {
+    QString suyo = texto;
+
+    // De atras adelante, para que cambiar uno no mueva el sitio de los demas.
+    QList<QRegularExpressionMatch> cuales;
+    auto it = elPatron().globalMatch(texto);
+    while (it.hasNext()) cuales.append(it.next());
+
+    for (int n = cuales.size() - 1; n >= 0; --n) {
+        const QRegularExpressionMatch& m = cuales.at(n);
+        const QString deQuien = m.captured(1);
+        const QString pieza = m.captured(2);
+
+        if (!hechos.contains(deQuien)) {
+            if (porque)
+                *porque = QStringLiteral("todavia no se ha hecho «%1»").arg(deQuien);
+            return false;
+        }
+
+        const ValorSacado v = sacarDe(hechos.value(deQuien), pieza);
+        if (!v.vale) {
+            // **A medias no se manda nada.** Con el nombre del paso delante: sin
+            // el, quien lo lee tiene que adivinar cual de siete fue.
+            if (porque)
+                *porque = QStringLiteral("«%1»: %2").arg(deQuien, v.porque);
+            return false;
+        }
+        suyo.replace(m.capturedStart(), m.capturedLength(), v.texto);
+    }
+
+    if (fuera) *fuera = suyo;
+    return true;
 }
 
 }  // namespace lemon

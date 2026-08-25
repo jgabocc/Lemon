@@ -11,6 +11,8 @@
 // Y lo que de verdad importa: que **lo que está mal se caza al guardar**. Un
 // error que solo aparece a mitad de una vuelta ya ha hecho la mitad de las
 // llamadas, y esas no se deshacen.
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QtTest>
 
 #include "lemon/Flujo.h"
@@ -211,6 +213,188 @@ private slots:
 
         QVERIFY(!f.vale());
         QVERIFY(hay(f.revisar(), QuejaDelFlujo::Que::Ciclo));
+    }
+
+    // ── lo que devuelve cada paso ──────────────────────────
+
+    // Una peticion contesta un objeto y se saca la pieza que se pida, por su
+    // camino. Es el caso que motivo todo esto: el token de una llamada, metido
+    // en la cabecera de otra.
+    void deUnaPeticionSeSacaLaPiezaQueSePide() {
+        LoQueDioUnPaso lo;
+        lo.clase = ClaseDePaso::Peticion;
+        lo.json = QJsonDocument::fromJson(
+                      R"({"token": "abc123", "data": {"id": 7}})")
+                      .object();
+
+        QCOMPARE(Flujo::sacarDe(lo, QStringLiteral("token")).texto,
+                 QStringLiteral("abc123"));
+        // Y por un camino, que es lo que hace falta con una respuesta anidada.
+        QCOMPARE(Flujo::sacarDe(lo, QStringLiteral("data.id")).texto,
+                 QStringLiteral("7"));
+
+        // **Un numero entero no se manda como «7.0».** Un `id` con coma detras
+        // es una llamada que falla en el otro extremo sin decir por que.
+        QVERIFY(!Flujo::sacarDe(lo, QStringLiteral("data.id")).texto.contains(
+            QLatin1Char('.')));
+    }
+
+    // Un camino que no existe **para**: seguir con vacio manda una llamada a
+    // medias, y del otro lado se ve como un token vacio, no como un error.
+    void unCaminoQueNoExisteSePara() {
+        LoQueDioUnPaso lo;
+        lo.clase = ClaseDePaso::Peticion;
+        lo.json = QJsonDocument::fromJson(R"({"token": "abc"})").object();
+
+        const ValorSacado v = Flujo::sacarDe(lo, QStringLiteral("tokn"));
+        QVERIFY(!v.vale);
+        QVERIFY2(v.porque.contains(QStringLiteral("tokn")), qPrintable(v.porque));
+    }
+
+    // Y un objeto entero **no es un valor**: meterlo en una cabecera dejaria un
+    // «[object Object]» de los de toda la vida.
+    void unObjetoEnteroNoEsUnValor() {
+        LoQueDioUnPaso lo;
+        lo.clase = ClaseDePaso::Peticion;
+        lo.json = QJsonDocument::fromJson(R"({"data": {"id": 7}})").object();
+
+        QVERIFY(!Flujo::sacarDe(lo, QStringLiteral("data")).vale);
+        QVERIFY(!Flujo::sacarDe(lo, QString()).vale);
+    }
+
+    // Una macro que no devuelve nada no sirve de paso.
+    void unaMacroQueNoDevuelveNadaNoSirve() {
+        LoQueDioUnPaso lo;
+        lo.clase = ClaseDePaso::Macro;
+        lo.json = QJsonValue();
+
+        const ValorSacado v = Flujo::sacarDe(lo, QString());
+        QVERIFY(!v.vale);
+        QVERIFY2(v.porque.contains(QStringLiteral("macro")), qPrintable(v.porque));
+    }
+
+    // ── y la consulta, que es la que tiene dos dimensiones ──────────
+
+    void deUnaConsultaSeSacaLaColumnaQueSePide() {
+        LoQueDioUnPaso lo;
+        lo.clase = ClaseDePaso::Consulta;
+        lo.columnas = {QStringLiteral("id"), QStringLiteral("nombre")};
+        lo.filas = {{QStringLiteral("7"), QStringLiteral("Ana")}};
+
+        QCOMPARE(Flujo::sacarDe(lo, QStringLiteral("id")).texto, QStringLiteral("7"));
+        QCOMPARE(Flujo::sacarDe(lo, QStringLiteral("nombre")).texto,
+                 QStringLiteral("Ana"));
+    }
+
+    // **La que decide si esto es de fiar.**
+    //
+    // Coger la primera de siete y seguir es la clase de fallo que nadie ve: el
+    // flujo funciona, manda el POST, y va con el cliente equivocado. No hay
+    // forma de enterarse mirando el resultado.
+    void variasFilasNoDanUnValor() {
+        LoQueDioUnPaso lo;
+        lo.clase = ClaseDePaso::Consulta;
+        lo.columnas = {QStringLiteral("id")};
+        lo.filas = {{QStringLiteral("7")}, {QStringLiteral("8")},
+                    {QStringLiteral("9")}};
+
+        const ValorSacado v = Flujo::sacarDe(lo, QStringLiteral("id"));
+        QVERIFY2(!v.vale, "cogio una de tres y siguio");
+        // Y dice **cuantas**, que es lo que permite ir a acotar la consulta.
+        QVERIFY2(v.porque.contains(QStringLiteral("3")), qPrintable(v.porque));
+    }
+
+    // Ninguna fila tampoco: seguir con vacio manda una llamada a medias.
+    void ningunaFilaTampocoDaUnValor() {
+        LoQueDioUnPaso lo;
+        lo.clase = ClaseDePaso::Consulta;
+        lo.columnas = {QStringLiteral("id")};
+
+        QVERIFY(!Flujo::sacarDe(lo, QStringLiteral("id")).vale);
+    }
+
+    // Sin columna vale **si solo hay una**: ahi no hay nada que adivinar.
+    void sinColumnaValeSiSoloHayUna() {
+        LoQueDioUnPaso lo;
+        lo.clase = ClaseDePaso::Consulta;
+        lo.columnas = {QStringLiteral("id")};
+        lo.filas = {{QStringLiteral("7")}};
+
+        QCOMPARE(Flujo::sacarDe(lo, QString()).texto, QStringLiteral("7"));
+    }
+
+    // Y con varias, se para **diciendo cuales hay**: mas util que decir que
+    // faltaba elegir.
+    void sinColumnaYConVariasSeDiceCualesHay() {
+        LoQueDioUnPaso lo;
+        lo.clase = ClaseDePaso::Consulta;
+        lo.columnas = {QStringLiteral("id"), QStringLiteral("nombre")};
+        lo.filas = {{QStringLiteral("7"), QStringLiteral("Ana")}};
+
+        const ValorSacado v = Flujo::sacarDe(lo, QString());
+        QVERIFY(!v.vale);
+        QVERIFY2(v.porque.contains(QStringLiteral("nombre")), qPrintable(v.porque));
+    }
+
+    void unaColumnaQueNoExisteDiceCualesHay() {
+        LoQueDioUnPaso lo;
+        lo.clase = ClaseDePaso::Consulta;
+        lo.columnas = {QStringLiteral("id"), QStringLiteral("nombre")};
+        lo.filas = {{QStringLiteral("7"), QStringLiteral("Ana")}};
+
+        const ValorSacado v = Flujo::sacarDe(lo, QStringLiteral("nombr"));
+        QVERIFY(!v.vale);
+        QVERIFY2(v.porque.contains(QStringLiteral("nombre")), qPrintable(v.porque));
+    }
+
+    // ── y ponerlo todo junto ──────────────────────────────
+
+    void sustituirCambiaCadaUnaPorLoSuyo() {
+        QHash<QString, LoQueDioUnPaso> hechos;
+
+        LoQueDioUnPaso auth;
+        auth.clase = ClaseDePaso::Peticion;
+        auth.json = QJsonDocument::fromJson(R"({"token": "abc"})").object();
+        hechos.insert(QStringLiteral("auth"), auth);
+
+        LoQueDioUnPaso ventas;
+        ventas.clase = ClaseDePaso::Consulta;
+        ventas.columnas = {QStringLiteral("id")};
+        ventas.filas = {{QStringLiteral("7")}};
+        hechos.insert(QStringLiteral("ventas"), ventas);
+
+        QString fuera, porque;
+        QVERIFY2(Flujo::sustituir(
+                     QStringLiteral(R"({"id": {{ventas.id}}, "t": "{{auth.token}}"})"),
+                     hechos, &fuera, &porque),
+                 qPrintable(porque));
+        QCOMPARE(fuera, QStringLiteral(R"({"id": 7, "t": "abc"})"));
+    }
+
+    // **A medias no se manda nada**, y con el nombre del paso delante: sin el,
+    // quien lo lee tiene que adivinar cual de siete fue.
+    void siUnaNoSePuedeNoSeMandaNadaYSeDiceCual() {
+        QHash<QString, LoQueDioUnPaso> hechos;
+        LoQueDioUnPaso ventas;
+        ventas.clase = ClaseDePaso::Consulta;
+        ventas.columnas = {QStringLiteral("id")};
+        ventas.filas = {{QStringLiteral("7")}, {QStringLiteral("8")}};
+        hechos.insert(QStringLiteral("ventas"), ventas);
+
+        QString fuera, porque;
+        QVERIFY(!Flujo::sustituir(QStringLiteral("id={{ventas.id}}"), hechos,
+                                  &fuera, &porque));
+        QVERIFY2(porque.contains(QStringLiteral("ventas")), qPrintable(porque));
+        QVERIFY2(porque.contains(QStringLiteral("2")), qPrintable(porque));
+    }
+
+    // Y una que todavia no se ha hecho tambien para: es lo que protege de un
+    // orden mal calculado.
+    void unPasoQueTodaviaNoSeHaHechoPara() {
+        QString fuera, porque;
+        QVERIFY(!Flujo::sustituir(QStringLiteral("{{auth.token}}"), {}, &fuera,
+                                  &porque));
+        QVERIFY2(porque.contains(QStringLiteral("auth")), qPrintable(porque));
     }
 
     // **El canario de los ciclos.** Un flujo largo y bien hecho no puede
