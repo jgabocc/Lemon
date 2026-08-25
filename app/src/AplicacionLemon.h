@@ -304,8 +304,14 @@ public:
     // Solo las marcadas: escribir «ordenar» tiene que seguir devolviendo
     // archivos, y algo que **hace** cosas solo sale ahí si tú lo pusiste
     // (`MACROS.md` §8).
-    void meterLasPeticiones(Resultados* r, const QString& texto) const;
-    void meterLasMacrosMarcadas(Resultados* r, const QString& texto) const;
+    // Los prefijos de la barra: `/` macros, `@` peticiones.
+    enum class Prefijo { Ninguno, Macro, Api };
+    Prefijo queSePidio(const QString& texto, QString* restoFuera) const;
+
+    void meterLasPeticiones(Resultados* r, const QString& texto,
+                            bool loPidioUnPrefijo = false) const;
+    void meterLasMacrosMarcadas(Resultados* r, const QString& texto,
+                                bool loPidioUnPrefijo = false) const;
     // Las tablas de las bases configuradas, del esquema guardado. No se le
     // pregunta a la base en cada tecla: seria una conexion por letra.
     void meterLasTablas(Resultados* r, const QString& texto) const;

@@ -1,0 +1,37 @@
+# Los prefijos de la barra: `/` las macros, `@` las peticiones.
+#
+# **Con simbolo, nunca palabra suelta.** Si `db` a secas fuera un prefijo, quien
+# busque un archivo llamado `db-backup.zip` deja de encontrarlo. Por eso `>` es
+# un simbolo desde el principio, y por eso estos tambien.
+#
+# Y un prefijo dice a que se viene: lo que trae es **solo eso**. Mezclar
+# archivos con macros cuando alguien ha escrito `/` es no haberle hecho caso.
+#
+# Que se puedan **descubrir** lo dice el mensaje de la lista vacia, y esa
+# redaccion la vigila el catalogo, que obliga a tenerla en los dos idiomas.
+
+name: Los prefijos llevan a las macros y a las peticiones, y la lista los cuenta
+steps:
+  - permissions: allow
+  # Una macro guardada y **sin marcar**: con el prefijo sale igual.
+  - macro-save: saludo|hola|-- Decir hola\n-- requires: read\nreturn "hola"
+
+  # Con la barra vacia y sin marcar no sale.
+  - assert: list/row[name="Decir hola"] not-exists
+
+  # Y con el prefijo, sale sin haberla marcado.
+  - type: "/"
+  - wait: list/row[name="Decir hola"]
+
+  # Filtrando por su nombre, tambien.
+  - type: "/decir"
+  - wait: list/row[name="Decir hola"]
+
+  # Y por su alias, que es el otro camino.
+  - type: "/hola"
+  - wait: list/row[name="Decir hola"]
+
+  # Lo que trae el prefijo es **solo eso**: un archivo que existe y que casaria
+  # por nombre no se cuela entre las macros.
+  - type: "/prueba"
+  - assert: list/row[name="Decir hola"] not-exists

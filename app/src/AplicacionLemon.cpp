@@ -1478,6 +1478,33 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
             break;
     }
 
+    // ── y si lleva prefijo, solo eso ──────────────────────────
+    //
+    // Un prefijo dice a que se viene, asi que lo que trae es solo eso: mezclar
+    // archivos con macros cuando alguien ha escrito `/` es no haberle hecho
+    // caso.
+    QString loBuscado;
+    const Prefijo cual = queSePidio(c.texto, &loBuscado);
+    if (cual != Prefijo::Ninguno) {
+        Resultados suyos;
+        if (cual == Prefijo::Macro)
+            meterLasMacrosMarcadas(&suyos, loBuscado, /*loPidioUnPrefijo=*/true);
+        else
+            meterLasPeticiones(&suyos, loBuscado, /*loPidioUnPrefijo=*/true);
+
+        // El pie cuenta lo que hay, que aqui es lo que trae el prefijo.
+        for (const Grupo& g : suyos.grupos)
+            suyos.totalArchivos += int(g.filas.size());
+
+        m_consultaDeLaUltimaBusqueda = c.texto.trimmed();
+        m_ventana->establecerModo(VentanaLemon::Modo::Buscando);
+        if (sinPerderLoElegido)
+            m_ventana->mostrarResultadosSinPerderLoElegido(suyos);
+        else
+            m_ventana->mostrarResultados(suyos);
+        return;
+    }
+
     Resultados r = m_buscador->buscar(c);
     // Y las macros marcadas, en su grupo. Van despues de buscar y no dentro del
     // buscador: `lemon-core` no sabe que existen las macros, y no tiene por que.
@@ -1599,8 +1626,8 @@ void AplicacionLemon::aplicarLosPatronesDelPortapapeles() {
         RegistroDeAcciones::elDelProceso().establecerEncendido(true);
 }
 
-void AplicacionLemon::meterLasMacrosMarcadas(Resultados* r,
-                                             const QString& texto) const {
+void AplicacionLemon::meterLasMacrosMarcadas(Resultados* r, const QString& texto,
+                                             bool loPidioUnPrefijo) const {
     if (!r || r->modoPatron) return;   // en modo comodín se buscan archivos
 
     const QString buscado = plegar(texto.trimmed());
@@ -1630,7 +1657,14 @@ void AplicacionLemon::meterLasMacrosMarcadas(Resultados* r,
         //   • sin marcar → solo si lo escrito **empieza** su nombre, o es su
         //     alias entero, que se escribe a propósito y no por accidente.
         //   • sin nada escrito → solo las marcadas, que es la lista de arranque.
-        if (buscado.isEmpty()) {
+        // Con `/` delante salen todas: el prefijo ya dijo a que se viene, y
+        // ahi la estrella no manda —mandaba para que no aparecieran sin
+        // haberlas pedido, y con el prefijo se han pedido—.
+        if (loPidioUnPrefijo) {
+            if (!buscado.isEmpty() && !plegar(m.nombre).contains(buscado)
+                && !plegar(alias).contains(buscado))
+                continue;
+        } else if (buscado.isEmpty()) {
             if (!marcada) continue;
         } else {
             const QString suNombre = plegar(m.nombre);
@@ -1668,13 +1702,43 @@ void AplicacionLemon::meterLasMacrosMarcadas(Resultados* r,
 // **Solo el nombre y el método.** Ni la dirección entera ni las cabeceras: por
 // ahí pasan los tokens, y una lista de resultados se ve de lejos y se copia
 // entera.
-void AplicacionLemon::meterLasPeticiones(Resultados* r, const QString& texto) const {
+// Que prefijo se escribio, y que va detras.
+//
+// **Con simbolo, nunca palabra suelta.** Si `db` a secas fuera un prefijo, quien
+// busque un archivo llamado `db-backup.zip` deja de encontrarlo. Por eso `>` es
+// un simbolo desde el principio, y por eso estos tambien.
+//
+// Se reconoce pegado al principio: `/hola` es una macro y `a / b` es una cuenta.
+// Y vale con el simbolo solo: quien acaba de teclear `/` esta empezando, y ver
+// la lista entera de lo que hay de esa clase es lo que le dice que existe.
+AplicacionLemon::Prefijo AplicacionLemon::queSePidio(const QString& texto,
+                                                    QString* restoFuera) const {
+    const QString limpio = texto.trimmed();
+    if (limpio.isEmpty()) return Prefijo::Ninguno;
+
+    Prefijo cual = Prefijo::Ninguno;
+    if (limpio.at(0) == QLatin1Char('/')) cual = Prefijo::Macro;
+    else if (limpio.at(0) == QLatin1Char('@')) cual = Prefijo::Api;
+    if (cual == Prefijo::Ninguno) return cual;
+
+    QString resto = limpio.mid(1);
+    if (resto.startsWith(QLatin1Char(' '))) resto.remove(0, 1);
+    if (restoFuera) *restoFuera = resto;
+    return cual;
+}
+
+void AplicacionLemon::meterLasPeticiones(Resultados* r, const QString& texto,
+                                         bool loPidioUnPrefijo) const {
     if (!r || r->modoPatron) return;
 
     const QString buscado = plegar(texto.trimmed());
     // Sin texto no sale ninguna: la lista de arranque es la de los favoritos y
     // lo último que se hizo, no un catálogo de todo lo que hay guardado.
-    if (buscado.isEmpty()) return;
+    //
+    // Salvo que lo pida el prefijo: quien escribe `@` esta diciendo
+    // «ensename las peticiones», y ensenarle ninguna seria contestarle que no
+    // hay cuando las hay.
+    if (buscado.isEmpty() && !loPidioUnPrefijo) return;
 
     Grupo suyo;
     suyo.clase = ClaseGrupo::Api;
