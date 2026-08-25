@@ -221,6 +221,10 @@ private:
     bool m_escaneando = false;
     bool m_relecturaPedida = false;
     ProgresoEscaneo m_ultimoProgreso;
+    // **La primera vez y solo la primera.** Cierto mientras se hace la lista
+    // del equipo sin tener nada en el indice; se apaga en cuanto los nombres
+    // estan todos. Mientras esta, no se busca: media lista contesta mal.
+    bool m_primeraVez = false;
 
     // El diario de cambios se lee en su propio hilo: mirar dos discos cada
     // cuarto de segundo no puede notarse en la ventana.

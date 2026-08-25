@@ -391,6 +391,16 @@ void AplicacionLemon::lanzarElEscaneo(bool desdeCero) {
     if (m_escaneando || !m_volumenes) return;
     m_escaneando = true;
 
+    // ── ¿es la primera vez? ───────────────────────────────
+    //
+    // No lo dice un ajuste ni una marca: lo dice el índice. Si está vacío, lo
+    // que se busque no puede salir bien, y por eso no se busca. Una revisión
+    // pedida a mano —con el índice ya hecho— no entra aquí: esa se hace por
+    // detrás, como siempre, y mientras tanto se busca igual.
+    m_primeraVez = m_indice.estado().elementos() == 0;
+    if (m_primeraVez && m_ventana)
+        m_ventana->establecerPreparando(true, ProgresoEscaneo{});
+
     // Las aplicaciones se detectan aquí, que es rápido y no necesita hilo.
     if (auto detector = crearDetectorAplicaciones()) {
         m_indice.reemplazarAplicaciones(detector->detectar());
@@ -448,6 +458,31 @@ void AplicacionLemon::revisarElIndice() {
 void AplicacionLemon::alAvanzarElEscaneo(ProgresoEscaneo estado) {
     m_ultimoProgreso = estado;
     if (!m_ventana) return;
+
+    // ── la primera vez, el panel entero ─────────────────────
+    //
+    // Y se acaba **cuando los nombres están todos**, no cuando acaba el escaneo
+    // entero: los pesos y las fechas llegan después y buscar no los necesita.
+    // Esperar a eso sería tener a alguien mirando una barra sin motivo.
+    if (m_primeraVez) {
+        const bool yaEstanLosNombres = estado.fase == FaseEscaneo::Detalles
+                                       || estado.fase == FaseEscaneo::Terminado;
+        if (!yaEstanLosNombres) {
+            m_ventana->establecerPreparando(true, estado);
+            // Y **no se recoge nada a medias**: recargar el buscador cuesta
+            // segundos y aquí no le sirve a nadie, porque nadie puede buscar.
+            // Sin esto, la primera vez se paga esa recarga cada veinte segundos
+            // para alimentar una lista que no se mira.
+            return;
+        }
+        m_primeraVez = false;
+        m_ventana->establecerPreparando(false, estado);
+        if (m_buscador) {
+            m_desdeLaUltimaRecogida.restart();
+            m_buscador->recargar();
+            if (m_ventana->isVisible()) volverABuscar();
+        }
+    }
 
     m_ventana->establecerMirandoElDisco(
         true, F(Txt::pie_mirandoConCuenta)
@@ -1379,6 +1414,14 @@ void AplicacionLemon::decirEnLaVentana(const QString& texto) {
 
 void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
     if (!m_buscador || !m_ventana) return;
+
+    // ── la primera vez no se busca ──────────────────────────
+    //
+    // Buscar sobre media lista **contesta mal**, no contesta menos: lo que
+    // todavía no se ha leído no está, y una respuesta incompleta que no se
+    // anuncia como incompleta es peor que ninguna. El panel de delante lo dice
+    // y enseña por dónde va.
+    if (m_primeraVez) return;
 
     // En el portapapeles la lista es de lo que copiaste, no de lo que hay en el
     // disco. Aqui se llega tambien sin que nadie escriba —cada vez que el

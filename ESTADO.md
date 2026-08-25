@@ -239,6 +239,31 @@ fallos que se notaban al usarlo.
 | Enterarse de que un archivo cambió por dentro | nunca | **medio minuto** |
 | Elegir destino con 2 000 programas | 60 ms | **19 ms** |
 
+### La primera vez, y todas las demás
+
+La primera vez hay que recorrer los discos enteros y eso son minutos. Antes no se
+decía: una barra donde escribir y nada que aparecía. Ahora el panel entero lo
+dice, con una barra que se mueve mientras se lee —sin total, porque nadie sabe
+cuántos archivos hay hasta haberlos contado— y con lo que lleva encontrado.
+
+**Y mientras tanto no se busca.** Buscar sobre media lista no contesta menos,
+contesta **mal**: lo que aún no se ha leído no está, y una respuesta incompleta
+que no se anuncia como incompleta es peor que ninguna. El corte está en la
+ventana y no solo en el buscador, porque la lista se refresca sola por muchas
+razones —el vigilante ve moverse un archivo, una macro acaba de mover cien— y
+cualquiera de ellas dejaría media lista debajo del cartel.
+
+Se acaba **cuando los nombres están todos**, no cuando acaba el escaneo entero:
+los pesos y las fechas llegan después y buscar no los necesita. De paso, mientras
+prepara ya no se rehace el buscador cada veinte segundos para alimentar una lista
+que nadie mira.
+
+**La segunda vez esto no aparece.** El índice ya está hecho, no hay nada que
+escanear y se busca desde el primer instante: medido sobre un millón de entradas
+recién abiertas del archivo, **la primera búsqueda cuesta lo mismo que la
+décima** —no hay trabajo escondido en la primera tecla— y algo que casa con pocos
+sale por debajo del milisegundo.
+
 ### Y lo que midió la fase R, con el banco por motor
 
 Los de arriba se arreglaron mirando lo que se notaba. La fase R hizo lo contrario:

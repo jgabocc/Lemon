@@ -3,12 +3,14 @@
 // Lo que se comprueba aquí es que enseña las piezas de verdad: el hueco del
 // velo tiene que caer justo encima de la barra, de las pestañas o de la lista,
 // no en cualquier sitio. Un tour que señala al aire es peor que no tenerlo.
+#include <QAbstractItemView>
 #include <QDir>
 #include <QKeyEvent>
 #include <QSignalSpy>
 #include <QtTest>
 
 #include "Bienvenida.h"
+#include "Preparando.h"
 #include "VentanaLemon.h"
 #include "lemon/Theme.h"
 #include "prueba.h"
@@ -24,6 +26,10 @@ private slots:
     void seAvanzaConCualquierTeclaYSeSaleConEscape();
     void seDibujaEntera();
 
+    void mientrasPreparaTapaElPanelEntero();
+    void loQueDiceElPanelVaConLaFase();
+    void mientrasPreparaNoSeEnsenaNingunaLista();
+
 private:
     // Deja una ventana puesta para poder señalar sus piezas.
     static void colocar(VentanaLemon* v) {
@@ -35,6 +41,137 @@ private:
         qApp->processEvents();
     }
 };
+
+// ── la primera vez: preparando ────────────────────────────
+
+// **Tapa el panel entero, y por eso se puede confiar en lo que se ve.**
+//
+// Si dejara asomar la lista, se veria una lista vacia debajo de un cartel que
+// dice que se esta preparando: dos cosas distintas a la vez, y la de abajo
+// mintiendo. Y no basta con ponerlo encima: tiene que ocupar el hueco entero.
+void PruebaBienvenida::mientrasPreparaTapaElPanelEntero() {
+    VentanaLemon ventana;
+    colocar(&ventana);
+    ventana.aplicarTema(Tema::oscuro());
+
+    QWidget* panel = ventana.findChild<QWidget*>(QStringLiteral("preparing"));
+    QVERIFY(panel != nullptr);
+    // De entrada no esta: la segunda vez y todas las demas no aparece nunca.
+    QVERIFY(!panel->isVisible());
+    QVERIFY(!ventana.preparando());
+
+    ProgresoEscaneo estado;
+    estado.fase = FaseEscaneo::LeyendoDisco;
+    estado.guardados = 1234;
+    ventana.establecerPreparando(true, estado);
+    qApp->processEvents();
+
+    QVERIFY(ventana.preparando());
+    QVERIFY(panel->isVisible());
+
+    // El hueco entero: la lista tiene que quedar tapada, no asomando.
+    QWidget* lista = ventana.findChild<QWidget*>(QStringLiteral("list"));
+    QVERIFY(lista != nullptr);
+    const QRect suyo = panel->geometry();
+    QVERIFY2(suyo.width() >= lista->geometry().width()
+                 && suyo.height() >= lista->geometry().height(),
+             qPrintable(QStringLiteral("el panel es %1x%2 y la lista %3x%4")
+                            .arg(suyo.width())
+                            .arg(suyo.height())
+                            .arg(lista->geometry().width())
+                            .arg(lista->geometry().height())));
+
+    // Y se dibuja de verdad, no es un hueco transparente.
+    const QPixmap pintado = panel->grab();
+    QVERIFY(!pintado.isNull());
+
+    // Al acabar se va y deja el panel como estaba.
+    estado.fase = FaseEscaneo::Terminado;
+    ventana.establecerPreparando(false, estado);
+    qApp->processEvents();
+    QVERIFY(!ventana.preparando());
+    QVERIFY(!panel->isVisible());
+}
+
+// Lo que dice va con la fase, **y no promete un porcentaje que nadie sabe**.
+//
+// Mientras se lee el disco no hay total —nadie sabe cuantos archivos hay hasta
+// haberlos contado—, asi que ahi solo se dice cuantos lleva. En la fase de los
+// detalles si hay total, y entonces cambia lo que se cuenta.
+void PruebaBienvenida::loQueDiceElPanelVaConLaFase() {
+    VentanaLemon ventana;
+    colocar(&ventana);
+    ventana.aplicarTema(Tema::oscuro());
+
+    Preparando* panel = ventana.findChild<Preparando*>(QStringLiteral("preparing"));
+    QVERIFY(panel != nullptr);
+
+    ProgresoEscaneo leyendo;
+    leyendo.fase = FaseEscaneo::LeyendoDisco;
+    leyendo.guardados = 4321;
+    ventana.establecerPreparando(true, leyendo);
+    const QString mientrasLee = panel->todoLoQueDice();
+    QVERIFY2(mientrasLee.contains(QStringLiteral("4321")),
+             qPrintable(mientrasLee));
+
+    ProgresoEscaneo detalles;
+    detalles.fase = FaseEscaneo::Detalles;
+    detalles.guardados = 4321;
+    detalles.hechos = 30;
+    detalles.totales = 100;
+    ventana.establecerPreparando(true, detalles);
+    const QString enDetalles = panel->todoLoQueDice();
+    QVERIFY2(enDetalles != mientrasLee, qPrintable(enDetalles));
+}
+
+// **Mientras se prepara no se ensena ninguna lista.**
+//
+// La aplicacion ya no busca, pero la lista se refresca sola por muchas razones
+// —el vigilante ve moverse un archivo, una macro acaba de mover cien— y
+// cualquiera de esas dejaria media lista debajo del cartel. Una respuesta
+// incompleta que no se anuncia como incompleta es peor que ninguna, asi que la
+// promesa se guarda en la ventana, que es por donde pasan todas.
+void PruebaBienvenida::mientrasPreparaNoSeEnsenaNingunaLista() {
+    VentanaLemon ventana;
+    colocar(&ventana);
+    ventana.aplicarTema(Tema::oscuro());
+
+    // Una lista cualquiera, de las que llegan solas.
+    Resultados algo;
+    Grupo g;
+    g.clase = ClaseGrupo::Archivos;
+    Resultado r;
+    r.clase = ClaseGrupo::Archivos;
+    r.entrada.ruta = QStringLiteral("D:\lo\que\sea.txt");
+    r.entrada.nombre = QStringLiteral("sea.txt");
+    g.filas.append(r);
+    algo.grupos.append(g);
+    algo.totalArchivos = 1;
+
+    auto filasDe = [](VentanaLemon& v) {
+        auto* lista = v.findChild<QAbstractItemView*>(QStringLiteral("list"));
+        return lista && lista->model() ? lista->model()->rowCount() : -1;
+    };
+
+    // Sin preparar, se ensena.
+    ventana.mostrarResultados(algo);
+    qApp->processEvents();
+    QVERIFY2(filasDe(ventana) > 0,
+             qPrintable(QStringLiteral("la lista trae %1 filas")
+                            .arg(filasDe(ventana))));
+
+    // Preparando, no. Y lo que hubiera antes tampoco cambia.
+    ProgresoEscaneo estado;
+    estado.fase = FaseEscaneo::LeyendoDisco;
+    ventana.establecerPreparando(true, estado);
+    const int antes = filasDe(ventana);
+    Resultados otra = algo;
+    otra.grupos[0].filas.append(algo.grupos[0].filas.first());
+    ventana.mostrarResultados(otra);
+    ventana.mostrarResultadosSinPerderLoElegido(otra);
+    qApp->processEvents();
+    QCOMPARE(filasDe(ventana), antes);
+}
 
 void PruebaBienvenida::empiezaPorElAtajoQueEsLoQueNadieSabe() {
     VentanaLemon ventana;

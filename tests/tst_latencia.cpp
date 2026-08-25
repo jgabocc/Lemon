@@ -60,6 +60,7 @@ private slots:
     void cuantosNombresCasanDeVerdad();
     void loQueOcupanLosCajones();
     void laLatenciaCreceComoSeEspera();
+    void alSegundoArranqueSeBuscaSinEsperar();
 
 private:
     QTemporaryDir m_dir;
@@ -121,6 +122,109 @@ void PruebaLatencia::initTestCase() {
 void PruebaLatencia::cleanupTestCase() {
     delete m_buscador;
     delete m_indice;
+}
+
+// ── el segundo arranque ───────────────────────────────
+//
+// La primera vez hay que recorrer los discos y por eso hay un panel delante que
+// lo dice. **La segunda no**: el indice ya esta hecho, y abrir Lemon y escribir
+// tiene que contestar en el acto.
+//
+// Se abre el indice **otra vez, desde el archivo**, que es exactamente lo que
+// hace un Lemon que arranca por segunda vez, y se busca sin haber escaneado
+// nada.
+//
+// Lo que se comprueba no es una cifra de reloj —esa es del banco, y una prueba
+// con reloj en una maquina cargada miente— sino **lo que la haria dejar de ser
+// instantanea**: que no haga falta escanear, que este todo en memoria, y que la
+// primera busqueda no cueste mas que las siguientes. Si alguien construyera los
+// cajones perezosamente, en la primera tecla, esto se pondria rojo.
+void PruebaLatencia::alSegundoArranqueSeBuscaSinEsperar() {
+    Indice otro;
+    QVERIFY(otro.abrir(m_dir.filePath(QStringLiteral("latencia.db"))));
+
+    // **Nada que escanear.** Lo que se guardo la primera vez sigue ahi, y por
+    // eso el panel de preparar no aparece: solo sale con el indice vacio.
+    QVERIFY2(otro.estado().elementos() >= kEntradas,
+             qPrintable(QStringLiteral("el indice trae %1 y esperaba al menos %2")
+                            .arg(otro.estado().elementos())
+                            .arg(kEntradas)));
+
+    Buscador recienAbierto(otro);
+    QVERIFY(recienAbierto.recargar());
+    QVERIFY(recienAbierto.enMemoria() >= kEntradas);
+
+    Consulta q;
+    q.texto = QStringLiteral("nocturna");
+    q.limite = 40;
+
+    // La primera, que es la que escribe quien acaba de abrir Lemon.
+    QElapsedTimer reloj;
+    reloj.start();
+    const Resultados primera = recienAbierto.buscar(q);
+    const qint64 msPrimera = reloj.elapsed();
+    QVERIFY(primera.total() > 0);
+
+    // Y otras nueve, para saber cuanto cuesta cuando ya no es la primera.
+    qint64 msDespues = 0;
+    constexpr int kCuantas = 9;
+    for (int n = 0; n < kCuantas; ++n) {
+        reloj.restart();
+        recienAbierto.buscar(q);
+        msDespues += reloj.elapsed();
+    }
+    const qint64 msMedia = msDespues / kCuantas;
+
+    qInfo("segundo arranque: la primera %lld ms, las siguientes %lld ms de media",
+          msPrimera, msMedia);
+
+    // **La primera no puede ser otra cosa que las demas.** El margen es flojo a
+    // proposito —la cache esta fria y la maquina puede estar cargada—: lo que
+    // caza es un trabajo escondido en la primera tecla, que serian cientos de
+    // milisegundos, no unas decenas.
+    QVERIFY2(msPrimera <= msMedia * 4 + 50,
+             qPrintable(QStringLiteral("la primera costo %1 ms y las siguientes "
+                                       "%2 ms: hay trabajo escondido en la "
+                                       "primera tecla")
+                            .arg(msPrimera)
+                            .arg(msMedia)));
+
+    // Y contesta lo mismo que contestaria mas tarde: no es que sea rapida por
+    // devolver menos.
+    QCOMPARE(recienAbierto.buscar(q).total(), primera.total());
+
+    // ── y lo que de verdad se escribe ───────────────────────
+    //
+    // «nocturna» esta en **todos** los nombres de este disco de mentira, asi que
+    // buscarla no descarta nada y no toca el camino rapido: sirve para comparar
+    // la primera con las siguientes y para nada mas. Lo que se escribe de verdad
+    // casa con unos pocos, y ahi es donde tiene que notarse el segundo arranque.
+    Consulta suya;
+    suya.texto = QStringLiteral("-0076543-");
+    suya.limite = 40;
+
+    reloj.restart();
+    const Resultados pocas = recienAbierto.buscar(suya);
+    const qint64 msSelectiva = reloj.elapsed();
+    qInfo("  y una que casa con pocos: %lld ms (%d resultados)", msSelectiva,
+          pocas.total());
+
+    // **El limite escrito, que es la promesa de `Lemon.md` §4.** Con un millon
+    // de entradas y sin haber escaneado nada, escribir tiene que contestar
+    // dentro de los 30 ms que promete el producto.
+    QVERIFY2(msSelectiva < 30,
+             qPrintable(QStringLiteral("con el indice ya hecho, buscar algo que "
+                                       "casa con pocos costo %1 ms de los 30 "
+                                       "que promete Lemon.md")
+                            .arg(msSelectiva)));
+
+    // Y **menos que buscar algo que casa con todo**, que es lo que dice que los
+    // cajones estan haciendo su trabajo de punta a punta.
+    QVERIFY2(msSelectiva <= msMedia,
+             qPrintable(QStringLiteral("casar con pocos costo %1 ms y casar con "
+                                       "todo %2 ms: los cajones no descartan")
+                            .arg(msSelectiva)
+                            .arg(msMedia)));
 }
 
 void PruebaLatencia::cargarElIndiceEsRazonable() {

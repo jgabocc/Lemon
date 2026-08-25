@@ -28,6 +28,7 @@
 #include "MensajeConAcciones.h"
 #include <QEventLoop>
 #include "PieVentana.h"
+#include "Preparando.h"
 #include "VistaComandos.h"
 #include "VistaConfiguracion.h"
 #include "PintorSombra.h"
@@ -126,6 +127,11 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     m_lista->setObjectName(QStringLiteral("list"));
     m_pie = new PieVentana(m_cajaPanel);
     m_pie->setObjectName(QStringLiteral("footer"));
+    // La primera vez, esto tapa el panel entero. Nace escondido: la segunda vez
+    // —y todas las demás— no aparece nunca.
+    m_preparando_panel = new Preparando(m_cajaPanel);
+    m_preparando_panel->setObjectName(QStringLiteral("preparing"));
+    m_preparando_panel->hide();
     m_comandos = new VistaComandos(m_cajaPanel);
     m_comandos->setObjectName(QStringLiteral("commands"));
     m_comandos->hide();
@@ -344,6 +350,11 @@ void VentanaLemon::recolocarContenido() {
                          qMax(10, anchoDentro - anchoDetalles), altoDentro);
     // El mensaje que pide algo ocupa el panel entero: es lo único que hay
     // delante mientras está, y lo de detrás no se puede tocar.
+    if (m_preparando_panel && m_preparando_panel->isVisible()) {
+        m_preparando_panel->setGeometry(1, 1, qMax(10, anchoDentro),
+                                        qMax(10, panel.height() - 2));
+        m_preparando_panel->raise();
+    }
     if (m_mensaje && m_mensaje->isVisible()) {
         m_mensaje->setGeometry(1, 1, qMax(10, anchoDentro),
                                qMax(10, panel.height() - 2));
@@ -631,12 +642,18 @@ Pestana VentanaLemon::pestanaActiva() const { return m_pestanas->activa(); }
 // La lista se actualiza igual: cuando se descarte el mensaje, debajo esta lo
 // ultimo, no lo de hace un rato.
 void VentanaLemon::mostrarResultadosSinPerderLoElegido(const Resultados& resultados) {
+    // Y mientras se prepara, **ninguna lista**. La aplicación ya no busca, pero
+    // la lista se refresca sola por muchas razones —el vigilante ve moverse un
+    // archivo, una macro acaba— y cualquiera de esas dejaría media lista debajo
+    // del cartel. La promesa se guarda aquí, que es por donde pasan todas.
+    if (m_preparando) return;
     m_lista->mostrarConservandoLoElegido(resultados, consulta().trimmed());
     if (m_modo == Modo::Aviso) return;
     trasMostrarResultados(resultados);
 }
 
 void VentanaLemon::mostrarResultados(const Resultados& resultados) {
+    if (m_preparando) return;
     m_lista->mostrar(resultados, consulta().trimmed());
     if (m_modo == Modo::Aviso) return;
     trasMostrarResultados(resultados);
@@ -1268,6 +1285,21 @@ void VentanaLemon::establecerMirandoElDisco(bool mirando, const QString& queCuen
     if (m_pie) m_pie->establecerMirandoElDisco(mirando, queCuenta);
 }
 
+void VentanaLemon::establecerPreparando(bool preparando,
+                                        const ProgresoEscaneo& estado) {
+    m_preparando = preparando;
+    if (!m_preparando_panel) return;
+
+    m_preparando_panel->establecerProgreso(estado);
+    m_preparando_panel->setVisible(preparando);
+    if (preparando) m_preparando_panel->raise();
+    // La lista y las pestañas no se esconden: se quedan detrás y el panel las
+    // tapa, igual que hace el mensaje que pide algo. Así al acabar vuelve todo
+    // a su sitio sin recolocar nada.
+    recolocarContenido();
+    update();
+}
+
 const Resultado* VentanaLemon::loElegido() const {
     return m_lista ? m_lista->elegido() : nullptr;
 }
@@ -1283,6 +1315,7 @@ void VentanaLemon::aplicarTema(const Tema& tema) {
     m_pestanas->aplicarTema(tema);
     m_lista->aplicarTema(tema);
     m_pie->aplicarTema(tema);
+    if (m_preparando_panel) m_preparando_panel->aplicarTema(tema);
     if (m_detalles) m_detalles->aplicarTema(tema);
     if (m_engranaje) m_engranaje->aplicarTema(tema);
     if (m_salirSesion) m_salirSesion->aplicarTema(tema);

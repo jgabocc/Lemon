@@ -14,6 +14,7 @@
 #include "ArbolDeDatos.h"
 #include "MenuDeAcciones.h"
 #include "lemon/Buscador.h"
+#include "lemon/Escaner.h"
 #include "lemon/Theme.h"
 
 class QGraphicsOpacityEffect;
@@ -38,6 +39,8 @@ class VistaComandos;
 class VistaConfiguracion;
 class ProveedorIconos;
 enum class Pestana;
+
+class Preparando;
 
 class VentanaLemon : public QWidget {
     Q_OBJECT
@@ -186,6 +189,13 @@ public:
 
     // La ruedita del pie, mientras Lemon mira el disco.
     void establecerMirandoElDisco(bool mirando, const QString& queCuenta = QString());
+
+    // ── la primera vez ─────────────────────────────────
+    //
+    // Mientras se hace la lista del equipo por primera vez, el panel entero es
+    // esto y **no se busca**: media lista contesta mal, no contesta menos.
+    void establecerPreparando(bool preparando, const lemon::ProgresoEscaneo& estado);
+    bool preparando() const { return m_preparando; }
 
     // Deja listo el sonido de aparecer.
     //
@@ -378,6 +388,8 @@ private:
     Modo m_modo = Modo::Buscando;
     // El arbol de lo que contesto una API o una consulta.
     MensajeConAcciones* m_mensaje = nullptr;
+    Preparando* m_preparando_panel = nullptr;
+    bool m_preparando = false;
     MenuDeAcciones* m_menu = nullptr;
     bool m_preguntando = false;
     bool m_pidiendoTexto = false;

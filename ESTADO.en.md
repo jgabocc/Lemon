@@ -233,6 +233,30 @@ fault you could feel while using it.
 | Noticing that a file changed inside | never | **half a minute** |
 | Picking a destination with 2 000 programs | 60 ms | **19 ms** |
 
+### The first run, and every other one
+
+The first run has to walk whole disks and that takes minutes. It used to say
+nothing: a bar to type in and nothing coming back. Now the whole panel says it,
+with a bar that moves while the disk is read —with no total, because nobody knows
+how many files there are until they have been counted— and with the count so far.
+
+**And meanwhile there is no searching.** Searching half a list does not answer
+less, it answers **wrongly**: what has not been read yet is not there, and an
+incomplete answer that does not announce itself as incomplete is worse than no
+answer. The cut lives in the window and not only in the searcher, because the list
+refreshes itself for many reasons —the clipboard watcher sees a file move, a macro
+just moved a hundred— and any of them would leave half a list under the notice.
+
+It ends **when the names are all in**, not when the whole scan finishes: sizes and
+dates come later and search does not need them. Along the way, while preparing the
+searcher is no longer rebuilt every twenty seconds to feed a list nobody looks at.
+
+**The second run never shows this.** The index is already there, there is nothing
+to scan and search works from the first instant: measured over a million entries
+freshly opened from the file, **the first search costs the same as the tenth**
+—there is no hidden work on the first keystroke— and something matching few comes
+back in under a millisecond.
+
 ### And what phase R measured, with the benchmark as its instrument
 
 The ones above were fixed by looking at what showed. Phase R did the opposite:
