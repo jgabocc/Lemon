@@ -105,14 +105,39 @@ private slots:
                  ReglasDeEscritura::Veredicto::Pasa);
     }
 
-    // **Sin `WHERE` no hay confirmación que valga**, ni siquiera con la conexión
-    // escribible y fuera de producción. Para eso está SSMS.
-    void sinWhereNoHayConfirmacionQueValga() {
-        QCOMPARE(ReglasDeEscritura::mirar(QStringLiteral("DELETE FROM clientes"),
+    // ── sin `WHERE`: **solo se para en producción** ───────────────
+    //
+    // Esto se paraba en todas partes, y era pasarse. Vaciar una tabla entera en
+    // desarrollo es lo que se hace todos los días: se deja limpia y se vuelve a
+    // llenar. Una regla que impide lo normal en el sitio donde es normal enseña
+    // a buscarle la vuelta —`WHERE 1=1`—, y a una regla a la que se le busca la
+    // vuelta ya no protege en ningún sitio.
+    //
+    // Contra producción no hay confirmación que valga: ahí no hay `DELETE` sin
+    // `WHERE` que sea rutina, y no lo salva escribir el nombre de la conexión.
+    void sinWhereSoloSeParaContraProduccion() {
+        const QString sentencia = QStringLiteral("DELETE FROM clientes");
+
+        // Fuera de producción, con la conexión escribible: pasa.
+        QCOMPARE(ReglasDeEscritura::mirar(sentencia,
                                           /*escribible=*/true,
                                           /*produccion=*/false,
-                                          QStringLiteral("la-mia"),
-                                          QStringLiteral("la-mia")),
+                                          QStringLiteral("la-mia"), QString()),
+                 ReglasDeEscritura::Veredicto::Pasa);
+
+        // Y si la conexión no es escribible sigue sin pasar, que es otra regla.
+        QCOMPARE(ReglasDeEscritura::mirar(sentencia,
+                                          /*escribible=*/false,
+                                          /*produccion=*/false,
+                                          QStringLiteral("la-mia"), QString()),
+                 ReglasDeEscritura::Veredicto::NoEsEscribible);
+
+        // Contra producción se para, **y escribir el nombre no lo salva**.
+        QCOMPARE(ReglasDeEscritura::mirar(sentencia,
+                                          /*escribible=*/true,
+                                          /*produccion=*/true,
+                                          QStringLiteral("la-de-verdad"),
+                                          QStringLiteral("la-de-verdad")),
                  ReglasDeEscritura::Veredicto::SinWhere);
     }
 
@@ -193,12 +218,16 @@ private slots:
         QVERIFY(r.value(QStringLiteral("more")).toBool());
     }
 
-    // **El caso que da nombre a la fase.**
+    // **El caso que da nombre a la fase**, ahora contra producción.
     //
-    // Un `DELETE` sin `WHERE` no borra nada. Y no se comprueba por el error que
-    // devuelve: se cuentan las filas antes y después, porque «devolvió un error»
-    // y «no borró nada» son dos cosas distintas.
-    void unDeleteSinWhereNoBorraNada() {
+    // Un `DELETE` sin `WHERE` contra producción no borra nada. Y no se comprueba
+    // por el error que devuelve: se cuentan las filas antes y después, porque
+    // «devolvió un error» y «no borró nada» son dos cosas distintas.
+    //
+    // Se manda **con el nombre confirmado** a propósito: así lo que para la
+    // sentencia es la falta de `WHERE` y no la falta de confirmación, que es lo
+    // que esta prueba dice comprobar.
+    void unDeleteSinWhereNoBorraNadaEnProduccion() {
         if (m_proceso.isEmpty()) QSKIP("no esta lemon-sql.exe");
         prepararLaBase();
 
@@ -206,7 +235,7 @@ private slots:
 
         const QJsonObject r =
             pedir(QStringLiteral("query"), QStringLiteral("DELETE FROM clientes"),
-                  QString(), /*escribible=*/true, /*produccion=*/false,
+                  QString(), /*escribible=*/true, /*produccion=*/true,
                   QStringLiteral("prueba"));
 
         QVERIFY2(r.value(QStringLiteral("failed")).toBool(),
@@ -218,6 +247,27 @@ private slots:
 
     // El canario del anterior: con `WHERE`, sí borra. Sin esto, un puente que
     // rechazara **todo** dejaría verde la prueba de arriba.
+    // **Y el reverso, que es el que dice que el cambio se hizo de verdad.**
+    //
+    // Fuera de produccion, un `DELETE` sin `WHERE` **si vacia la tabla**: es lo
+    // que se hace todos los dias en desarrollo, y es lo que este cambio
+    // permite. Sin esta prueba, la de arriba estaria verde con un puente que
+    // rechazara todo, que era justo el estado anterior.
+    void unDeleteSinWhereSiBorraFueraDeProduccion() {
+        if (m_proceso.isEmpty()) QSKIP("no esta lemon-sql.exe");
+        prepararLaBase();
+        QCOMPARE(cuantasFilasHay(), 3);
+
+        const QJsonObject r =
+            pedir(QStringLiteral("query"), QStringLiteral("DELETE FROM clientes"),
+                  QString(), /*escribible=*/true, /*produccion=*/false,
+                  QString());
+
+        QVERIFY2(!r.value(QStringLiteral("failed")).toBool(),
+                 qPrintable(QJsonDocument(r).toJson(QJsonDocument::Compact)));
+        QCOMPARE(cuantasFilasHay(), 0);
+    }
+
     void conWhereSiBorra() {
         if (m_proceso.isEmpty()) QSKIP("no esta lemon-sql.exe");
         prepararLaBase();

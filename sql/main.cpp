@@ -421,8 +421,8 @@ int main(int argc, char** argv) {
             fallo(veredicto == V::NoEsEscribible
                       ? QStringLiteral("esta conexión es de solo lectura")
                   : veredicto == V::SinWhere
-                      ? QStringLiteral("un UPDATE o un DELETE sin WHERE no se "
-                                       "ejecuta nunca")
+                      ? QStringLiteral("contra produccion, un UPDATE o un "
+                                       "DELETE sin WHERE no se ejecuta")
                       : QStringLiteral("contra producción hay que escribir el "
                                        "nombre de la conexión"));
             codigo = 4;

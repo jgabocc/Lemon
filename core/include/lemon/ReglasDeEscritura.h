@@ -34,7 +34,7 @@ public:
     enum class Veredicto {
         Pasa,               // adelante
         NoEsEscribible,     // la conexión es de solo lectura
-        SinWhere,           // UPDATE o DELETE sin WHERE: nunca
+        SinWhere,           // UPDATE o DELETE sin WHERE, contra produccion
         FaltaConfirmar,     // producción: hay que escribir el nombre
     };
 

@@ -121,16 +121,24 @@ ReglasDeEscritura::Veredicto ReglasDeEscritura::mirar(
 
     if (!conexionEscribible) return Veredicto::NoEsEscribible;
 
-    // **Sin `WHERE` no hay confirmación que valga.** Va antes que lo de
-    // producción a propósito: en una conexión que no es de producción también se
-    // borra la tabla entera.
-    if (sinWhere(sentencia)) return Veredicto::SinWhere;
+    // ── sin `WHERE`: **solo se para en producción** ───────────────
+    //
+    // Esto se paró en todas partes durante un tiempo, y era pasarse. Vaciar una
+    // tabla entera en desarrollo es lo que se hace **todos los días**: se deja
+    // limpia y se vuelve a llenar. Una regla que impide lo normal en el sitio
+    // donde es normal enseña a buscarle la vuelta —`WHERE 1=1`—, y una regla a la
+    // que se le busca la vuelta ya no protege en ningún sitio.
+    //
+    // En producción no: ahí no hay `DELETE` sin `WHERE` que sea rutina, y no lo
+    // salva escribir el nombre de la conexión. Se para y punto.
+    if (esProduccion) {
+        if (sinWhere(sentencia)) return Veredicto::SinWhere;
 
-    if (esProduccion
-        && confirmado.trimmed().compare(nombreDeLaConexion.trimmed(),
-                                        Qt::CaseInsensitive)
-               != 0)
-        return Veredicto::FaltaConfirmar;
+        if (confirmado.trimmed().compare(nombreDeLaConexion.trimmed(),
+                                         Qt::CaseInsensitive)
+            != 0)
+            return Veredicto::FaltaConfirmar;
+    }
 
     return Veredicto::Pasa;
 }
