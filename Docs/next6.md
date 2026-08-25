@@ -147,3 +147,57 @@ capturas.
 ventana paso a paso y tiene un verbo `screenshot`. Así ninguna captura puede
 quedarse vieja: si la interfaz cambia y la captura no, el caso se pone rojo. Las
 capturas hechas a mano se pudren en dos semanas.
+
+---
+
+## Resuelto: qué devuelve cada paso
+
+**`{{paso.pieza}}`, la misma forma para las tres cosas.** Quien aprende
+`{{auth.token}}` ya sabe escribir `{{ventas.id}}` y `{{miMacro.resultado}}`.
+
+### La petición
+
+La respuesta es un objeto y se saca la pieza que se diga, por su camino:
+`{{auth.token}}`, `{{cliente.data.id}}`. Si el camino no existe en lo que
+contestó, **para y lo dice**: seguir con vacío manda una llamada a medias.
+
+### La macro
+
+**Tiene que devolver un valor.** Una macro que no devuelve nada no se puede usar
+como paso, y eso se dice **al guardar el workflow**, no a mitad de la vuelta.
+
+### La consulta
+
+Una consulta no es un objeto: tiene filas y columnas, y para dar un valor hay que
+resolver las dos. **La columna la dice quien escribe. La fila no se adivina.**
+
+| lo que devuelve | qué pasa |
+|---|---|
+| una fila | vale, ese es el valor |
+| ninguna | para y lo dice |
+| varias | para y dice cuántas |
+
+**Por qué no se coge la primera.** Coger la primera de siete y seguir como si nada
+es la clase de fallo que nadie ve: el workflow funciona, manda el `POST`, y va con
+el cliente equivocado. No hay forma de enterarse mirando el resultado.
+
+**Y quien quiera la primera la pide**, con `LIMIT 1`, que es SQL de siempre y lo
+escribe él. Lemon no inventa una regla: se niega a adivinar y señala la
+herramienta que ya se conoce.
+
+`{{ventas}}` sin columna vale **si la consulta trae una sola columna**: ahí no hay
+nada que adivinar. Si trae varias, para y dice cuáles hay.
+
+### Lo que queda fuera, dicho para que no parezca un olvido
+
+**Repetir un paso por cada fila** —un `POST` por cliente— es otra cosa: abre el
+grafo a bucles, con su propio plan y sus propias confirmaciones. Es el siguiente
+escalón y probablemente haga falta, pero meterlo a la vez sería construir dos
+cosas y hacer mal las dos.
+
+## Y lo cambiado por el camino
+
+**Sin `WHERE` solo se para contra producción.** Se paraba en todas partes y era
+pasarse: vaciar una tabla en desarrollo es lo que se hace todos los días. Una
+regla que impide lo normal donde es normal enseña a buscarle la vuelta —`WHERE
+1=1`—, y a una regla a la que se le busca la vuelta ya no protege en ningún sitio.
