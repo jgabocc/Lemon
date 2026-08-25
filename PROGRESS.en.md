@@ -3313,3 +3313,274 @@ process compiling alongside; measured properly, ten megabytes of a single
 character cost 47.28 ms, the same as ten megabytes of prose. It stays as a test
 —there is one watching it now— and as a reminder that a figure without isolating
 the variable is not a figure.
+
+---
+
+## Phase R — performance
+
+Every change with its comparison, measured with the benchmark before and after.
+The ones that did not improve are here too, along with what it cost to find out.
+
+### R.1 — pattern scanning out of the window
+
+What did not exist was the figure: **what pattern scanning costs as a function of
+how many patterns there are**. Measured, it is linear and works out to **one
+millisecond per pattern per megabyte** —6 patterns 5 ms, 11 → 11 ms, 21 → 21 ms,
+36 → 38 ms over 1 MB of prose—. With the thirty a company with DLP configures and
+ten megabytes copied, that is nearly four tenths of a frozen window **on every
+copy**.
+
+It was not made faster: it was taken off the window's thread. Not to another
+process —piping the copied text out would hand rules 6 and 7 another door— but to
+another thread in the same process, and **nothing is queued until it comes back**.
+
+The test does not measure speed, it measures that the window is still alive: it
+counts the ticks of a 5 ms timer while 4 MB is copied with 36 patterns. **It
+ticked 37 times.** With the scan inside, it would not have ticked once.
+
+### R.2 — search: the drawers
+
+The idea is Lemon's, not mine, and it was the right one. I was proposing a 64-bit
+signature per row; the drawers are better at what matters and, on top of that,
+they are exact.
+
+**What was being walked:** everything. Names live in one block of packed bytes and
+every keystroke walked all of it —**14.5 MB with 785 665 entries**, whatever you
+typed— because the anchor was a single letter, and one letter discards nothing:
+the `g` in `garita` is in half the disk.
+
+**How many were actually needed**, counted over the synthetic disk:
+
+| typed | match | of 785 665 |
+|---|---|---|
+| `e` | 607 370 | 77.3 % |
+| `gar` | 31 446 | 4.0 % |
+| `garita` | 31 446 | 4.0 % |
+| `plantilla` | 31 479 | 4.0 % |
+
+`gar` and `garita` match the same and cost the same: the cost was never driven by
+how many match, it was driven by the walk.
+
+**What the drawers take up**, counted before writing a single line:
+
+| drawers of | distinct | postings | raw | fullest |
+|---|---|---|---|---|
+| 2 letters | 509 | 13.3 M | 50.8 MB | `.p` → 31.8 % |
+| 3 letters | 2 867 | 12.8 M | 49.0 MB | `.js` → 21.4 % |
+| 4 letters | 18 255 | 12.1 M | 46.1 MB | `.pyc` → 7.4 % |
+
+**One size only, three letters.** All three together are 145 MB and the fourth
+adds almost nothing: once you are inside a drawer of 31 000 rows, checking the
+rest of what was typed is free. And the drawer is not "starts with" but "carries
+inside" —Lemon searches within, and a prefix drawer would not find
+`la-garita.txt` when you type `gar`: that would not be optimising, it would be
+changing the product—.
+
+Row numbers are stored **as deltas in varint**: inside a drawer the rows ascend
+and the difference almost always fits in one byte.
+
+**The diagnosis was corrected halfway through.** With names fixed, `garita` only
+dropped from 14.64 to 11.15 ms. Disabling the path pass showed **73 % of what was
+left was there**. A folder-to-rows index was tried first —to avoid the walk over
+785 000 rows— and **it did not help**: barely 0.4 ms, because the cost was not
+that loop but walking the folder block. It was reverted entirely. What did work
+was the same drawer applied to the folder block.
+
+**Wildcards go through the same drawer.** A name matching `*.exe` has to carry
+`.exe` inside, so that run's drawer serves just as well. Between wildcards there
+are literal runs and **all** of them must be present; the most selective one's
+drawer is chosen. The drawer brings too many, never too few, and the matcher still
+decides: that is why the header's count and total size —which speak of all
+matches, not the ones that fit— stay exact.
+
+**Stopping at forty, without lying in the footer.** Searching one letter matches
+three files out of four and forty are shown. The expensive part of a candidate is
+measuring its path, but **what it can possibly be worth is known beforehand**: the
+match class dominates —1000, 800, 600— and the rest never exceeds forty points. If
+even the best imaginable remainder cannot reach the worst of those already kept,
+it does not make the cut and nothing is measured for it.
+
+It deliberately does not stop altogether: **the footer says how many there are**,
+not how many fit, so what is discarded is still counted. What appears on screen is
+exactly what appeared before; this does not choose differently.
+
+| | before | after | |
+|---|---|---|---|
+| searching `e` | 23.79 ms | **19.75 ms** | **−17 %**, and off the near-limit flag |
+| searching `gar` | 14.60 ms | 3.09 ms | **−79 %** |
+| searching `garita` | 14.64 ms | 3.14 ms | **−79 %** |
+| searching `plantilla` | 19.96 ms | 2.95 ms | **−85 %** |
+| searching `*.jpg` | 8.85 ms | **1.50 ms** | **−83 %** |
+| process memory | 646 MB | 688 MB | **+42 MB** |
+
+**A limit of the benchmark, said because it belongs here.** The first four dropped
+so far that they now swing between 2.5 and 5.5 ms from one run to the next: **at
+that magnitude this benchmark can no longer tell them apart**. The only one of the
+five that comes out stable across four consecutive runs is `e`. Measuring what is
+already under five milliseconds better is work for the benchmark, not for search.
+
+**The canaries, checked one by one.** Breaking the name drawers —skipping every
+other row— turns 15 tests red across `PruebaBuscador`, `PruebaLista` and
+`PruebaEscrituras`. Breaking the wildcard drawer turns 20 red in
+`PruebaComodines`, including the one that cross-checks against SQLite's `GLOB`.
+Breaking the count kept by the ceiling cut only turned the pattern-mode ones red:
+**the normal search had nobody watching it**, because with the small test corpus
+the heap never fills and that branch never ran. `cuentaBienCuandoNoCabenTodos` was
+added, with six hundred entries by hand, and checked to go red when it should.
+
+### R.3 — the batch insert
+
+`idx_entradas_ext` indexed `extension` and **no query used it**. It was dropped.
+
+| | before (load 2.1 %) | after (load 2.0 %) | |
+|---|---|---|---|
+| batch insert of 100 000 | 771.51 ms | 623.07 ms | **−19 %** |
+| size per million | 281.50 MB | 267.97 MB | **−4.8 %** |
+
+**And the lesson about noise, with a name.** This change was measured three times
+with the machine at 42–53 % and gave 965, 971 and 1132 ms: three figures that
+meant nothing. The benchmark's own noise detector caught it. The load was a game
+left running. The two columns above are measured at the same load, which is the
+only way the subtraction means anything.
+
+### R.4 — the PowerShell bridge startup
+
+The phase's question was not how to make it faster, it was whether it can be paid
+while Lemon is doing nothing. Answering it meant splitting the 395 ms in two, and
+splitting them turned up **three** figures, not two:
+
+| | |
+|---|---|
+| startup until ready | **311.82 ms** |
+| one command on a live session | **282.19 ms** |
+| **the second command** | **2.83 ms** |
+| resident while idle | **68.69 MB** |
+
+A command costs 2.83 ms. The **553 ms** paid by whoever typed the first one were
+not running it: they were **breaking the session in** —the .NET startup, and then
+the first compilation inside the interpreter—. And breaking in can be paid ahead.
+
+**Where it is paid: while you type.** Not at Lemon's startup, which would charge
+68 MB to everyone including those who never type a command. The moment the `>`
+prefix appears the intent is known, and between the prefix and Enter there are
+seconds in which Lemon does nothing: it fits there with room to spare.
+
+The break-in command is `$null` —it writes nothing, reads nothing, changes no
+directory— and **it surfaces nowhere**: not to the window, not to the history, not
+to the company's audit log. Nobody asked for it, so nobody has to see it. Nor does
+it occupy a real command's slot: if a real one arrives mid-break-in, the bridge
+runs them in order and the real one comes second, which is the cheap one.
+
+**Two things that turned up along the way and were not this phase's business:**
+
+*The benchmark was speaking to the bridge in a language the bridge does not
+understand.* It sent a `do`/`command` message and the bridge expects an
+`orden`/`texto` one, so that line was ignored: the 395 ms were startup and exit,
+never a command. The figure was not false —it measured what it said it measured—
+but it was no use for what was needed now.
+
+*And a test found a design fault of mine.* The "broken in" flag returned true as
+soon as the break-in was **sent**, not when it finished, so the test timed the
+break-in plus the command and got 266 ms. The fault was in the signature, not the
+test: between "sent" and "done" sit exactly the 267 ms this mechanism exists to
+pay in advance. It now says "done".
+
+**And a regression of mine, from the day before, caught while building the
+baseline.** Making `lemon bench` answer inside the console process —so as not to
+start a Lemon that indexes the real disk— left the drawing modules, `ventana` and
+`iconos`, out of the run **with nobody saying so**: the baseline came out without
+them. Now the console only answers when a module it has is named; unnamed, it goes
+through the pipe, which is the only place where all of them live.
+
+### The baseline at the close of phase R
+
+Over 700 000 synthetic entries, machine at 2.5 %.
+
+| module | what | median | worst | limit |
+|---|---|---|---|---|
+| bases | connect and read the schema | 32.65 ms | 33.85 | |
+| bases | a query returning 200 rows | 31.10 ms | 32.60 | |
+| busqueda | searching "e" over 700 000 | 19.75 ms | 20.19 | 30 ms |
+| busqueda | searching "gar" over 700 000 | 3.09 ms | 3.73 | 30 ms |
+| busqueda | searching "garita" over 700 000 | 3.14 ms | 3.76 | 30 ms |
+| busqueda | searching "plantilla" over 700 000 | 2.95 ms | 4.65 | 30 ms |
+| busqueda | searching "*.jpg" over 700 000 | 1.50 ms | 1.67 | 30 ms |
+| busqueda | searching "e" over 175 000 | 5.90 ms | 5.99 | 30 ms |
+| busqueda | searching "garita" over 175 000 | 1.54 ms | 1.56 | 30 ms |
+| contenido | reading inside 1.2 MB | 0.91 ms | 0.96 | |
+| generador | likeness to a real disk | 84.73 % | | |
+| generador | generating 100 000 paths | 81.95 ms | 82.44 | |
+| generador | generating 400 000 paths | 348.35 ms | 352.43 | |
+| iconos | one icon with a warm cache | 0.00 ms | 0.00 | 2 ms |
+| indice | batch insert of 100 000 | 623.07 ms | 634.39 | |
+| indice | size per million entries | 267.97 MB | | |
+| macros | interpreter startup and one sum | 26.64 ms | 27.67 | |
+| patrones | scanning 1 KB | 0.01 ms | 0.01 | |
+| patrones | scanning 100 KB | 0.45 ms | 0.46 | |
+| patrones | **scanning 10 MB** | **49.43 ms** | 50.86 | 60 ms |
+| patrones | scanning 10 MB of a single character | 47.62 ms | | 60 ms |
+| patrones | 1 MB with 1 policy pattern | 5.40 ms | 5.66 | |
+| patrones | 1 MB with 5 policy patterns | 9.00 ms | 9.16 | |
+| patrones | 1 MB with 15 policy patterns | 17.06 ms | 18.05 | |
+| patrones | **1 MB with 30 policy patterns** | **28.93 ms** | 29.20 | |
+| puente | startup until ready | 311.82 ms | 323.14 | |
+| puente | one command on a live session | 282.19 ms | 297.53 | |
+| puente | **the second command** | **2.83 ms** | 2.97 | |
+| puente | resident while idle | 68.69 MB | | |
+| ventana | painting one frame | 0.21 ms | 0.22 | 16 ms |
+| ventana | painting 40 rows | 1.15 ms | 1.17 | 16 ms |
+
+### The three figures
+
+**How much each of the four dropped.**
+
+| | before | now | |
+|---|---|---|---|
+| searching `garita` | 14.64 ms | 3.14 ms | **−79 %** |
+| searching `*.jpg` | 8.85 ms | 1.50 ms | **−83 %** |
+| searching `e` | 23.79 ms | 19.75 ms | −17 % |
+| batch insert of 100 000 | 771.51 ms | 623.07 ms | **−19 %** |
+| the first PowerShell command | ~553 ms | ~3 ms | paid while typing |
+| pattern scanning | 52.39 ms | 49.43 ms | −6 %, but **off the window** |
+
+The patterns were not made faster and that was never the goal: they were taken off
+the window's thread. The figure that matters there is that the window **ticked 37
+times** while scanning 4 MB with 36 patterns; before, it would not have ticked
+once.
+
+**How search grows with the number of entries.** Measured at two sizes, not
+assumed:
+
+| | 175 000 | 700 000 | grows |
+|---|---|---|---|
+| `garita` | 1.54 ms | 3.14 ms | **2.0×** for 4× the disk |
+| `e` | 5.90 ms | 19.75 ms | **3.35×** for 4× the disk |
+
+**And here something said along the way has to be corrected.** I wrote that with
+the drawers search "stops growing with the disk". **That is false, and the
+measurement says so.** What changed is *what* it grows with: before, with the whole
+disk —14.5 MB walked per keystroke, whatever matched—, now with what actually
+matches, which is 4 %, plus a fixed floor of about one millisecond. It is still
+linear; the slope is some twenty-five times smaller.
+
+Extending those two lines —two points are two points, not a law—: `garita` would
+reach 30 ms somewhere around **9.5 million** entries, and `e` around **1.1
+million**. With a single letter there is no three-letter run and so no drawer:
+that remains the uncovered case, and it is first on the list for whenever this is
+revisited.
+
+**What evaluating the patterns costs with thirty.** 28.93 ms per megabyte, growing
+in a straight line with how many there are: 1 pattern 5.40 ms, 5 → 9.00, 15 →
+17.06, 30 → 28.93. With the ten-megabyte ceiling and thirty company patterns that
+is nearly three tenths of a second per copy — which is exactly why it no longer
+runs in the window.
+
+### A defect left open, stated because it belongs here
+
+`lemon bench run` **hangs when no module is named**: the report is written and the
+window finishes, but the reply never comes back through the pipe. With a named
+module —or with short orders like `bench list`— it works, so it is about duration,
+not about the route. It is not this phase's business and I have not fixed it; it
+is recorded with what is known. Incidentally: in the console's pipe client there
+is a computed timeout variable that is **never used** —the wait is hardcoded to
+ten minutes—, which is where it is worth starting to look.

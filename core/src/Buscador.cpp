@@ -77,6 +77,27 @@ int puntosPorBrevedad(int largoNombre) { return qMax(0, 60 - largoNombre) / 2; }
 // porque todo lo demas empataba. Vale poco a proposito: desempata, no manda.
 int puntosPorRutaCorta(int largoRuta) { return qMax(0, 120 - largoRuta) / 12; }
 
+// ── lo que no puede entrar, sin llegar a construirlo ───────────────
+//
+// Buscar una sola letra casa con tres de cada cuatro archivos —607 370 de
+// 785 665 con la `e`— y de todos ellos se ensenan cuarenta. Construir seiscientos
+// mil candidatos para tirar todos menos doscientos era el gasto.
+//
+// Lo mas caro de un candidato es medir su ruta. Pero **lo que puede llegar a
+// valer se sabe antes**: la clase la manda de largo —1000, 800, 600— y lo demas
+// no pasa de cuarenta. Si ni con el mejor resto imaginable alcanza al peor de
+// los guardados, no entra, y no hace falta medirle nada.
+//
+// Cuenta igual —el pie dice cuantas hay—, pero no se construye. Lo que sale en
+// pantalla es exactamente lo mismo: esto no elige distinto, solo se ahorra
+// preguntar por lo que ya no cabe.
+constexpr int kTechoDelMerito = 30 + 10;  // brevedad y ruta corta, sus topes
+
+int techoDeLaClase(int desdeEnNombre, int nAguja, int largoNombre) {
+    if (desdeEnNombre != 0) return kPuntoPalabra;  // palabra o dentro del nombre
+    return nAguja == largoNombre ? kPuntoExacta : kPuntoPrincipio;
+}
+
 size_t topeDeCandidatos(const Consulta& c) {
     return static_cast<size_t>(qMax(kCandidatosAAfinar, c.limite * 4));
 }
@@ -322,6 +343,43 @@ int anclaDe(const QByteArray& aguja, const quint32* frecuencia) {
     return mejor;
 }
 
+// ── los cajones ────────────────────────────────────────
+
+// Tres letras y no cuatro, medido: con cuatro el cajon mas lleno baja del
+// 21 % al 7 %, pero ocupa lo mismo y, una vez dentro de un cajon de treinta
+// mil filas, comprobar el resto de lo escrito no cuesta nada. El cuarto no
+// paga lo que ocupa.
+constexpr int kLetrasDelCajon = 3;
+
+// Tres bytes en un numero. El cajon es eso: no hay tabla de trozos ni
+// diccionario, el trozo **es** la llave.
+inline quint32 cajonDe(const char* p) {
+    return (static_cast<quint32>(static_cast<uchar>(p[0])) << 16)
+           | (static_cast<quint32>(static_cast<uchar>(p[1])) << 8)
+           | static_cast<quint32>(static_cast<uchar>(p[2]));
+}
+
+// Un numero en siete bits por byte, con el ultimo marcando el final.
+inline void apuntarVarint(QByteArray* donde, quint32 v) {
+    while (v >= 0x80) {
+        donde->append(static_cast<char>((v & 0x7F) | 0x80));
+        v >>= 7;
+    }
+    donde->append(static_cast<char>(v));
+}
+
+inline quint32 leerVarint(const char*& p) {
+    quint32 v = 0;
+    int giro = 0;
+    for (;;) {
+        const auto b = static_cast<quint8>(*p++);
+        v |= static_cast<quint32>(b & 0x7F) << giro;
+        if (!(b & 0x80)) break;
+        giro += 7;
+    }
+    return v;
+}
+
 }  // namespace
 
 QString nombreDeGrupo(ClaseGrupo g) {
@@ -415,8 +473,106 @@ bool Buscador::recargar() {
     });
 
     recontarBytes();
+    rehacerLosCajones();
     m_cargado = ok;
     return ok;
+}
+
+// Apuntar un nombre en cada uno de sus cajones.
+//
+// Un nombre entra **una vez** en cada cajon suyo aunque lleve el trozo dos
+// veces: `mmm` lleva `mm` dos veces y saldria repetido al buscar. Como las
+// filas se apuntan en orden creciente, basta mirar la ultima del cajon.
+void Buscador::apuntarEnCajones(QHash<quint32, Cajon>* donde, quint32 cual,
+                                const char* texto, int largo) {
+    if (largo < kLetrasDelCajon) return;
+    for (int i = 0; i + kLetrasDelCajon <= largo; ++i) {
+        Cajon& c = (*donde)[cajonDe(texto + i)];
+        if (c.cuantas > 0 && c.ultima == cual) continue;
+        apuntarVarint(&c.apuntes, cual - c.ultima);
+        c.ultima = cual;
+        ++c.cuantas;
+    }
+}
+
+const Buscador::Cajon* Buscador::cajonMasChico(const QHash<quint32, Cajon>& donde,
+                                               const QByteArray& aguja,
+                                               bool* nada) {
+    *nada = false;
+    const int nAguja = aguja.size();
+    if (nAguja < kLetrasDelCajon || donde.isEmpty()) return nullptr;
+
+    // De todos los cajones que lo escrito obliga a mirar, el mas chico: los
+    // demas solo pueden quitar, nunca anadir. Es la idea que ya habia —empezar
+    // por la letra menos corriente— pero con trozos de tres, que descartan de
+    // verdad: la `g` de `garita` esta en medio disco, `rit` no.
+    const Cajon* elegido = nullptr;
+    for (int i = 0; i + kLetrasDelCajon <= nAguja; ++i) {
+        const auto it = donde.constFind(cajonDe(aguja.constData() + i));
+        // Si un trozo no lo lleva nadie, no hay nada que casar: se acaba sin
+        // tocar una sola linea. Escribir mal es el caso rapido.
+        if (it == donde.constEnd()) {
+            *nada = true;
+            return nullptr;
+        }
+        if (!elegido || it->cuantas < elegido->cuantas) elegido = &*it;
+    }
+    return elegido;
+}
+
+// El cajon mas chico de un patron con comodines.
+//
+// Entre comodin y comodin hay trozos literales, y un nombre que encaje tiene que
+// llevarlos **todos**. Asi que cualquiera de ellos sirve para descartar, y sirve
+// el mas selectivo de todos: `*.exe` lleva `.exe` y ese cajon son los
+// ejecutables del disco, no el disco.
+//
+// `?` corta el trozo igual que `*` —vale por una letra cualquiera—, pero lo de
+// los lados sigue teniendo que estar.
+const Buscador::Cajon* Buscador::cajonDeUnPatron(const QByteArray& plegado,
+                                                 bool* nada) const {
+    *nada = false;
+    const Cajon* elegido = nullptr;
+
+    int desde = 0;
+    const int n = plegado.size();
+    for (int i = 0; i <= n; ++i) {
+        const bool corta = i == n || plegado[i] == '*' || plegado[i] == '?';
+        if (!corta) continue;
+        const int largo = i - desde;
+        if (largo >= kLetrasDelCajon) {
+            bool nadaAqui = false;
+            const Cajon* c = cajonMasChico(m_cajones, plegado.mid(desde, largo),
+                                           &nadaAqui);
+            // Un trozo que no lleva ningun nombre: no encaja nada, y se sabe
+            // sin mirar una sola fila.
+            if (nadaAqui) {
+                *nada = true;
+                return nullptr;
+            }
+            if (c && (!elegido || c->cuantas < elegido->cuantas)) elegido = c;
+        }
+        desde = i + 1;
+    }
+    return elegido;
+}
+
+void Buscador::rehacerLosCajones() {
+    m_cajones.clear();
+    const char* base = m_nombres.constData();
+    for (size_t i = 0; i < m_filas.size(); ++i) {
+        const Fila& f = m_filas[i];
+        apuntarEnCajones(&m_cajones, static_cast<quint32>(i),
+                         base + f.nombreDesde, static_cast<int>(f.nombreLargo));
+    }
+
+    m_cajonesCarpeta.clear();
+    const char* deCarpetas = m_carpetas.constData();
+    for (size_t i = 0; i < m_tramosCarpeta.size(); ++i) {
+        const Tramo& t = m_tramosCarpeta[i];
+        apuntarEnCajones(&m_cajonesCarpeta, static_cast<quint32>(i),
+                         deCarpetas + t.desde, static_cast<int>(t.largo));
+    }
 }
 
 // El recuento de bytes de cada bloque, para saber por que letra conviene
@@ -441,6 +597,8 @@ quint32 Buscador::indiceDeCarpeta(const QByteArray& plegada) {
     for (char b : plegada) ++m_frecCarpetas[static_cast<uchar>(b)];
 
     const auto indice = static_cast<quint32>(m_tramosCarpeta.size());
+    apuntarEnCajones(&m_cajonesCarpeta, indice, m_carpetas.constData() + t.desde,
+                     static_cast<int>(t.largo));
     m_tramosCarpeta.push_back(t);
     m_porCarpeta.insert(plegada, indice);
     return indice;
@@ -466,6 +624,8 @@ void Buscador::anadirEntrada(const Entrada& e) {
     m_nombres.append(nombre);
     m_nombres.append(kSeparador);
     m_porId.insert(e.id, static_cast<quint32>(m_filas.size()));
+    apuntarEnCajones(&m_cajones, static_cast<quint32>(m_filas.size()),
+                     nombre.constData(), static_cast<int>(nombre.size()));
     m_filas.push_back(f);
 
     for (char b : nombre) ++m_frecNombres[static_cast<uchar>(b)];
@@ -510,9 +670,93 @@ void Buscador::Cosecha::anadir(const Candidato& c, bool esCarpeta) {
     std::push_heap(m_mejores.begin(), m_mejores.end(), peorPrimero);
 }
 
+Buscador::Candidato Buscador::candidatoDe(size_t fila, qsizetype pos, int nAguja,
+                                          char32_t primeraDeLaAguja) const {
+    const char* base = m_nombres.constData();
+    const Fila& f = m_filas[fila];
+    const auto inicio = static_cast<qsizetype>(f.nombreDesde);
+    const int largoNombre = static_cast<int>(f.nombreLargo);
+
+    Candidato c;
+    c.fila = static_cast<quint32>(fila);
+    c.largoEnNombre = nAguja;
+    c.desdeEnNombre = static_cast<qint32>(pos - inicio);
+
+    if (c.desdeEnNombre == 0 && nAguja == largoNombre)
+        c.como = Coincidencia::Exacta;
+    else if (c.desdeEnNombre == 0)
+        c.como = Coincidencia::PorElPrincipio;
+    else if (empiezaPalabra(base, pos, inicio, primeraDeLaAguja))
+        c.como = Coincidencia::PorPalabra;
+    else
+        c.como = Coincidencia::EnElNombre;
+
+    c.preliminar = puntosPorClase(c.como) + puntosPorBrevedad(largoNombre)
+                   + puntosPorRutaCorta(largoDeLaRuta(f));
+    return c;
+}
+
+// ── buscar yendo al cajon, sin recorrer el bloque ──────────────────
+//
+// Devuelve `false` cuando no se puede —menos de tres letras— y entonces se
+// recorre el bloque entero, como siempre. Devuelve `true` cuando lo ha
+// atendido, **incluso si no encontro nada**: que un trozo de lo escrito no
+// exista en ningun nombre es una respuesta, y de las mas rapidas.
+bool Buscador::porLosCajones(const QByteArray& aguja, Cosecha* cosecha,
+                             std::vector<bool>* yaVistas) const {
+    const int nAguja = aguja.size();
+    bool nada = false;
+    const Cajon* elegido = cajonMasChico(m_cajones, aguja, &nada);
+    if (nada) return true;
+    if (!elegido) return false;
+
+    const char* base = m_nombres.constData();
+    const int ancla = anclaDe(aguja, m_frecNombres);
+    const char32_t primeraDeLaAguja = letraDeAntes(aguja.constData(),
+                                                  primerCorte(aguja), 0);
+
+    const char* p = elegido->apuntes.constData();
+    const char* finApuntes = p + elegido->apuntes.size();
+    quint32 fila = 0;
+    while (p < finApuntes) {
+        fila += leerVarint(p);
+        if (fila >= m_filas.size()) break;
+        const Fila& f = m_filas[fila];
+        // Lo que se borro deja su apunte hasta la siguiente carga entera, igual
+        // que deja su nombre en el bloque.
+        if (!f.viva) continue;
+
+        // El cajon dice que este nombre lleva **el trozo**; falta ver si lleva
+        // lo escrito entero, y donde. Se mira solo dentro de este nombre.
+        const auto inicio = static_cast<qsizetype>(f.nombreDesde);
+        const qsizetype rel = buscarBytes(base + inicio,
+                                          static_cast<qsizetype>(f.nombreLargo),
+                                          aguja, 0, ancla);
+        if (rel < 0) continue;
+
+        if (yaVistas) (*yaVistas)[fila] = true;
+        if (cosecha->lleno()
+            && techoDeLaClase(static_cast<int>(rel), nAguja,
+                              static_cast<int>(f.nombreLargo))
+                       + puntosPorBrevedad(static_cast<int>(f.nombreLargo))
+                       + kTechoDelMerito
+                   <= cosecha->peor()) {
+            cosecha->soloContar(f.esCarpeta != 0);
+            continue;
+        }
+
+        cosecha->anadir(candidatoDe(fila, inicio + rel, nAguja, primeraDeLaAguja),
+                        f.esCarpeta != 0);
+    }
+    return true;
+}
+
 void Buscador::reunirPorNombre(const QByteArray& aguja, Cosecha* cosecha,
                                std::vector<bool>* yaVistas) const {
     if (aguja.isEmpty() || m_filas.empty()) return;
+
+    // Tres letras o mas van derechas al cajon y no recorren nada.
+    if (porLosCajones(aguja, cosecha, yaVistas)) return;
 
     const char* base = m_nombres.constData();
     const qsizetype total = m_nombres.size();
@@ -554,25 +798,18 @@ void Buscador::reunirPorNombre(const QByteArray& aguja, Cosecha* cosecha,
             continue;
         }
 
-        Candidato c;
-        c.fila = static_cast<quint32>(fila);
-        c.largoEnNombre = nAguja;
-        c.desdeEnNombre = static_cast<qint32>(pos - inicio);
-
-        const int largoNombre = static_cast<int>(f.nombreLargo);
-        if (c.desdeEnNombre == 0 && nAguja == largoNombre)
-            c.como = Coincidencia::Exacta;
-        else if (c.desdeEnNombre == 0)
-            c.como = Coincidencia::PorElPrincipio;
-        else if (empiezaPalabra(base, pos, inicio, primeraDeLaAguja))
-            c.como = Coincidencia::PorPalabra;
-        else
-            c.como = Coincidencia::EnElNombre;
-
-        c.preliminar = puntosPorClase(c.como) + puntosPorBrevedad(largoNombre)
-                       + puntosPorRutaCorta(largoDeLaRuta(f));
-        cosecha->anadir(c, f.esCarpeta != 0);
         if (yaVistas) (*yaVistas)[fila] = true;
+        if (cosecha->lleno()
+            && techoDeLaClase(static_cast<int>(pos - inicio), nAguja,
+                              static_cast<int>(f.nombreLargo))
+                       + puntosPorBrevedad(static_cast<int>(f.nombreLargo))
+                       + kTechoDelMerito
+                   <= cosecha->peor()) {
+            cosecha->soloContar(f.esCarpeta != 0);
+        } else {
+            cosecha->anadir(candidatoDe(fila, pos, nAguja, primeraDeLaAguja),
+                            f.esCarpeta != 0);
+        }
 
         // Una fila cuenta una vez: se salta al principio de la siguiente.
         pos = fin + 1;
@@ -593,26 +830,53 @@ void Buscador::reunirPorRuta(const QByteArray& aguja, const std::vector<bool>& y
     const char* base = m_carpetas.constData();
     const qsizetype total = m_carpetas.size();
     const int nAguja = aguja.size();
-
     const int ancla = anclaDe(aguja, m_frecCarpetas);
-    qsizetype pos = 0;
-    size_t cual = 0;
-    for (;;) {
-        pos = buscarBytes(base, total, aguja, pos, ancla);
-        if (pos < 0) break;
 
-        while (cual + 1 < m_tramosCarpeta.size()
-               && m_tramosCarpeta[cual + 1].desde <= static_cast<quint32>(pos))
-            ++cual;
-        const Tramo& t = m_tramosCarpeta[cual];
-        const auto fin = static_cast<qsizetype>(t.desde) + t.largo;
-
-        if (pos + nAguja <= fin) {
-            carpetaCoincide[cual] = true;
-            alguna = true;
+    // Tres letras o mas van derechas al cajon, igual que los nombres. Recorrer
+    // este bloque entero en cada tecla era, una vez arreglados los nombres, el
+    // 73 % de lo que tardaba `garita`.
+    bool nada = false;
+    if (const Cajon* elegido = cajonMasChico(m_cajonesCarpeta, aguja, &nada)) {
+        const char* p = elegido->apuntes.constData();
+        const char* finApuntes = p + elegido->apuntes.size();
+        quint32 cual = 0;
+        while (p < finApuntes) {
+            cual += leerVarint(p);
+            if (cual >= m_tramosCarpeta.size()) break;
+            const Tramo& t = m_tramosCarpeta[cual];
+            // El cajon dice que esta carpeta lleva **el trozo**; falta ver si
+            // lleva lo escrito entero, y eso se mira solo dentro de ella.
+            if (buscarBytes(base + t.desde, static_cast<qsizetype>(t.largo),
+                            aguja, 0, ancla)
+                >= 0) {
+                carpetaCoincide[cual] = true;
+                alguna = true;
+            }
         }
-        pos = fin + 1;
-        if (pos >= total) break;
+    } else if (nada) {
+        // Un trozo que no lleva ninguna carpeta: no hay nada que mirar.
+        return;
+    } else {
+        // Menos de tres letras: no hay cajon y se recorre el bloque entero.
+        qsizetype pos = 0;
+        size_t cual = 0;
+        for (;;) {
+            pos = buscarBytes(base, total, aguja, pos, ancla);
+            if (pos < 0) break;
+
+            while (cual + 1 < m_tramosCarpeta.size()
+                   && m_tramosCarpeta[cual + 1].desde <= static_cast<quint32>(pos))
+                ++cual;
+            const Tramo& t = m_tramosCarpeta[cual];
+            const auto fin = static_cast<qsizetype>(t.desde) + t.largo;
+
+            if (pos + nAguja <= fin) {
+                carpetaCoincide[cual] = true;
+                alguna = true;
+            }
+            pos = fin + 1;
+            if (pos >= total) break;
+        }
     }
     if (!alguna) return;
 
@@ -623,6 +887,14 @@ void Buscador::reunirPorRuta(const QByteArray& aguja, const std::vector<bool>& y
         const Fila& f = m_filas[i];
         if (!f.viva) continue;
         if (!carpetaCoincide[f.carpeta]) continue;
+
+        if (cosecha->lleno()
+            && kPuntoRuta + puntosPorBrevedad(static_cast<int>(f.nombreLargo))
+                       + kTechoDelMerito
+                   <= cosecha->peor()) {
+            cosecha->soloContar(f.esCarpeta != 0);
+            continue;
+        }
 
         Candidato c;
         c.fila = static_cast<quint32>(i);
@@ -650,7 +922,8 @@ void Buscador::reunirPorPatron(const QString& patron, Cosecha* cosecha,
     }
     if (soloNombre.isEmpty()) soloNombre = QStringLiteral("*");
 
-    const Patron comparador(plegar(soloNombre).toUtf8());
+    const QByteArray plegado = plegar(soloNombre).toUtf8();
+    const Patron comparador(plegado);
 
     // Si se limita a una carpeta, se decide una vez por carpeta y no una vez
     // por archivo.
@@ -674,24 +947,57 @@ void Buscador::reunirPorPatron(const QString& patron, Cosecha* cosecha,
     }
 
     const char* nombres = m_nombres.constData();
-    for (size_t i = 0; i < m_filas.size(); ++i) {
+
+    // Lo que se hace con una fila, este donde este: da igual que llegue del
+    // cajon o del recorrido entero.
+    const auto mirarFila = [&](quint32 i) {
         const Fila& f = m_filas[i];
-        if (!f.viva) continue;
-        if (!carpetaVale.empty() && !carpetaVale[f.carpeta]) continue;
+        if (!f.viva) return;
+        if (!carpetaVale.empty() && !carpetaVale[f.carpeta]) return;
 
         const char* nombre = nombres + f.nombreDesde;
         const int largo = static_cast<int>(f.nombreLargo);
-        if (!comparador.encaja(nombre, largo)) continue;
+        if (!comparador.encaja(nombre, largo)) return;
+
+        // El peso y el recuento hablan de **todas**, asi que se apuntan igual.
+        if (cosecha->lleno()
+            && puntosPorBrevedad(largo) + kTechoDelMerito <= cosecha->peor()) {
+            cosecha->soloContar(f.esCarpeta != 0);
+            if (peso && f.tamano > 0) *peso += f.tamano;
+            return;
+        }
 
         Candidato c;
-        c.fila = static_cast<quint32>(i);
+        c.fila = i;
         c.como = Coincidencia::EnElNombre;
         c.desdeEnNombre = -1;
         c.preliminar = puntosPorBrevedad(largo) + puntosPorRutaCorta(largoDeLaRuta(f));
         cosecha->anadir(c, f.esCarpeta != 0);
 
         if (peso && f.tamano > 0) *peso += f.tamano;
+    };
+
+    // Por el cajon del trozo literal mas selectivo, si el patron tiene alguno
+    // de tres letras. `*.exe` y `*.jpg` lo tienen, y son los que se escriben.
+    //
+    // El cajon trae **de mas**, nunca de menos, y `encaja` sigue decidiendo:
+    // por eso el recuento y el peso, que hablan de **todas** las que hay y no
+    // solo de las que caben en pantalla, siguen saliendo exactos.
+    bool nada = false;
+    if (const Cajon* elegido = cajonDeUnPatron(plegado, &nada)) {
+        const char* p = elegido->apuntes.constData();
+        const char* finApuntes = p + elegido->apuntes.size();
+        quint32 fila = 0;
+        while (p < finApuntes) {
+            fila += leerVarint(p);
+            if (fila >= m_filas.size()) break;
+            mirarFila(fila);
+        }
+        return;
     }
+    if (nada) return;
+
+    for (size_t i = 0; i < m_filas.size(); ++i) mirarFila(static_cast<quint32>(i));
 }
 
 // ── de candidatos a resultados: aqui si se va a la base ─────────────────────

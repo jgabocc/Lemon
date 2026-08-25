@@ -3386,3 +3386,289 @@ compilaba al lado; medido de verdad, diez megas de un solo carácter cuestan
 47,28 ms, lo mismo que diez megas de prosa. Queda como prueba —ahora hay una que
 lo vigila— y como recordatorio de que una cifra sin aislar la variable no es una
 cifra.
+
+---
+
+## Fase R — rendimiento
+
+Cada cambio con su comparación, medido con el banco antes y después. Los que no
+mejoraron también están aquí, con lo que costó averiguarlo.
+
+### R.1 — los patrones fuera de la ventana
+
+Lo que no existía era la cifra: **cuánto cuesta mirar los patrones según cuántos
+patrones haya**. Medido, es lineal y sale a **un milisegundo por patrón y mega**
+—6 patrones 5 ms, 11 → 11 ms, 21 → 21 ms, 36 → 38 ms sobre 1 MB de prosa—. Con
+los treinta que pone una empresa con DLP y diez megas copiados, son casi cuatro
+décimas de ventana congelada **en cada copia**.
+
+No se hizo más rápido: se sacó del hilo de la ventana. No a otro proceso —mandar
+lo copiado por una tubería sería darle otra puerta a lo que protegen las reglas 6
+y 7—, sino a otro hilo del mismo proceso, y **nada entra en la cola hasta que
+vuelve**.
+
+La prueba no mide velocidad, mide que la ventana sigue viva: cuenta los latidos
+de un reloj de 5 ms mientras se copian 4 MB con 36 patrones. **Latió 37 veces.**
+Con el escaneo dentro no habría latido ninguna.
+
+### R.2 — buscar: los cajones
+
+La idea es de Lemon, no mía, y era la buena. Yo proponía una firma de 64 bits por
+fila; los cajones son mejores en lo que importa —**dejan de crecer con el disco**—
+y además son exactos.
+
+**Lo que se recorría:** todo. Los nombres viven en un bloque de bytes pegados y
+cada tecla lo recorría entero —**14,5 MB con 785 665 entradas**, escribieras lo
+que escribieras— porque el ancla era una sola letra, y una letra no descarta: la
+`g` de `garita` está en medio disco.
+
+**Cuántos hacían falta**, contado sobre el disco de mentira:
+
+| se escribe | casan | de 785 665 |
+|---|---|---|
+| `e` | 607 370 | 77,3 % |
+| `gar` | 31 446 | 4,0 % |
+| `garita` | 31 446 | 4,0 % |
+| `plantilla` | 31 479 | 4,0 % |
+
+`gar` y `garita` casan lo mismo y costaban lo mismo: el gasto no lo mandaba
+cuántos casan, lo mandaba el recorrido.
+
+**Lo que ocupan los cajones**, contado antes de escribir una línea:
+
+| cajones de | distintos | apuntes | en crudo | el más lleno |
+|---|---|---|---|---|
+| 2 letras | 509 | 13,3 M | 50,8 MB | `.p` → 31,8 % |
+| 3 letras | 2 867 | 12,8 M | 49,0 MB | `.js` → 21,4 % |
+| 4 letras | 18 255 | 12,1 M | 46,1 MB | `.pyc` → 7,4 % |
+
+**Un solo tamaño, de tres letras.** Los tres juntos son 145 MB y el cuarto casi
+no aporta: dentro de un cajón de 31 000 filas, comprobar el resto de lo escrito
+es gratis. Y el cajón no es «empieza por» sino «lleva dentro» —Lemon busca por
+dentro, y un cajón por prefijo no encontraría `la-garita.txt` al escribir `gar`:
+eso no sería optimizar, sería cambiar el producto—.
+
+Los números de fila van **en diferencia y en varint**: dentro de un cajón las
+filas suben y la diferencia casi siempre cabe en un byte.
+
+**El diagnóstico se corrigió a la mitad.** Con los nombres arreglados, `garita`
+bajó solo de 14,64 a 11,15 ms. Desactivando el paso por ruta se vio que **el 73 %
+de lo que quedaba estaba ahí**. Primero se probó un índice de carpeta a sus filas
+—el recorrido de las 785 000 filas— y **no sirvió**: apenas 0,4 ms, porque el
+gasto no era ese bucle sino recorrer el bloque de carpetas. Se revirtió entero.
+Lo que sí sirvió fue el mismo cajón aplicado al bloque de carpetas.
+
+| | antes | después | |
+|---|---|---|---|
+| buscar «e» | 23,79 ms | 24,31 ms | **+2 %** |
+| buscar «gar» | 14,60 ms | 3,79 ms | **−74 %** |
+| buscar «garita» | 14,64 ms | 4,05 ms | **−72 %** |
+| buscar «plantilla» | 19,96 ms | 4,13 ms | **−79 %** |
+| buscar «*.jpg» | 8,85 ms | 9,38 ms | +6 % (otro camino, sin tocar) |
+| memoria del proceso | 646 MB | 688 MB | **+42 MB** |
+
+**Lo que no se arregló, dicho claro:** de una y dos letras no hay trozo de tres,
+así que `e` no tiene cajón y sigue recorriendo el bloque entero. Y va **un 2 %
+peor** que antes, que es lo que cuestan los 42 MB de más en la caché. Es la cifra
+que roza el límite —24,31 de 30 ms— y sigue creciendo con el disco.
+
+El canario está comprobado: rompiendo los cajones a propósito —saltándose una
+fila de cada dos— caen **15 pruebas** en `PruebaBuscador`, `PruebaLista` y
+`PruebaEscrituras`. El verde mira ahí de verdad.
+
+### R.3 — el alta en lote
+
+`idx_entradas_ext` indexaba `extension` y **ninguna consulta lo usaba**. Se quitó.
+
+| | antes (carga 2,1 %) | después (carga 2,0 %) | |
+|---|---|---|---|
+| alta en lote de 100 000 | 771,51 ms | 647,57 ms | **−16,1 %** |
+| tamaño por millón | 281,50 MB | 267,97 MB | **−4,8 %** |
+
+**Y la lección del ruido, con nombre y apellido.** Este cambio se midió tres
+veces con el equipo al 42–53 % y dio 965, 971 y 1132 ms: tres cifras que no
+significaban nada. El detector de ruido del banco lo cazó él solo. La carga era
+un juego abierto. Las dos columnas de arriba están medidas con la misma carga,
+que es la única forma de que la resta valga.
+
+### R.2 (segunda parte) — los comodines y el corte en los cuarenta
+
+**Los comodines, por el mismo cajón.** Un nombre que encaje con `*.exe` tiene que
+llevar `.exe` dentro, así que el cajón de ese trozo sirve igual. Entre comodín y
+comodín hay trozos literales y **todos** tienen que estar; se coge el cajón del
+más selectivo. El cajón trae de más, nunca de menos, y `encaja` sigue decidiendo:
+por eso el recuento y el peso de la cabecera —que hablan de todas, no de las que
+caben— siguen saliendo exactos.
+
+**El corte en los cuarenta, sin mentir en el pie.** Buscar una letra casa con tres
+de cada cuatro archivos y se enseñan cuarenta. Lo caro de un candidato es medirle
+la ruta, pero **lo que puede llegar a valer se sabe antes**: la clase manda de
+largo —1000, 800, 600— y el resto no pasa de cuarenta puntos. Si ni con el mejor
+resto imaginable alcanza al peor de los guardados, no entra y no se le mide nada.
+
+No se para del todo a propósito: **el pie dice cuántas hay en total**, no cuántas
+caben, así que lo descartado se cuenta igual. Lo que sale en pantalla es
+exactamente lo mismo que antes; esto no elige distinto.
+
+| | antes | después | |
+|---|---|---|---|
+| buscar «e» | 23,79 ms | **19,69 ms** | **−17 %**, y deja de rozar el límite |
+| buscar «gar» | 14,60 ms | ~4,3 ms | ~−70 % |
+| buscar «garita» | 14,64 ms | ~4,1 ms | ~−72 % |
+| buscar «plantilla» | 19,96 ms | ~5,1 ms | ~−74 % |
+| buscar «*.jpg» | 8,85 ms | **1,7 ms** | **−81 %** |
+
+**Y un límite del banco, dicho porque toca.** Las cuatro primeras cifras bajaron
+tanto que ahora oscilan entre 2,5 y 5,5 ms de una vuelta a otra: **a esa magnitud
+este banco ya no distingue**, y por eso van con «~». La única de las cinco que
+sale estable en cuatro vueltas seguidas es «e» —19,48 / 19,74 / 19,78 / 19,69—.
+Medir mejor lo que ya baja de cinco milisegundos es trabajo del banco, no de la
+búsqueda.
+
+**Los canarios, comprobados uno a uno.** Rompiendo el cajón de comodines caen 20
+pruebas de `PruebaComodines`, incluida la que contrasta contra el `GLOB` de
+SQLite. Rompiendo el recuento del corte caían solo las de modo patrón: **la
+búsqueda normal no tenía quien la vigilara**, porque con el corpus pequeño de las
+pruebas el montículo nunca se llena y esa rama no llegaba a correr. Se añadió
+`cuentaBienCuandoNoCabenTodos`, con seiscientas entradas a mano, y se comprobó que
+se pone roja cuando debe.
+
+### R.4 — el arranque del puente de PowerShell
+
+La pregunta de la fase no era hacerlo más rápido, era si se puede pagar mientras
+Lemon no hace nada. Para contestarla hacía falta partir los 395 ms en dos, y al
+partirlos aparecieron **tres** cifras, no dos:
+
+| | |
+|---|---|
+| arranque hasta «listo» | **285,17 ms** |
+| un comando con la sesión en pie | **267,50 ms** |
+| **el segundo comando** | **2,71 ms** |
+| lo que ocupa en reposo | **68,29 MB** |
+
+Un comando cuesta 2,71 ms. Los **553 ms** que pagaba quien escribía el primero
+no eran ejecutar: eran **estrenar** —el arranque de .NET, y luego la primera
+compilación dentro del intérprete—. Y estrenar sí se puede pagar antes.
+
+**Dónde se paga: mientras se escribe.** No al arrancar Lemon, que le cobraría 68
+MB a todo el mundo incluidos los que nunca escriben un comando. En cuanto aparece
+el prefijo `>` ya se sabe a qué se viene, y entre el prefijo y el Enter hay
+segundos en los que Lemon no hace nada: ahí cabe de sobra.
+
+El comando de estreno es `$null` —ni escribe, ni lee, ni cambia de carpeta— y
+**no sale por ningún lado**: ni a la ventana, ni al historial, ni al registro de
+la empresa. Nadie lo pidió, así que nadie tiene que verlo. Tampoco ocupa el sitio
+de un comando de verdad: si mientras se estrena llega uno, el puente los hace en
+orden y el de verdad sale el segundo, que es el barato.
+
+**Dos cosas que salieron por el camino y no eran de esta fase:**
+
+*El banco le hablaba al puente en un idioma que el puente no entiende.* Mandaba
+`{"do":"run","command":"1+1"}` y el puente espera `{"orden":"ejecutar",...}`, así
+que esa línea se ignoraba: los 395 ms eran arranque y salida, nunca un comando.
+La cifra no era falsa —medía lo que decía medir— pero no servía para lo que hacía
+falta ahora.
+
+*Y una prueba encontró un fallo de diseño mío.* `estrenada()` devolvía cierto en
+cuanto se **mandaba** el estreno, no cuando terminaba, así que la prueba cronometró
+el estreno más el comando y dio 266 ms. El fallo era de la firma, no de la
+prueba: entre «mandado» y «hecho» están justo los 267 ms que esto existe para
+adelantar. Ahora dice «hecho».
+
+**Y una regresión mía, de ayer, cazada al hacer la línea base.** Al hacer que
+`lemon bench` conteste en el proceso de consola —para no levantar un Lemon que
+indexa el disco de verdad— los módulos que pintan, `ventana` e `iconos`, dejaron
+de correr **y nadie avisaba**: la línea base salía sin ellos. Ahora solo se
+contesta en la consola cuando se nombra un módulo que la consola tiene; sin
+nombrar va por la tubería, que es el único sitio donde están todos.
+
+### La línea base al cerrar la fase R
+
+Sobre 700 000 entradas sintéticas, equipo al 2,5 %. El módulo `busqueda` sale de
+la vuelta que mide también el cuarto de disco; el resto, de la vuelta completa.
+
+| módulo | qué | mediana | peor | límite |
+|---|---|---|---|---|
+| bases | conectar y mirar el esquema | 32,65 ms | 33,85 | |
+| bases | una consulta que trae 200 filas | 31,10 ms | 32,60 | |
+| busqueda | buscar «e» sobre 700 000 | 19,75 ms | 20,19 | 30 ms |
+| busqueda | buscar «gar» sobre 700 000 | 3,09 ms | 3,73 | 30 ms |
+| busqueda | buscar «garita» sobre 700 000 | 3,14 ms | 3,76 | 30 ms |
+| busqueda | buscar «plantilla» sobre 700 000 | 2,95 ms | 4,65 | 30 ms |
+| busqueda | buscar «*.jpg» sobre 700 000 | 1,50 ms | 1,67 | 30 ms |
+| busqueda | buscar «e» sobre 175 000 | 5,90 ms | 5,99 | 30 ms |
+| busqueda | buscar «garita» sobre 175 000 | 1,54 ms | 1,56 | 30 ms |
+| contenido | leer por dentro 1,2 MB | 0,91 ms | 0,96 | |
+| generador | parecido con un disco de verdad | 84,73 % | | |
+| generador | generar 100 000 rutas | 81,95 ms | 82,44 | |
+| generador | generar 400 000 rutas | 348,35 ms | 352,43 | |
+| iconos | un icono con la caché llena | 0,00 ms | 0,00 | 2 ms |
+| indice | alta en lote de 100 000 | 623,07 ms | 634,39 | |
+| indice | tamaño por millón de entradas | 267,97 MB | | |
+| macros | arranque del intérprete y una suma | 26,64 ms | 27,67 | |
+| patrones | mirar 1 KB | 0,01 ms | 0,01 | |
+| patrones | mirar 100 KB | 0,45 ms | 0,46 | |
+| patrones | **mirar 10 MB** | **49,43 ms** | 50,86 | 60 ms |
+| patrones | mirar 10 MB de un solo carácter | 47,62 ms | | 60 ms |
+| patrones | 1 MB con 1 patrón de política | 5,40 ms | 5,66 | |
+| patrones | 1 MB con 5 patrones de política | 9,00 ms | 9,16 | |
+| patrones | 1 MB con 15 patrones de política | 17,06 ms | 18,05 | |
+| patrones | **1 MB con 30 patrones de política** | **28,93 ms** | 29,20 | |
+| puente | arranque hasta listo | 311,82 ms | 323,14 | |
+| puente | un comando con la sesión en pie | 282,19 ms | 297,53 | |
+| puente | **el segundo comando** | **2,83 ms** | 2,97 | |
+| puente | lo que ocupa en reposo | 68,69 MB | | |
+| ventana | pintar un fotograma | 0,21 ms | 0,22 | 16 ms |
+| ventana | pintar 40 filas | 1,15 ms | 1,17 | 16 ms |
+
+### Las tres cifras
+
+**Cuánto bajó cada uno de los cuatro.**
+
+| | antes | ahora | |
+|---|---|---|---|
+| buscar `garita` | 14,64 ms | 3,14 ms | **−79 %** |
+| buscar `*.jpg` | 8,85 ms | 1,50 ms | **−83 %** |
+| buscar `e` | 23,79 ms | 19,75 ms | −17 % |
+| alta en lote de 100 000 | 771,51 ms | 623,07 ms | **−19 %** |
+| el primer comando de PowerShell | ~553 ms | ~3 ms | se paga al escribir |
+| mirar los patrones | 52,39 ms | 49,43 ms | −6 %, pero **fuera de la ventana** |
+
+Los patrones no se hicieron más rápidos y no era el objetivo: se sacaron del hilo
+de la ventana. La cifra que importa ahí es que la ventana **latió 37 veces**
+mientras miraba 4 MB con 36 patrones; antes no habría latido ninguna.
+
+**Cómo crece buscar con las entradas.** Medido a dos tamaños, no supuesto:
+
+| | 175 000 | 700 000 | crece |
+|---|---|---|---|
+| `garita` | 1,54 ms | 3,14 ms | **2,0×** con 4× de disco |
+| `e` | 5,90 ms | 19,75 ms | **3,35×** con 4× de disco |
+
+**Y aquí hay que corregir algo que dije por el camino.** Escribí que con los
+cajones buscar «deja de crecer con el disco». **Es falso, y la medida lo dice.**
+Lo que cambió es *con qué* crece: antes con el disco entero —14,5 MB recorridos
+por tecla, casara lo que casara—, ahora con lo que de verdad casa, que es el 4 %,
+más un suelo fijo de aproximadamente un milisegundo. Sigue siendo lineal; la
+pendiente es unas veinticinco veces menor.
+
+Estirando esas dos rectas —dos puntos son dos puntos, no una ley—: `garita`
+llegaría a los 30 ms alrededor de los **9,5 millones** de entradas, y `e`
+alrededor de **1,1 millones**. Con una sola letra no hay trozo de tres y no hay
+cajón: ese sigue siendo el caso descubierto, y es el primero de la lista para
+cuando se vuelva por aquí.
+
+**Qué cuesta evaluar los patrones con treinta.** 28,93 ms por mega, y crece en
+línea recta con cuántos haya: 1 patrón 5,40 ms, 5 → 9,00, 15 → 17,06, 30 → 28,93.
+Con los diez megas del tope y treinta patrones de empresa son casi tres décimas
+de segundo por copia — que es exactamente por lo que ya no corre en la ventana.
+
+### Un fallo que queda abierto, dicho porque toca
+
+`lemon bench run` **sin nombrar módulo se queda colgado**: el informe se escribe y
+la ventana termina, pero la respuesta no vuelve por la tubería. Con un módulo
+nombrado —o con órdenes cortas como `bench list`— funciona bien, así que es cosa
+de la duración, no del camino. No es de esta fase y no lo he arreglado; queda
+apuntado con lo que se sabe. De paso: en `preguntarALemon` hay una variable
+`espera` que se calcula y **no se usa** —la espera está puesta a mano en diez
+minutos—, que es por donde conviene empezar a mirar.

@@ -138,6 +138,8 @@ void PuentePowerShell::parar() {
     }
     m_proceso.reset();
 
+    m_estrenada = false;
+    m_calentando = 0;
     if (m_listo) {
         m_listo = false;
         emit listoCambio(false);
@@ -186,6 +188,17 @@ void PuentePowerShell::procesarLinea(const QByteArray& cruda) {
 
     const QJsonObject o = doc.object();
     const QString clase = o.value(QStringLiteral("clase")).toString();
+
+    // Lo que conteste el estreno no sale de aqui: nadie lo pidio.
+    if (m_calentando != 0 && o.contains(QStringLiteral("id"))
+        && static_cast<qint64>(o.value(QStringLiteral("id")).toDouble())
+               == m_calentando) {
+        if (clase == QLatin1String("fin")) {
+            m_calentando = 0;
+            m_estrenada = true;
+        }
+        return;
+    }
 
     if (clase == QLatin1String("listo")) {
         m_listo = true;
@@ -256,6 +269,28 @@ qint64 PuentePowerShell::ejecutar(const QString& texto) {
     m_proceso->write(QJsonDocument(o).toJson(QJsonDocument::Compact));
     m_proceso->write("\n");
     return id;
+}
+
+// Estrenar la sesion, sin que se note.
+//
+// **No toca `m_corriendo`** a proposito: para todo lo demas la sesion sigue
+// libre. Si mientras se estrena llega un comando de verdad, el puente los hace
+// en orden y el de verdad sale el segundo, que es el barato.
+void PuentePowerShell::calentar() {
+    if (m_estrenada || m_calentando != 0) return;
+    if (!enMarcha() || !m_listo) return;
+
+    m_calentando = m_siguienteId++;
+
+    QJsonObject o;
+    o.insert(QStringLiteral("orden"), QStringLiteral("ejecutar"));
+    o.insert(QStringLiteral("id"), static_cast<double>(m_calentando));
+    // Lo mas barato que se puede pedir y que no deja nada detras: ni escribe,
+    // ni lee, ni cambia de carpeta.
+    o.insert(QStringLiteral("texto"), QStringLiteral("$null"));
+
+    m_proceso->write(QJsonDocument(o).toJson(QJsonDocument::Compact));
+    m_proceso->write("\n");
 }
 
 void PuentePowerShell::cancelar(qint64 id) {

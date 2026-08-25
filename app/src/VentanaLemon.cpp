@@ -67,6 +67,9 @@ VentanaLemon::VentanaLemon(Indice* indice, ProveedorIconos* iconos,
     setAttribute(Qt::WA_TranslucentBackground);
     setFocusPolicy(Qt::StrongFocus);
     setFixedSize(medida::ventanaAncho, medida::ventanaAlto);
+    // Por si nadie aplica lo guardado —el binario de pruebas y el banco montan
+    // ventanas por su cuenta—: asi `LEMON_MONITOR` vale igual.
+    establecerMonitor(QString());
     setMouseTracking(true);
 
     crearContenido(indice, iconos, miniaturas);
@@ -843,7 +846,24 @@ void VentanaLemon::establecerTransparencia(bool con) {
 }
 
 void VentanaLemon::establecerMonitor(const QString& donde) {
-    m_monitor = donde.isEmpty() ? QStringLiteral("cursor") : donde;
+    // **`LEMON_MONITOR` manda sobre lo guardado.**
+    //
+    // No es una preferencia: es para las pruebas. La ventana de prueba aparece
+    // de verdad, y con «cursor» —que es lo de fabrica— aparece justo encima de
+    // donde esta trabajando quien lanzo la suite. Un clic suyo se lleva el foco
+    // a mitad de un caso y la suite oscila sin que nada este mal.
+    //
+    // Lo miraba solo la herramienta de casos, escribiendo el ajuste en la
+    // carpeta de datos del Lemon de prueba. Eso dejaba fuera **todo lo demas**:
+    // el binario de pruebas unitarias y el banco montan sus propias ventanas sin
+    // pasar por ahi, y seguian saliendo donde el puntero. Puesto aqui lo ve
+    // cualquier proceso que abra una ventana, que es lo que hacia falta.
+    static const QString impuesto =
+        QString::fromLocal8Bit(qgetenv("LEMON_MONITOR")).trimmed();
+
+    m_monitor = !impuesto.isEmpty()  ? impuesto
+                : donde.isEmpty()    ? QStringLiteral("cursor")
+                                     : donde;
     if (isVisible()) colocarEnPantalla();
 }
 

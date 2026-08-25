@@ -33,6 +33,11 @@
 #include "Banco.h"
 #include "lemon/Conexiones.h"
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <psapi.h>
+#endif
+
 namespace lemon {
 namespace {
 
@@ -169,9 +174,13 @@ QList<Medicion> elModuloDelPuente() {
 
     const QDir junto(QCoreApplication::applicationDirPath());
     QString exe;
+    // Tres alturas porque hay tres sitios desde los que se llama: la ventana
+    // —`bin\lemon.exe`—, la consola —`bin\cli\lemon.exe`, que vive un piso mas
+    // abajo porque se llama igual que la ventana— y las pruebas.
     for (const QString& donde :
          {junto.filePath(QStringLiteral("../psbridge/lemon-psbridge.exe")),
-          junto.filePath(QStringLiteral("../../psbridge/lemon-psbridge.exe"))})
+          junto.filePath(QStringLiteral("../../psbridge/lemon-psbridge.exe")),
+          junto.filePath(QStringLiteral("../../../psbridge/lemon-psbridge.exe"))})
         if (QFileInfo::exists(donde)) exe = QDir::cleanPath(donde);
 
     if (exe.isEmpty()) {
@@ -180,20 +189,127 @@ QList<Medicion> elModuloDelPuente() {
         return fuera;
     }
 
+    // Esperar a que salga una linea con esa clase. El puente habla NDJSON: una
+    // linea, un mensaje.
+    const auto esperarClase = [](QProcess& p, const char* clase, int topeMs) {
+        const QByteArray marca = QByteArray("\"clase\":\"") + clase + '"';
+        QByteArray traido;
+        QElapsedTimer reloj;
+        reloj.start();
+        while (reloj.elapsed() < topeMs) {
+            if (!p.waitForReadyRead(topeMs)) break;
+            traido += p.readAllStandardOutput();
+            if (traido.contains(marca)) return true;
+        }
+        return false;
+    };
+
+    // -- lo que se paga por levantarla ---------------------------------------
+    //
+    // Hasta que el puente dice «listo», que es cuando ya se le puede escribir.
+    // **Esto es lo unico adelantable**: si se levanta mientras Lemon no hace
+    // nada, quien escribe el primer comando no lo espera.
     fuera.append(Banco::medirCifra(
-        modulo, QStringLiteral("arranque de la sesion"), QStringLiteral("ms"),
-        [exe] {
+        modulo, QStringLiteral("arranque hasta listo"), QStringLiteral("ms"),
+        [exe, esperarClase] {
             QElapsedTimer reloj;
             reloj.start();
             QProcess p;
             p.start(exe, {});
             if (!p.waitForStarted(10000)) return 0.0;
-            p.write("{\"do\":\"run\",\"command\":\"1+1\"}\n");
+            const bool listo = esperarClase(p, "listo", 30000);
+            const double ms = double(reloj.nsecsElapsed()) / 1e6;
+            p.write("{\"orden\":\"salir\"}\n");
             p.closeWriteChannel();
-            p.waitForFinished(30000);
-            return double(reloj.nsecsElapsed()) / 1e6;
+            if (!p.waitForFinished(5000)) p.kill();
+            return listo ? ms : 0.0;
         },
         3));
+
+    // -- y lo que cuesta un comando con la sesion ya en pie ------------------
+    //
+    // **Esto no se puede adelantar**: es lo que espera de verdad quien pulsa
+    // Enter una vez que el arranque esta pagado. Sin esta cifra no se sabe si
+    // adelantar el arranque arregla algo o solo lo mueve de sitio.
+    fuera.append(Banco::medirCifra(
+        modulo, QStringLiteral("un comando con la sesion en pie"),
+        QStringLiteral("ms"),
+        [exe, esperarClase] {
+            QProcess p;
+            p.start(exe, {});
+            if (!p.waitForStarted(10000)) return 0.0;
+            if (!esperarClase(p, "listo", 30000)) return 0.0;
+
+            QElapsedTimer reloj;
+            reloj.start();
+            p.write("{\"orden\":\"ejecutar\",\"id\":1,\"texto\":\"1+1\"}\n");
+            const bool fin = esperarClase(p, "fin", 30000);
+            const double ms = double(reloj.nsecsElapsed()) / 1e6;
+
+            p.write("{\"orden\":\"salir\"}\n");
+            p.closeWriteChannel();
+            if (!p.waitForFinished(5000)) p.kill();
+            return fin ? ms : 0.0;
+        },
+        3));
+
+    // -- y el segundo comando, con la sesion ya estrenada --------------------
+    //
+    // Si el primero cuesta y el segundo no, lo que cuesta no es ejecutar sino
+    // estrenar: y eso tambien se puede pagar en reposo, con un comando de
+    // calentamiento que nadie ve. Si cuestan los dos, adelantar no arregla nada
+    // y lo que hay que mirar es otra cosa.
+    fuera.append(Banco::medirCifra(
+        modulo, QStringLiteral("el segundo comando"), QStringLiteral("ms"),
+        [exe, esperarClase] {
+            QProcess p;
+            p.start(exe, {});
+            if (!p.waitForStarted(10000)) return 0.0;
+            if (!esperarClase(p, "listo", 30000)) return 0.0;
+            p.write("{\"orden\":\"ejecutar\",\"id\":1,\"texto\":\"1+1\"}\n");
+            if (!esperarClase(p, "fin", 30000)) return 0.0;
+
+            QElapsedTimer reloj;
+            reloj.start();
+            p.write("{\"orden\":\"ejecutar\",\"id\":2,\"texto\":\"1+1\"}\n");
+            const bool fin = esperarClase(p, "fin", 30000);
+            const double ms = double(reloj.nsecsElapsed()) / 1e6;
+
+            p.write("{\"orden\":\"salir\"}\n");
+            p.closeWriteChannel();
+            if (!p.waitForFinished(5000)) p.kill();
+            return fin ? ms : 0.0;
+        },
+        3));
+
+    // -- lo que ocupa la sesion en reposo ------------------------------------
+    //
+    // Adelantar el arranque se paga en memoria: un proceso de .NET esperando
+    // mientras Lemon no hace nada. Sin esta cifra no se puede decidir.
+    fuera.append(Banco::medirCifra(
+        modulo, QStringLiteral("lo que ocupa en reposo"), QStringLiteral("MB"),
+        [exe, esperarClase] {
+            QProcess p;
+            p.start(exe, {});
+            if (!p.waitForStarted(10000)) return 0.0;
+            if (!esperarClase(p, "listo", 30000)) return 0.0;
+
+            double mb = 0.0;
+#ifdef Q_OS_WIN
+            if (HANDLE h = ::OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
+                                         FALSE, DWORD(p.processId()))) {
+                PROCESS_MEMORY_COUNTERS pmc = {};
+                if (::GetProcessMemoryInfo(h, &pmc, sizeof(pmc)))
+                    mb = double(pmc.WorkingSetSize) / (1024.0 * 1024.0);
+                ::CloseHandle(h);
+            }
+#endif
+            p.write("{\"orden\":\"salir\"}\n");
+            p.closeWriteChannel();
+            if (!p.waitForFinished(5000)) p.kill();
+            return mb;
+        },
+        1));
 
     return fuera;
 }

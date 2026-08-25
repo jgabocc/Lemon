@@ -509,7 +509,19 @@ CREATE TABLE IF NOT EXISTS entradas (
 -- Medido con 100 000 filas: costaba 26,6 MB por millon de elementos y hacia el
 -- alta el doble de lenta (844 -> 1684 ms). Y el diario de cambios da altas a
 -- punados.
-CREATE INDEX IF NOT EXISTS idx_entradas_ext    ON entradas(extension);
+-- **El de la extension se quito en la fase R.**
+--
+-- No lo consultaba nadie: la extension se lee y se escribe, pero ninguna
+-- consulta filtra por ella —el filtro por tipo de archivo se hace sobre lo ya
+-- traido, no en SQL—. Un indice que nadie consulta no acelera nada y se paga en
+-- cada alta, que es justo lo que este bloque ya cuenta del de `nombre_plegado`.
+--
+-- Medido antes y despues, con `lemon bench run indice`. La cifra esta en
+-- `PROGRESS.md`.
+--
+-- El `DROP` es para los indices que ya existen: `CREATE ... IF NOT EXISTS` no
+-- quita nada, y sin esto quien ya tenia Lemon seguiria pagandolo para siempre.
+DROP INDEX IF EXISTS idx_entradas_ext;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_entradas_ref ON entradas(volumen, ref);
 CREATE INDEX IF NOT EXISTS idx_entradas_padre  ON entradas(volumen, ref_padre);
 -- Buscar algo por su ruta exacta.

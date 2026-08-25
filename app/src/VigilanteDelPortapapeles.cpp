@@ -6,6 +6,11 @@
 #include "lemon/RegistroDeAcciones.h"
 
 #include <QApplication>
+#include <QtConcurrent>
+#include <QFutureWatcher>
+#include <QEventLoop>
+#include <QElapsedTimer>
+#include <QCoreApplication>
 #include <QClipboard>
 #include <QMimeData>
 
@@ -147,27 +152,69 @@ void VigilanteDelPortapapeles::alCambiarElPortapapeles() {
     // sería contestarle que sí. La regla 7 no admite matices.
     if (esReservado()) return;
 
-    // ── el cruce con la fase F: una credencial resuelta no entra ────────
+    // ── y lo caro, **fuera del hilo de la ventana** ──────────────────
     //
-    // Copiar un trozo de la respuesta de una API es normal, y una respuesta es
-    // de los sitios donde más probable es que haya un token dentro. Si lo que se
-    // va a guardar **es** el valor de una credencial del Almacén, no entra: ni
-    // se encola, ni se apunta, ni se resume.
+    // Mirar los patrones cuesta en proporción a lo copiado **y a cuántos
+    // patrones tenga puestos la empresa**: medido, un milisegundo por patrón y
+    // mega. Con treinta patrones propios y diez megas copiados son casi cuatro
+    // décimas de ventana congelada, y eso corre en **cada copia**.
     //
-    // Solo se miran las credenciales que Lemon conoce por su nombre —las de las
-    // peticiones guardadas y las de las conexiones—, no el Almacén entero: leer
-    // todas las contraseñas del equipo en cada copia sería peor que el problema
-    // que resuelve.
+    // La regla 3 dice que lo que tarda va fuera. Aquí no hace falta otro proceso
+    // —mandar lo copiado por una tubería sería darle otra puerta a lo que las
+    // reglas 6 y 7 protegen—: basta con otro hilo, que no lo saca de este
+    // proceso y no lo escribe en ningún sitio.
+    //
+    // **Y nada entra hasta que vuelve.** El énfasis sigue siendo impedir, no
+    // anotar: lo que se bloquea no llega a ninguna estructura de Lemon, y lo que
+    // pasa se encola cuando ya se sabe que pasa.
+    const quint64 esta = ++m_cual;
+    ++m_mirando;
+
+    auto* elQueMira = new QFutureWatcher<LoQueSalio>(this);
+    connect(elQueMira, &QFutureWatcher<LoQueSalio>::finished, this,
+            [this, elQueMira, texto, esta] {
+                const LoQueSalio salio = elQueMira->result();
+                elQueMira->deleteLater();
+                --m_mirando;
+
+                // Si mientras se miraba llegó otra copia, esta ya no vale:
+                // encolarla pondría en la lista algo que ya no está en el
+                // portapapeles.
+                if (esta != m_cual) return;
+                conLoQueSalio(texto, salio);
+            });
+    elQueMira->setFuture(QtConcurrent::run(
+        [this, texto] { return mirarLoQueCuesta(texto); }));
+}
+
+// Lo caro, en el hilo que sea. **No toca nada de Lemon**: mira y contesta.
+VigilanteDelPortapapeles::LoQueSalio VigilanteDelPortapapeles::mirarLoQueCuesta(
+    const QString& texto) const {
+    LoQueSalio salio;
+
+    // El cruce con la fase F: una credencial resuelta no entra. Copiar un trozo
+    // de la respuesta de una API es normal, y una respuesta es de los sitios
+    // donde más probable es que haya un token dentro.
     if (llevaUnaCredencial(texto)) {
+        salio.esUnaCredencial = true;
+        return salio;
+    }
+    salio.reconocido = m_patrones.queReconoce(texto);
+    return salio;
+}
+
+// Y esto ya de vuelta, en el hilo de la ventana: aquí es donde se toca la cola y
+// el registro, que son de este hilo y de nadie más.
+void VigilanteDelPortapapeles::conLoQueSalio(const QString& texto,
+                                             const LoQueSalio& salio) {
+    if (salio.esUnaCredencial) {
+        // Ni se encola, ni se apunta, ni se resume: apuntar que existió sería
+        // contestarle que sí a quien dijo que eso no existe para nadie.
         emit seBloqueo();
         return;
     }
 
-    // Los patrones, **antes de encolar y en memoria**.
-    //
-    // El énfasis es impedir, no anotar: la auditoría llega tarde y Lemon está en
-    // el camino. Lo que se bloquea no llega a ninguna estructura de Lemon.
-    const QString reconocido = m_patrones.queReconoce(texto);
+    const QString reconocido = salio.reconocido;
     if (!reconocido.isEmpty()) {
         if (m_auditar) {
             RegistroDeAcciones::DelPortapapeles suyo;
@@ -193,6 +240,29 @@ void VigilanteDelPortapapeles::alCambiarElPortapapeles() {
     }
 
     m_donde.anadir(texto);
+}
+
+// Esperar a que acabe de mirar. **Solo para pruebas.**
+//
+// En la ventana nadie espera —de eso va este cambio—, pero una prueba que mire
+// la cola justo después de copiar estaría mirando el estado de antes.
+bool VigilanteDelPortapapeles::esperarAQueAcabe(int topeMs) {
+    QElapsedTimer reloj;
+    reloj.start();
+
+    // **Primero se deja llegar el aviso.**
+    //
+    // En Windows, `dataChanged` viene por un mensaje de ventana: no llega en el
+    // momento de copiar, llega cuando alguien atiende la cola. Sin este
+    // respiro, esperar «a que acabe» volvia enseguida porque todavia no habia
+    // empezado nada, y la prueba miraba la cola vacia y se lo creia.
+    const quint64 elDeAntes = m_cual;
+    while (m_cual == elDeAntes && m_mirando == 0 && reloj.elapsed() < 500)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+
+    while (m_mirando > 0 && reloj.elapsed() < topeMs)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    return m_mirando == 0;
 }
 
 }  // namespace lemon

@@ -35,6 +35,8 @@ private slots:
     void laCarpetaDeLaSesionSeSigue();
     void seDibujaLaSesion();
     void copiarLaSalidaEsInmediato();
+    void estrenarLaSesionNoSalePorNingunLado();
+    void estrenarlaHaceQueElPrimerComandoSeaBarato();
 
 private:
     // Espera a que la sesión esté lista. Devuelve false si no hay puente.
@@ -103,6 +105,78 @@ QStringList PruebaPuente::correr(PuentePowerShell& puente, const QString& texto,
     disconnect(c2);
     if (codigoFuera) *codigoFuera = codigo;
     return salida;
+}
+
+// ── estrenar la sesion ──────────────────────────────────
+
+// **Nadie lo pidio, asi que nadie lo ve.**
+//
+// El estreno manda un comando de verdad por la tuberia, y si lo que conteste
+// saliera por las mismas señales que un comando del usuario, apareceria una
+// linea en blanco en la ventana de comandos que nadie escribio. Tampoco puede
+// entrar en el historial: `calentar` no pasa por donde se recuerda.
+void PruebaPuente::estrenarLaSesionNoSalePorNingunLado() {
+    PuentePowerShell puente;
+    if (!levantar(puente)) QSKIP("no hay puente de comandos publicado");
+
+    int lineas = 0;
+    int finales = 0;
+    connect(&puente, &PuentePowerShell::linea, &puente,
+            [&](qint64, Flujo, const QString&) { ++lineas; });
+    connect(&puente, &PuentePowerShell::termino, &puente,
+            [&](qint64, int, qint64, bool) { ++finales; });
+
+    QVERIFY(!puente.estrenada());
+    puente.calentar();
+    // Y llamarlo otra vez no manda nada mas.
+    puente.calentar();
+
+    // El estreno acaba —por dentro— pero no asoma por ninguna señal.
+    QVERIFY(QTest::qWaitFor([&] { return puente.estrenada(); }, 30000));
+    QVERIFY(!QTest::qWaitFor([&] { return lineas > 0 || finales > 0; }, 2000));
+    QCOMPARE(lineas, 0);
+    QCOMPARE(finales, 0);
+
+    // Para todo lo demas la sesion sigue libre: el estreno no ocupa el sitio de
+    // un comando de verdad.
+    QVERIFY(!puente.hayAlgoCorriendo());
+    QVERIFY(puente.historial().isEmpty());
+
+    // Y despues del estreno la sesion sigue sirviendo.
+    int codigo = -1;
+    const QStringList salio = correr(puente, QStringLiteral("2+3"), &codigo);
+    QCOMPARE(codigo, 0);
+    QVERIFY(salio.join(QLatin1Char(' ')).contains(QStringLiteral("5")));
+}
+
+// Y lo que motivo todo esto: **lo que cuesta no es ejecutar, es estrenar**.
+//
+// Medido en el banco, levantar la sesion son 289 ms y el primer comando otros
+// 266, mientras que el segundo son 2,57. Aqui no se mide velocidad —eso es del
+// banco, y una prueba con reloj en una maquina cargada miente—: se comprueba lo
+// que se apoya en esa medida, que **despues del estreno un comando ya no paga
+// el estreno**.
+void PruebaPuente::estrenarlaHaceQueElPrimerComandoSeaBarato() {
+    PuentePowerShell puente;
+    if (!levantar(puente)) QSKIP("no hay puente de comandos publicado");
+
+    puente.calentar();
+    QVERIFY(QTest::qWaitFor([&] { return puente.estrenada(); }, 30000));
+
+    QElapsedTimer reloj;
+    reloj.start();
+    int codigo = -1;
+    (void)correr(puente, QStringLiteral("$null"), &codigo);
+    const qint64 conEstreno = reloj.elapsed();
+    QCOMPARE(codigo, 0);
+
+    // Un tope flojo a proposito: en una maquina cargada esto puede tardar, y
+    // una prueba que se pone roja por eso no sirve. Lo que caza es que el
+    // estreno **no haya pasado** —ahi son cientos de milisegundos, no decenas—.
+    QVERIFY2(conEstreno < 200,
+             qPrintable(QStringLiteral("con la sesion estrenada un comando "
+                                       "tardo %1 ms")
+                            .arg(conEstreno)));
 }
 
 // ── el historial, que no necesita puente ────────────────────────────────────

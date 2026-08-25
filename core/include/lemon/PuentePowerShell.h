@@ -79,6 +79,21 @@ public:
     // Corta lo que esté corriendo. La sesión sigue viva.
     void cancelar(qint64 id);
 
+    // ── estrenar la sesión sin que se note ───────────────────────────────
+    //
+    // Medido: levantar la sesión son 289 ms y **el primer comando otros 266**,
+    // mientras que el segundo son 2,57. Lo que cuesta no es ejecutar, es
+    // estrenar; y eso se puede pagar mientras Lemon no hace nada.
+    //
+    // Manda un comando que no sale por ningún lado: ni a la ventana, ni al
+    // historial, ni al registro de la empresa. Solo estrena. Llamarlo dos veces
+    // no hace nada la segunda.
+    void calentar();
+    // Ya paso el estreno: de aqui en adelante un comando cuesta lo que cuesta
+    // el comando. **Es «hecho», no «mandado»**: entre una cosa y otra estan los
+    // 266 ms que este mecanismo existe para pagar antes de tiempo.
+    bool estrenada() const { return m_estrenada; }
+
     bool hayAlgoCorriendo() const { return m_corriendo != 0; }
     qint64 loQueCorre() const { return m_corriendo; }
 
@@ -112,6 +127,10 @@ private:
     std::unique_ptr<QProcess> m_proceso;
     QByteArray m_pendiente;
     bool m_listo = false;
+    // El comando de estreno, para tragarse lo que conteste: nadie lo pidió, así
+    // que nadie tiene que verlo.
+    qint64 m_calentando = 0;
+    bool m_estrenada = false;
     qint64 m_siguienteId = 1;
     qint64 m_corriendo = 0;
     QString m_carpeta;

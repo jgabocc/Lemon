@@ -340,6 +340,18 @@ private:
         explicit Cosecha(size_t tope);
         void anadir(const Candidato& c, bool esCarpeta);
 
+        // Contar una coincidencia **sin guardarla**.
+        //
+        // El pie dice cuantas hay en total, no cuantas caben en pantalla, asi
+        // que lo que no puede entrar en los mejores hay que contarlo igual.
+        void soloContar(bool esCarpeta) {
+            if (esCarpeta) ++m_carpetas; else ++m_archivos;
+        }
+        bool lleno() const { return m_mejores.size() >= m_tope; }
+        // El peor de los guardados, que es con el unico que hay que comparar.
+        // Solo vale si esta lleno.
+        int peor() const { return m_mejores.front().preliminar; }
+
         int carpetas() const { return m_carpetas; }
         int archivos() const { return m_archivos; }
         int total() const { return m_carpetas + m_archivos; }
@@ -357,6 +369,58 @@ private:
 
     quint32 indiceDeCarpeta(const QByteArray& plegada);
     void recontarBytes();
+
+    // ── los cajones, como los de una farmacia ───────────────────
+    //
+    // Buscar recorria el bloque de nombres **entero en cada tecla**: catorce
+    // megas y medio con setecientos mil archivos, escribieras lo que
+    // escribieras. Y cuanto mas disco, mas recorrido —la cifra crecia con el
+    // equipo del que la usa, que es la peor forma de crecer—.
+    //
+    // Un cajon por cada trozo de tres letras, y dentro los numeros de las
+    // filas que lo llevan **en cualquier sitio del nombre**, no solo al
+    // principio: Lemon busca por dentro, y un cajon por prefijo no encontraria
+    // `la-garita.txt` al escribir `gar`. Escribir tres letras o mas deja de
+    // recorrer el bloque y va derecho al cajon.
+    //
+    // Los numeros van **en diferencia y en varint**: dentro de un cajon las
+    // filas suben, y la diferencia entre dos seguidas casi siempre cabe en un
+    // byte. En crudo serian cuatro bytes cada una y cuarenta y nueve megas.
+    //
+    // `ultima` es la ultima fila apuntada: sirve de base para la diferencia y,
+    // de paso, para no apuntar dos veces el nombre que lleva el mismo trozo
+    // repetido —saldria repetido al buscar—.
+    struct Cajon {
+        QByteArray apuntes;
+        quint32 ultima = 0;
+        quint32 cuantas = 0;
+    };
+    // De donde cae la aguja dentro de un nombre a un candidato puntuado.
+    // Lo usan los dos caminos —el cajon y el recorrido entero— y por eso vive
+    // aqui: dos copias de esto se separarian a la primera.
+    Candidato candidatoDe(size_t fila, qsizetype pos, int nAguja,
+                          char32_t primeraDeLaAguja) const;
+
+    // Apuntar un texto en sus cajones, y rehacerlos todos de cero.
+    //
+    // Sirve igual para los nombres y para las carpetas: lo unico que cambia es
+    // en que juego de cajones se apunta y que numero se guarda.
+    static void apuntarEnCajones(QHash<quint32, Cajon>* donde, quint32 cual,
+                                 const char* texto, int largo);
+    void rehacerLosCajones();
+    // El cajon mas chico de los que lo escrito obliga a mirar. Devuelve nulo si
+    // no se puede usar —menos de tres letras—, y pone `nada` cuando alguno de
+    // los trozos no lo lleva nadie, que es una respuesta y no un fallo.
+    static const Cajon* cajonMasChico(const QHash<quint32, Cajon>& donde,
+                                      const QByteArray& aguja, bool* nada);
+    // Lo mismo para un patron con comodines: un nombre que encaje tiene que
+    // llevar **todos** los trozos literales del patron, asi que sus cajones
+    // valen igual. `*.exe` lleva `.exe`, y ese cajon es el de los ejecutables.
+    const Cajon* cajonDeUnPatron(const QByteArray& plegado, bool* nada) const;
+    // Atender una consulta por los cajones. Devuelve `false` si no se puede
+    // —menos de tres letras— y hay que recorrer el bloque entero.
+    bool porLosCajones(const QByteArray& aguja, Cosecha* cosecha,
+                       std::vector<bool>* yaVistas) const;
 
     void reunirPorNombre(const QByteArray& aguja, Cosecha* cosecha,
                          std::vector<bool>* yaVistas) const;
@@ -393,6 +457,13 @@ private:
     bool m_sucio = false;
     std::vector<Tramo> m_tramosCarpeta;
     std::vector<Fila> m_filas;
+
+    QHash<quint32, Cajon> m_cajones;
+    // Los mismos cajones para el bloque de carpetas. Medido: recorrerlo era el
+    // 73 % de lo que tardaba `garita` una vez arreglados los nombres. Ocupa
+    // mucho menos porque las carpetas van sin repetir.
+    QHash<quint32, Cajon> m_cajonesCarpeta;
+
 };
 
 }  // namespace lemon

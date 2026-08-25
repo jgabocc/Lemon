@@ -828,6 +828,17 @@ void AplicacionLemon::alEscribir(const QString& texto) {
     if (esUnComando(texto, &comando)) {
         m_ventana->establecerModo(VentanaLemon::Modo::VistaPrevia);
         m_ventana->comandos()->mostrarVistaPrevia(comando);
+        // ── y se estrena la sesión mientras se termina de escribir ─────
+        //
+        // Medido: levantar la sesión son 289 ms y el primer comando otros 266,
+        // pero el segundo son 2,57. Lo que se pagaba al pulsar Enter no era
+        // ejecutar, era estrenar.
+        //
+        // El prefijo ya dice a qué se viene, y entre el prefijo y el Enter hay
+        // segundos en los que Lemon no hace nada: ahí cabe de sobra. Quien no
+        // escribe comandos nunca levanta el puente y no paga los 68 MB que
+        // ocupa en reposo.
+        prepararElPuente();
         return;
     }
 
@@ -887,6 +898,27 @@ void AplicacionLemon::asegurarElPuente() {
             [this](const QString& t) { decirEnLaVentana(t); });
 
     m_puente->arrancar();
+}
+
+// Levantar el puente y estrenarlo, sin que nadie espere.
+//
+// No bloquea: `arrancar` solo espera a que el proceso exista, y el estreno se
+// manda en cuanto la sesión avisa de que está lista. Si no llega a tiempo no
+// pasa nada —se paga al pulsar Enter, como antes—.
+void AplicacionLemon::prepararElPuente() {
+    if (!m_ajustes.activo(QStringLiteral("ps.enabled"))) return;
+    asegurarElPuente();
+    if (!m_puente) return;
+
+    if (m_puente->listo()) {
+        m_puente->calentar();
+        return;
+    }
+    // Todavía no está en pie: se estrena en cuanto lo esté.
+    connect(m_puente.get(), &PuentePowerShell::listoCambio, this,
+            [this](bool listo) {
+                if (listo && m_puente) m_puente->calentar();
+            });
 }
 
 void AplicacionLemon::lanzarElComando(const QString& comando) {

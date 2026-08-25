@@ -55,6 +55,7 @@ private slots:
     void separaAplicacionesCarpetasYArchivos();
     void puedeMostrarPrimeroLasAplicaciones();
     void limitaYCuenta();
+    void cuentaBienCuandoNoCabenTodos();
     void ordenAlternativo();
     void sinTextoEnsenaFavoritosYRecientes();
     void soloFavoritos();
@@ -292,6 +293,53 @@ void PruebaBuscador::limitaYCuenta() {
     QCOMPARE(r.totalCarpetas, 1);
     QCOMPARE(r.totalAplicaciones, 1);
     QCOMPARE(r.total(), 7);
+}
+
+// El recuento del pie sigue siendo el de **todas** aunque no quepan.
+//
+// Buscar una letra casa con casi todo el disco y de todo eso se ensenan
+// cuarenta. Para no construir seiscientos mil candidatos que se van a tirar, lo
+// que no puede entrar se descarta con una cota barata —la clase manda de largo y
+// el resto no pasa de cuarenta puntos— sin llegar a medirle la ruta.
+//
+// Pero **se cuenta igual**, porque el pie dice cuantas hay, no cuantas caben. Esa
+// rama solo corre cuando el monticulo se llena, y el monticulo son doscientos:
+// con el corpus normal de estas pruebas no se llega y no se probaria nada. Por
+// eso aqui se meten seiscientos a mano.
+void PruebaBuscador::cuentaBienCuandoNoCabenTodos() {
+    constexpr int kCuantos = 600;
+    QVERIFY(m_indice.comenzarLote());
+    anadir(m_indice, QStringLiteral("D:\hondonada"), true, -1, 89999);
+    for (int i = 0; i < kCuantos; ++i)
+        anadir(m_indice,
+               QStringLiteral("D:\hondonada\pieza-%1.bin")
+                   .arg(i, 4, 10, QLatin1Char('0')),
+               false, KB, 90000 + quint64(i));
+    QVERIFY(m_indice.terminarLote());
+    QVERIFY(m_buscador->recargar());
+
+    Consulta c;
+    c.texto = QStringLiteral("pieza");
+    c.limite = 10;
+    const Resultados r = m_buscador->buscar(c);
+
+    const Grupo* archivos = grupoDe(r, ClaseGrupo::Archivos);
+    QVERIFY(archivos != nullptr);
+    QCOMPARE(archivos->filas.size(), 10);
+    // Y este es el numero que se ensena: los seiscientos, no los diez.
+    QCOMPARE(r.totalArchivos, kCuantos);
+
+    // Lo mismo con una sola letra, que es el caso que motivo la cota: no hay
+    // cajon de tres letras y se recorre el bloque entero.
+    Consulta una;
+    una.texto = QStringLiteral("z");
+    una.limite = 10;
+    const Resultados sola = m_buscador->buscar(una);
+    // "hondonada" no lleva z y "pieza" si: los seiscientos, ni uno menos.
+    QVERIFY2(sola.totalArchivos >= kCuantos,
+             qPrintable(QStringLiteral("conto %1 y son al menos %2")
+                            .arg(sola.totalArchivos)
+                            .arg(kCuantos)));
 }
 
 void PruebaBuscador::ordenAlternativo() {

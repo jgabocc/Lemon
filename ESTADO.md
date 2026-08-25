@@ -239,6 +239,47 @@ fallos que se notaban al usarlo.
 | Enterarse de que un archivo cambió por dentro | nunca | **medio minuto** |
 | Elegir destino con 2 000 programas | 60 ms | **19 ms** |
 
+### Y lo que midió la fase R, con el banco por motor
+
+Los de arriba se arreglaron mirando lo que se notaba. La fase R hizo lo contrario:
+primero un banco que mide por motor —tiempo, CPU y memoria, mediana y peor, nunca
+media— y después **nada se tocó sin medir antes y después**. Lo que no mejoró se
+revirtió, y está escrito en `PROGRESS.md` con lo que costó averiguarlo.
+
+| | antes | ahora | |
+|---|---|---|---|
+| Buscar `garita` sobre 700 000 | 14,64 ms | **3,14 ms** | −79 % |
+| Buscar `*.jpg` sobre 700 000 | 8,85 ms | **1,50 ms** | −83 % |
+| Buscar `e` sobre 700 000 | 23,79 ms | **19,75 ms** | −17 % |
+| Alta en lote de 100 000 | 771,51 ms | **623,07 ms** | −19 % |
+| Tamaño por millón de entradas | 281,50 MB | **267,97 MB** | −5 % |
+| El primer comando de PowerShell | ~553 ms | **~3 ms** | se paga al escribir |
+
+**Cómo se consiguió, en una línea cada uno:**
+
+- **Buscar va por cajones.** Un cajón por cada trozo de tres letras, y dentro los
+  nombres que lo llevan **en cualquier sitio** —no solo al principio: Lemon busca
+  por dentro—. Escribir tres letras o más deja de recorrer los 14,5 MB de
+  nombres. Cuesta 42 MB de memoria. Los comodines usan el mismo cajón: `*.exe`
+  lleva `.exe`, y ese cajón son los ejecutables, no el disco.
+- **Y no se arma lo que nadie va a ver.** Una letra casa con tres de cada cuatro
+  archivos y se enseñan cuarenta. Lo que no puede entrar se descarta con una cota
+  barata, sin medirle la ruta. **Se cuenta igual**: el pie dice cuántas hay, no
+  cuántas caben.
+- **Mirar los patrones salió del hilo de la ventana.** No se hizo más rápido
+  —cuesta un milisegundo por patrón y mega, medido—: se movió. La ventana latió
+  37 veces mientras miraba 4 MB con 36 patrones.
+- **Se quitó un índice que nadie consultaba**, el de `extension`.
+- **La sesión de comandos se estrena mientras se escribe.** Lo que se pagaba al
+  pulsar Enter no era ejecutar —eso son 2,83 ms—, era estrenar. En cuanto aparece
+  el prefijo `>` ya se sabe a qué se viene, y hasta el Enter hay segundos de
+  sobra. Quien no escribe comandos nunca levanta el puente ni paga sus 68 MB.
+
+**Lo que sigue abierto, dicho claro.** Con **una sola letra** no hay trozo de tres
+y no hay cajón: `e` sigue recorriendo el bloque entero y sigue creciendo con el
+disco. Medido a dos tamaños, llegaría al límite de 30 ms alrededor del millón
+largo de entradas. Es el primero de la lista para cuando se vuelva por aquí.
+
 **Qué era cada uno**, porque el patrón se repite:
 
 - **`entradas` no tenía índice por ruta.** Cada resultado del contenido

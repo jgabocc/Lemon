@@ -36,6 +36,16 @@ public:
     // subiría solo hasta arriba cada vez que se usa.
     void loPusimosNosotros(const QString& texto);
 
+    // ── esperar a que acabe de mirar ─────────────────────────────
+    //
+    // Mirar los patrones ya no pasa en el hilo de la ventana, así que entre
+    // «se copió algo» y «está en la cola» hay un rato. Una prueba que compruebe
+    // la cola justo después de copiar comprobaría el estado de antes.
+    //
+    // Solo para pruebas: en la ventana nadie espera, que es de lo que va esto.
+    bool esperarAQueAcabe(int topeMs = 5000);
+    bool mirando() const { return m_mirando > 0; }
+
     // Los patrones que no deben entrar a la cola. **Se evalúan en memoria y
     // antes de encolar**: lo que se bloquea no llega a ninguna estructura de
     // Lemon, así que tampoco puede acabar en ningún sitio por accidente.
@@ -52,6 +62,22 @@ public:
     // ¿Lo que se va a guardar es el valor de una credencial que Lemon conoce?
     // Si lo es, **no entra en absoluto**: ni se encola, ni se apunta.
     bool llevaUnaCredencial(const QString& texto) const;
+
+    // Lo que se mira **fuera del hilo de la ventana**: los patrones y las
+    // credenciales. Devuelve el nombre de lo que reconoció, o vacío.
+    struct LoQueSalio {
+        QString reconocido;
+        bool esUnaCredencial = false;
+    };
+    LoQueSalio mirarLoQueCuesta(const QString& texto) const;
+    // Y lo que se hace con el resultado, ya de vuelta en el hilo de la ventana.
+    void conLoQueSalio(const QString& texto, const LoQueSalio& salio);
+
+    // Cuántas miradas hay en marcha, y cuál es la última: si mientras se mira
+    // una llega otra copia, la de antes ya no vale. Encolar la vieja pondría en
+    // la lista algo que ya no está en el portapapeles.
+    int m_mirando = 0;
+    quint64 m_cual = 0;
 
 signals:
     // Se bloqueó algo. Lemon lo dice **en el pie**, en lenguaje llano y **sin

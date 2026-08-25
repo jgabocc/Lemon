@@ -22,6 +22,7 @@
 
 #include "lemon/Ajustes.h"
 #include "OrdenesDeApi.h"
+#include "Banco.h"
 #include "OrdenesDelBanco.h"
 #include "OrdenesDeBase.h"
 #include "SinVentana.h"
@@ -433,6 +434,44 @@ int main(int argc, char** argv) {
     }
 
     Respuesta respuesta;
+
+    // ── el banco lo atiende la consola, y por eso es rapido ─────────────
+    //
+    // Iba por la tuberia como todo lo demas, y eso significaba que sin un Lemon
+    // abierto la consola **levantaba uno entero** para pedirle una medicion. Ese
+    // Lemon arranca escaneando el disco de verdad, asi que cada vuelta esperaba
+    // al arranque y ademas media con el indexador corriendo al lado: el propio
+    // banco avisaba de que el equipo estaba al 46 %.
+    //
+    // Aqui se atiende en este proceso, que no indexa nada. Solo se pasa a la
+    // ventana lo que la ventana tiene: los modulos que pintan, que aqui no estan
+    // registrados.
+    //
+    // **Solo con un modulo nombrado.** Sin nombrar hay que correrlos todos, y
+    // los que pintan —`ventana`, `iconos`— solo estan registrados alla: si esto
+    // contestara aqui, la linea base saldria sin ellos y sin decirlo, que es la
+    // peor forma de que falte algo.
+    if (orden.nombre == QLatin1String("bench")) {
+        const QString cual = orden.argumentos.value(1);
+        const bool loTengoYo = !cual.isEmpty() && Banco::modulos().contains(cual);
+
+        if (loTengoYo) {
+            respuesta = OrdenesDelBanco::atender(orden);
+            if (enJson) {
+                salidaNormal()
+                    << QString::fromUtf8(QJsonDocument(respuesta.aJson())
+                                             .toJson(QJsonDocument::Compact))
+                    << QLatin1Char('\n');
+                salidaNormal().flush();
+            } else if (!respuesta.texto.isEmpty()) {
+                (respuesta.bien() ? salidaNormal() : salidaDeErrores())
+                    << respuesta.texto << QLatin1Char('\n');
+                (respuesta.bien() ? salidaNormal() : salidaDeErrores()).flush();
+            }
+            return respuesta.codigo;
+        }
+    }
+
     if (!preguntarALemon(orden, &respuesta)) {
         if (!valeLevantarlo) {
             const QString ya = orden.nombre == QLatin1String("quit")

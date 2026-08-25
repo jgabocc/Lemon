@@ -6,6 +6,7 @@
 // letra, tres letras, una palabra, un comodin y una ruta.
 #include <QElapsedTimer>
 #include <QTemporaryDir>
+#include <QSet>
 #include <QtTest>
 
 #include <algorithm>
@@ -56,6 +57,8 @@ private slots:
     void buscarEsInstantaneo_data();
     void buscarEsInstantaneo();
     void elDiscoDeMentiraSeParaceAlDeVerdad();
+    void cuantosNombresCasanDeVerdad();
+    void loQueOcupanLosCajones();
     void laLatenciaCreceComoSeEspera();
 
 private:
@@ -183,6 +186,87 @@ void PruebaLatencia::buscarEsInstantaneo() {
 // Esta prueba compara la forma de lo generado con la del disco de verdad,
 // medida y anotada en `PROGRESS.md`, y **es la cifra que dice si lo demás vale
 // algo**.
+// ── fase R.2: cuantos nombres se miran, y cuantos harian falta ─────────
+//
+// **No mide tiempo**: cuenta. Lo que decide si buscar se puede arreglar cambiando
+// que se recorre es cuantos de los setecientos mil nombres casan de verdad con lo
+// que se escribe. Si casi todos casan, recorrerlos no sobra; si casan cuatro,
+// recorrerlos todos es el problema entero.
+//
+// Como no mide tiempo, vale aunque el equipo este cargado.
+void PruebaLatencia::cuantosNombresCasanDeVerdad() {
+    const QList<Entrada> disco = pruebas::generarDisco(700000);
+
+    struct Cual { const char* texto; };
+    const Cual cuales[] = {{"e"}, {"ga"}, {"gar"}, {"garita"}, {"plantilla"}};
+
+    qInfo("  sobre %lld nombres:", qint64(disco.size()));
+    for (const Cual& c : cuales) {
+        const QString aguja = QString::fromLatin1(c.texto);
+        qint64 casan = 0;
+        qint64 bytes = 0;
+        for (const Entrada& e : disco) {
+            bytes += e.nombre.size();
+            if (e.nombre.contains(aguja, Qt::CaseInsensitive)) ++casan;
+        }
+        qInfo("    \"%s\": casan %lld (%.2f %%) de %lld nombres, %lld bytes en total",
+              c.texto, casan, double(casan) / double(disco.size()) * 100.0,
+              qint64(disco.size()), bytes);
+    }
+}
+
+// ── fase R.2: los cajones, como en una farmacia ────────────────────
+//
+// **No mide tiempo**: cuenta, asi que vale aunque el equipo este cargado.
+//
+// La idea es un cajon por cada trozo de N letras, y dentro los nombres que lo
+// llevan. Al escribir se va al cajon en vez de recorrer el millon. Lo que hay
+// que saber antes de escribir una linea es **cuanto ocupa** y **cuanto descarta
+// de verdad**: un cajon que guarda el 30 % de los nombres no descarta nada.
+//
+// Ojo: el cajon no es «empieza por» sino «lleva dentro». Lemon busca por dentro
+// —`gar` encuentra `la-garita.txt`— y un cajon por prefijo no lo encontraria:
+// eso no seria optimizar, seria cambiar el producto.
+void PruebaLatencia::loQueOcupanLosCajones() {
+    const QList<Entrada> disco = pruebas::generarDisco(700000);
+
+    for (int largo : {2, 3, 4}) {
+        QHash<QByteArray, int> cajones;
+        qint64 apuntes = 0;
+
+        for (const Entrada& e : disco) {
+            const QByteArray n = e.nombre.toLower().toUtf8();
+            // Cada nombre entra en el cajon de cada trozo suyo, sin repetir: dos
+            // veces «ent» en un nombre es un solo apunte.
+            QSet<QByteArray> suyos;
+            for (int i = 0; i + largo <= n.size(); ++i)
+                suyos.insert(n.mid(i, largo));
+            for (const QByteArray& t : suyos) {
+                ++cajones[t];
+                ++apuntes;
+            }
+        }
+
+        // El cajon mas lleno es el que decide: si el peor guarda el 30 %, buscar
+        // por ahi sigue siendo recorrer el 30 %.
+        int elMasLleno = 0;
+        QByteArray cual;
+        for (auto it = cajones.constBegin(); it != cajones.constEnd(); ++it)
+            if (it.value() > elMasLleno) {
+                elMasLleno = it.value();
+                cual = it.key();
+            }
+
+        // Cuatro bytes por apunte es lo que ocupa el numero de fila.
+        const double mb = double(apuntes) * 4.0 / (1024.0 * 1024.0);
+        qInfo("  cajones de %d letras: %lld distintos, %lld apuntes, %.1f MB",
+              largo, qint64(cajones.size()), apuntes, mb);
+        qInfo("      el mas lleno es \"%s\" con %d nombres (%.1f %%)",
+              cual.constData(), elMasLleno,
+              double(elMasLleno) / double(disco.size()) * 100.0);
+    }
+}
+
 void PruebaLatencia::elDiscoDeMentiraSeParaceAlDeVerdad() {
     const QList<Entrada> disco = pruebas::generarDisco(120000);
     const pruebas::Forma mio = pruebas::formaDe(disco);

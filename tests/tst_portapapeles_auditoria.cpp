@@ -17,6 +17,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QElapsedTimer>
+#include <QTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -376,6 +377,103 @@ private slots:
     // Diez megas, que es lo que pide el encargo. Se evalúa **antes de encolar**,
     // así que lo que cueste se paga en cada copia: si costara segundos, copiar
     // algo grande dejaría el equipo colgado.
+    // **Lo que cuesta la politica de un cliente.**
+    //
+    // Los de serie son seis. Una empresa anade los suyos, y con quince patrones
+    // propios el numero se multiplica sin que nadie lo haya mirado. Es lo que
+    // hay que poder ensenarle a quien pregunte cuanto le cuesta su DLP.
+    // **La ventana no se para mientras se mira lo copiado.**
+    //
+    // Esta es la prueba de la fase R.1, y no mide velocidad: mide que el hilo de
+    // la ventana **sigue vivo**. Mirar los patrones cuesta en proporcion a lo
+    // copiado y a cuantos patrones tenga puesta la empresa —un milisegundo por
+    // patron y mega, medido—, y eso corria dentro de la ventana en cada copia.
+    //
+    // Se cuenta cuantas veces late un reloj de 5 ms mientras se copia algo caro.
+    // Si el escaneo estuviera en este hilo, el reloj no latiria ni una vez.
+    void laVentanaNoSeParaMientrasMira() {
+#ifndef Q_OS_WIN
+        QSKIP("el portapapeles del sistema es de Windows");
+#else
+        Portapapeles cola;
+        VigilanteDelPortapapeles vigilante(cola);
+
+        // Treinta patrones de politica, que es lo que pone una empresa con DLP.
+        QStringList declarados;
+        for (int n = 0; n < 30; ++n)
+            declarados.append(QStringLiteral("dni%1=[A-Z]{2}[0-9]{6,9}[A-Z]").arg(n));
+        QList<PatronReservado> lista = PatronesReservados::losDeSerie();
+        lista += PatronesReservados::losDeLaPolitica(declarados.join(QLatin1Char(';')));
+
+        PatronesReservados suyos;
+        suyos.establecerPatrones(lista);
+        suyos.establecerEncendido(true);
+        vigilante.establecerPatrones(suyos);
+        vigilante.arrancar();
+
+        // Cuatro megas de prosa: con treinta y seis patrones, eso son mas de
+        // cien milisegundos de escaneo.
+        QString gordo;
+        gordo.reserve(4 * 1024 * 1024);
+        while (gordo.size() < 4 * 1024 * 1024)
+            gordo += QStringLiteral("el informe de mayo, revisado y aprobado. ");
+
+        int latidos = 0;
+        QTimer corazon;
+        corazon.setInterval(5);
+        connect(&corazon, &QTimer::timeout, this, [&latidos] { ++latidos; });
+        corazon.start();
+
+        QApplication::clipboard()->setText(gordo);
+        QVERIFY2(vigilante.esperarAQueAcabe(15000),
+                 "el vigilante no acabo de mirar");
+        corazon.stop();
+
+        // **El canario esta dentro**: si no hubiera entrado en la cola, esto no
+        // habria medido el escaneo sino la nada.
+        QCOMPARE(cola.cuantos(), 1);
+
+        // Y lo que decide la fase: el reloj latio mientras tanto. Con el escaneo
+        // en este hilo, `setText` no habria vuelto hasta acabar y no habria ni un
+        // latido.
+        QVERIFY2(latidos > 3,
+                 qPrintable(QStringLiteral("la ventana solo latio %1 veces: se "
+                                           "quedo parada mirando")
+                                .arg(latidos)));
+        qInfo("  la ventana latio %d veces mientras miraba 4 MB", latidos);
+#endif
+    }
+
+    void loQueCuestanTreintaPatrones() {
+        QString prosa;
+        prosa.reserve(1024 * 1024);
+        while (prosa.size() < 1024 * 1024)
+            prosa += QStringLiteral("el informe de mayo, revisado y aprobado. ");
+
+        for (int cuantos : {0, 1, 5, 15, 30}) {
+            QStringList declarados;
+            for (int n = 0; n < cuantos; ++n)
+                declarados.append(QStringLiteral("dni%1=[A-Z]{2}[0-9]{6,9}[A-Z]")
+                                      .arg(n));
+
+            PatronesReservados suyos;
+            QList<PatronReservado> lista = PatronesReservados::losDeSerie();
+            lista += PatronesReservados::losDeLaPolitica(
+                declarados.join(QLatin1Char(';')));
+            suyos.establecerPatrones(lista);
+            suyos.establecerEncendido(true);
+
+            QElapsedTimer reloj;
+            reloj.start();
+            const QString nada = suyos.queReconoce(prosa);
+            const qint64 ms = reloj.elapsed();
+
+            qInfo("  1 MB con %d de politica (%lld en total): %lld ms", cuantos,
+                  qint64(lista.size()), ms);
+            QVERIFY(nada.isEmpty());
+        }
+    }
+
     void loQueCuestaMirarDiezMegas() {
         const PatronesReservados p = conLosDeSerie();
 

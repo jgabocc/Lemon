@@ -154,6 +154,8 @@ private:
     // ¿Lo escrito empieza por el prefijo? Devuelve lo que va después.
     bool esUnComando(const QString& texto, QString* comandoFuera = nullptr) const;
     void asegurarElPuente();
+    // Levanta y estrena la sesion de comandos mientras se termina de escribir.
+    void prepararElPuente();
     void lanzarElComando(const QString& comando);
     void pararElLectorDeContenido();
 

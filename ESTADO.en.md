@@ -233,6 +233,49 @@ fault you could feel while using it.
 | Noticing that a file changed inside | never | **half a minute** |
 | Picking a destination with 2 000 programs | 60 ms | **19 ms** |
 
+### And what phase R measured, with the benchmark as its instrument
+
+The ones above were fixed by looking at what showed. Phase R did the opposite:
+first a benchmark that measures per engine —time, CPU and memory, median and
+worst, never the mean— and after that **nothing was touched without measuring
+before and after**. Whatever did not improve was reverted, and it is written down
+in `PROGRESS.en.md` along with what it cost to find out.
+
+| | before | now | |
+|---|---|---|---|
+| Searching `garita` over 700 000 | 14.64 ms | **3.14 ms** | −79 % |
+| Searching `*.jpg` over 700 000 | 8.85 ms | **1.50 ms** | −83 % |
+| Searching `e` over 700 000 | 23.79 ms | **19.75 ms** | −17 % |
+| Batch insert of 100 000 | 771.51 ms | **623.07 ms** | −19 % |
+| Size per million entries | 281.50 MB | **267.97 MB** | −5 % |
+| The first PowerShell command | ~553 ms | **~3 ms** | paid while typing |
+
+**How each one was done, in a line:**
+
+- **Search goes by drawers.** One drawer per three-letter run, holding the names
+  that carry it **anywhere inside** —not just at the start: Lemon searches
+  within—. Typing three letters or more no longer walks the 14.5 MB of names. It
+  costs 42 MB of memory. Wildcards use the same drawer: `*.exe` carries `.exe`,
+  and that drawer is the executables, not the disk.
+- **And nothing is built that nobody will see.** One letter matches three files
+  out of four and forty are shown. Whatever cannot make the cut is discarded with
+  a cheap ceiling, without measuring its path. **It is still counted**: the footer
+  says how many there are, not how many fit.
+- **Pattern scanning left the window's thread.** It was not made faster —it costs
+  one millisecond per pattern per megabyte, measured—: it was moved. The window
+  ticked 37 times while scanning 4 MB with 36 patterns.
+- **An index nobody queried was dropped**, the one on `extension`.
+- **The command session is broken in while you type.** What you paid on Enter was
+  never running the command —that is 2.83 ms— it was breaking the session in. The
+  moment the `>` prefix appears the intent is known, and there are seconds to
+  spare before Enter. Anyone who never types commands never starts the bridge and
+  never pays its 68 MB.
+
+**What stays open, said plainly.** With **a single letter** there is no
+three-letter run and so no drawer: `e` still walks the whole block and still grows
+with the disk. Measured at two sizes, it would reach the 30 ms limit somewhere
+past a million entries. It is first on the list for whenever this is revisited.
+
 **What each one was**, because the pattern repeats:
 
 - **`entradas` had no index by path.** Every content result walked all 653 957

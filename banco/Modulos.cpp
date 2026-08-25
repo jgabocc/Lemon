@@ -160,6 +160,56 @@ QList<Medicion> elModuloDeLaBusqueda() {
             },
             9, /*limite=*/30.0));
     }
+
+    // ── y cómo crece con el disco ─────────────────────────────
+    //
+    // Una cifra sola no dice si el problema está resuelto o solo aplazado: lo
+    // que importó siempre no era cuánto tarda hoy, era **cuánto más tardará en un
+    // disco mayor**. Las mismas consultas sobre un cuarto de disco contestan eso
+    // y no hay que creerse a nadie.
+    //
+    // Con tres letras se va al cajón y el tamaño del disco no debería notarse.
+    // Con una letra no hay cajón y deberia seguir creciendo: está aquí para que
+    // se vea, no para que se olvide.
+    static Buscador* pequeno = nullptr;
+    static QTemporaryDir* dirPequeno = nullptr;
+    static Indice* indicePequeno = nullptr;
+    constexpr int kUnCuarto = kCuantasDelBanco / 4;
+
+    if (!pequeno) {
+        dirPequeno = new QTemporaryDir();
+        if (dirPequeno->isValid()) {
+            indicePequeno = new Indice();
+            if (indicePequeno->abrir(QDir(dirPequeno->path())
+                                         .filePath(QStringLiteral("cuarto.db")))) {
+                indicePequeno->comenzarLote();
+                for (const Entrada& e : pruebas::generarDisco(kUnCuarto))
+                    indicePequeno->anadir(e);
+                indicePequeno->terminarLote();
+                pequeno = new Buscador(*indicePequeno);
+                pequeno->recargar();
+            }
+        }
+    }
+
+    if (pequeno) {
+        for (const char* texto : {"e", "garita"}) {
+            fuera.append(Banco::medir(
+                modulo,
+                QStringLiteral("buscar «%1» sobre %2")
+                    .arg(QString::fromLatin1(texto))
+                    .arg(kUnCuarto),
+                [texto] {
+                    Consulta q;
+                    q.texto = QString::fromLatin1(texto);
+                    q.limite = 40;
+                    q.comodines = true;
+                    pequeno->buscar(q);
+                },
+                9, /*limite=*/30.0));
+        }
+    }
+
     return fuera;
 }
 
@@ -260,6 +310,42 @@ QList<Medicion> elModuloDeLosPatrones() {
             // El mismo limite que los 100 KB de prosa: si esto cuesta mucho mas
             // que aquello, es que hay un patron que se dispara.
             5.0));
+    }
+
+    // ── y cuanto cuesta la politica de un cliente ──────────────────
+    //
+    // **Esta es la cifra que no existia.** Lo de arriba mide los seis de serie;
+    // una empresa anade los suyos por politica, y con quince patrones propios el
+    // numero se multiplica sin que nadie lo haya mirado.
+    //
+    // Es lo que hay que poder ensenarle a un cliente que pregunte cuanto le
+    // cuesta su politica de DLP.
+    {
+        QString prosa;
+        prosa.reserve(1024 * 1024);
+        while (prosa.size() < 1024 * 1024)
+            prosa += QStringLiteral("el informe de mayo, revisado y aprobado. ");
+
+        for (int cuantos : {1, 5, 15, 30}) {
+            QStringList declarados;
+            for (int n = 0; n < cuantos; ++n)
+                declarados.append(
+                    QStringLiteral("dni%1=[A-Z]{%2}[0-9]{6,9}[A-Z]")
+                        .arg(n)
+                        .arg(1 + n % 3));
+
+            auto* suyos = new PatronesReservados;
+            QList<PatronReservado> lista = PatronesReservados::losDeSerie();
+            lista += PatronesReservados::losDeLaPolitica(
+                declarados.join(QLatin1Char(';')));
+            suyos->establecerPatrones(lista);
+            suyos->establecerEncendido(true);
+
+            fuera.append(Banco::medir(
+                modulo,
+                QStringLiteral("1 MB con %1 patrones de politica").arg(cuantos),
+                [suyos, prosa] { (void)suyos->queReconoce(prosa); }, 5));
+        }
     }
 
     return fuera;
