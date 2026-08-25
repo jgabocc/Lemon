@@ -43,6 +43,7 @@
 #include "lemon/ProgresoDeTexto.h"
 #include "lemon/Vigilante.h"
 #include "lemon/plataforma/IntegracionWindows.h"
+#include "lemon/PeticionesGuardadas.h"
 #include "lemon/Textos.h"
 
 namespace lemon {
@@ -1463,6 +1464,7 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
     // Y las macros marcadas, en su grupo. Van despues de buscar y no dentro del
     // buscador: `lemon-core` no sabe que existen las macros, y no tiene por que.
     meterLasMacrosMarcadas(&r, c.texto.trimmed());
+    meterLasPeticiones(&r, c.texto.trimmed());
     // Y las tablas de las bases configuradas. Van por el mismo sitio y por lo
     // mismo: `lemon-core` no sabe que existen las bases de datos, y no tiene
     // por qué.
@@ -1588,18 +1590,45 @@ void AplicacionLemon::meterLasMacrosMarcadas(Resultados* r,
     Grupo suyo;
     suyo.clase = ClaseGrupo::Macros;
     for (const Macro& m : Guardadas::todas()) {
-        if (!m_indice.esFavorito(m.ruta)) continue;
-
         const QString alias = m_indice.aliasDe(m.ruta).value(0);
-        // Sin texto salen todas las marcadas, como los favoritos. Con texto,
-        // las que casen por nombre o por alias.
-        if (!buscado.isEmpty() && !plegar(m.nombre).contains(buscado)
-            && !plegar(alias).contains(buscado))
-            continue;
+        const bool marcada = m_indice.esFavorito(m.ruta);
+
+        // ── cuándo sale una macro entre los resultados ────────────
+        //
+        // Antes salían **solo las marcadas**, y eso las dejaba invisibles: quien
+        // escribía el principio del nombre de una macro suya no encontraba nada,
+        // y no había forma de deducir que faltaba ponerle la estrella.
+        //
+        // Pero abrirlo del todo trae el problema contrario, que es el que ya
+        // vigilaba el caso 26: escribir «downloads» buscando una carpeta sacaba
+        // «Sort the downloads», y el primer día aparecían cinco macros metidas
+        // entre los resultados sin haberlas pedido.
+        //
+        // **La diferencia entre las dos cosas es dónde casa.** «copy a list of»
+        // es el principio de «Copy a list of paths»: eso es intención. Y
+        // «downloads» sale en medio de «Sort the downloads»: eso es casualidad.
+        //
+        //   • marcada  → casa por cualquier sitio, como los favoritos.
+        //   • sin marcar → solo si lo escrito **empieza** su nombre, o es su
+        //     alias entero, que se escribe a propósito y no por accidente.
+        //   • sin nada escrito → solo las marcadas, que es la lista de arranque.
+        if (buscado.isEmpty()) {
+            if (!marcada) continue;
+        } else {
+            const QString suNombre = plegar(m.nombre);
+            const QString suAlias = plegar(alias);
+            const bool casa = marcada
+                                  ? suNombre.contains(buscado)
+                                        || suAlias.contains(buscado)
+                                  : suNombre.startsWith(buscado)
+                                        || (!suAlias.isEmpty()
+                                            && suAlias == buscado);
+            if (!casa) continue;
+        }
 
         Resultado x;
         x.clase = ClaseGrupo::Macros;
-        x.favorito = true;
+        x.favorito = marcada;
         x.alias = alias;
         x.macro.id = m.id;
         x.macro.nombre = m.nombre;
@@ -1610,6 +1639,46 @@ void AplicacionLemon::meterLasMacrosMarcadas(Resultados* r,
 
     // Delante de todo: si escribiste el alias de una macro, es lo que querías.
     if (!suyo.filas.isEmpty()) r->grupos.prepend(suyo);
+}
+
+// Las peticiones guardadas, **justo debajo de las macros**.
+//
+// Son la otra cosa que se guarda con nombre y se lanza escribiendolo. Antes no
+// salían por ningún lado: existían en la configuración y en la consola, y desde
+// la barra no había forma de llegar a ellas.
+//
+// **Solo el nombre y el método.** Ni la dirección entera ni las cabeceras: por
+// ahí pasan los tokens, y una lista de resultados se ve de lejos y se copia
+// entera.
+void AplicacionLemon::meterLasPeticiones(Resultados* r, const QString& texto) const {
+    if (!r || r->modoPatron) return;
+
+    const QString buscado = plegar(texto.trimmed());
+    // Sin texto no sale ninguna: la lista de arranque es la de los favoritos y
+    // lo último que se hizo, no un catálogo de todo lo que hay guardado.
+    if (buscado.isEmpty()) return;
+
+    Grupo suyo;
+    suyo.clase = ClaseGrupo::Api;
+    for (const Peticion_API& p : PeticionesGuardadas::todas()) {
+        if (!plegar(p.nombre).contains(buscado)) continue;
+
+        Resultado x;
+        x.clase = ClaseGrupo::Api;
+        x.peticion = p.nombre;
+        x.metodo = p.verbo;
+        suyo.filas.append(x);
+    }
+
+    if (suyo.filas.isEmpty()) return;
+
+    // Debajo de las macros y encima de todo lo demás. Si hay macros, van
+    // detrás de ellas; si no, delante.
+    int donde = 0;
+    while (donde < r->grupos.size()
+           && r->grupos.at(donde).clase == ClaseGrupo::Macros)
+        ++donde;
+    r->grupos.insert(donde, suyo);
 }
 
 // Las tablas de las bases configuradas, entre los resultados.
@@ -1860,6 +1929,19 @@ void AplicacionLemon::alAbrir(const Resultado& r) {
     // Una macro se ejecuta, y eso no es abrir un archivo.
     if (r.esMacro()) {
         alAbrirUnaMacro(r.macro);
+        return;
+    }
+
+    // Una peticion guardada **se lanza**, que tampoco es abrir un archivo. Va
+    // por la misma puerta que la consola —`api run`—: ahi dentro esta lo de
+    // resolver la credencial en el proceso que sale, y dos caminos a lo mismo es
+    // uno de los dos quedandose corto.
+    if (r.esApi()) {
+        Peticion p;
+        p.nombre = QStringLiteral("api");
+        p.argumentos = {QStringLiteral("run"), r.peticion};
+        const Respuesta res = atenderOrden(p);
+        if (!res.bien()) decirEnLaVentana(res.texto);
         return;
     }
 

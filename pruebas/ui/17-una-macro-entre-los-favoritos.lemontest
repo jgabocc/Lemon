@@ -1,17 +1,25 @@
 # El criterio de aceptacion de la 2.4: se crea una macro, se le pone alias, se
 # escribe el alias y corre.
 #
-# Y lo decidido en `MACROS.md` §8: **solo salen las marcadas**. Una macro
-# guardada y sin estrella no aparece al buscar.
+# Y la regla, corregida: **escribir su nombre es decir que la quieres**.
+#
+# Antes hacia falta marcarla con la estrella para que apareciera al buscar, y
+# eso las dejaba invisibles: quien escribia el nombre exacto de una macro suya
+# no encontraba nada, y no habia forma de deducir que faltaba marcarla.
+#
+# La estrella sigue mandando **cuando no hay nada escrito**: la lista de arranque
+# es la de los favoritos, y meter ahi todas las macros la llenaria de cosas que
+# nadie pidio.
 
-name: Una macro marcada sale entre los resultados y su alias la lanza
+name: Una macro sale al escribir su nombre, y la estrella manda con la barra vacia
 steps:
   - permissions: allow
   # Guardada, con alias, y todavia sin marcar.
   - macro-save: saludo|hola|-- Decir hola\n-- requires: read\nlemon.message("hola") return "dicho"
-  - type: "hola"
-  - assert: list/row[name="Decir hola"] not-exists
-  # Marcada: ahora si.
+  # Sin marcar, escribiendo el principio de su nombre: sale.
+  - type: "Decir"
+  - wait: list/row[name="Decir hola"]
+  # Marcada, y por su alias, que es el otro camino de llegar.
   - macro-star: saludo
   - type: "hola"
   - wait: list/row[name="Decir hola"]

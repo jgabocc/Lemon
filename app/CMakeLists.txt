@@ -32,6 +32,7 @@ add_library(lemon-app STATIC
   src/MenuDeAcciones.h  src/MenuDeAcciones.cpp
   src/MensajeConAcciones.h src/MensajeConAcciones.cpp
   src/Preparando.h src/Preparando.cpp
+  src/ParesEditables.h src/ParesEditables.cpp
   src/PieVentana.h      src/PieVentana.cpp
   src/CampoBusqueda.h   src/CampoBusqueda.cpp
   src/Miniaturas.h      src/Miniaturas.cpp

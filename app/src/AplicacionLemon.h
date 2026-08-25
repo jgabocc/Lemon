@@ -304,6 +304,7 @@ public:
     // Solo las marcadas: escribir «ordenar» tiene que seguir devolviendo
     // archivos, y algo que **hace** cosas solo sale ahí si tú lo pusiste
     // (`MACROS.md` §8).
+    void meterLasPeticiones(Resultados* r, const QString& texto) const;
     void meterLasMacrosMarcadas(Resultados* r, const QString& texto) const;
     // Las tablas de las bases configuradas, del esquema guardado. No se le
     // pregunta a la base en cada tecla: seria una conexion por letra.

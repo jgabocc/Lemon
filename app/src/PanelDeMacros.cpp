@@ -5,6 +5,7 @@
 #include <QLineEdit>
 #include <QLayout>
 #include <QPushButton>
+#include <QTimer>
 #include <QStackedLayout>
 #include <QVBoxLayout>
 
@@ -201,7 +202,15 @@ void PanelDeMacros::repintarLaLista() {
     if (!m_filas) return;
 
     while (QLayoutItem* v = m_filas->takeAt(0)) {
-        if (v->widget()) v->widget()->deleteLater();
+        if (QWidget* w = v->widget()) {
+            // **Escondido ya, borrado despues.** `deleteLater` deja el widget
+            // vivo y visible hasta que el bucle de eventos pase, y entretanto se
+            // queda pintado en su sitio de antes: el «no hay macros» se veia
+            // encima del titulo de la lista nueva.
+            w->hide();
+            w->setObjectName(QString());
+            w->deleteLater();
+        }
         delete v;
     }
 
@@ -249,7 +258,35 @@ void PanelDeMacros::repintarLaLista() {
         quitarlo->setCursor(Qt::PointingHandCursor);
         quitarlo->setStyleSheet(hojaDeBoton(m_tema, false, false));
         quitarlo->setFont(Fuentes::interfaz(11.5));
-        connect(quitarlo, &QPushButton::clicked, this, [this, id] { quitar(id); });
+        // ── quitar pide dos clics, y el segundo dice que si ─────────
+        //
+        // Esto borraba la macro con **un** clic y sin decir nada: un roce con el
+        // raton y lo escrito se iba, sin papelera y sin volver atras.
+        //
+        // Y no es un cuadro de pregunta a proposito: el cuadro abre un bucle de
+        // eventos anidado, y abrirlo desde un boton que vive dentro del area que
+        // se desplaza deja la ventana trabada —esta apuntado como fallo aparte—.
+        // Aqui la pregunta esta **en el propio boton**: el primer clic lo
+        // convierte en «¿seguro?» y solo el segundo quita. Un clic sin querer no
+        // borra nada, y el que quiere borrar lo dice dos veces.
+        //
+        // Se le da la vuelta sola a los cuatro segundos: un boton que se queda
+        // preguntando para siempre es una trampa para el clic siguiente.
+        connect(quitarlo, &QPushButton::clicked, this, [this, id, quitarlo] {
+            if (quitarlo->property("seguro").toBool()) {
+                quitar(id);
+                return;
+            }
+            quitarlo->setProperty("seguro", true);
+            quitarlo->setText(T(Txt::editor_quitarSeguro));
+            quitarlo->setStyleSheet(hojaDeBoton(m_tema, false, /*peligro=*/true));
+            QTimer::singleShot(4000, quitarlo, [this, quitarlo] {
+                if (!quitarlo->property("seguro").toBool()) return;
+                quitarlo->setProperty("seguro", false);
+                quitarlo->setText(T(Txt::editor_quitar));
+                quitarlo->setStyleSheet(hojaDeBoton(m_tema, false, false));
+            });
+        });
         h->addWidget(quitarlo);
 
         // Que permisos tiene, **debajo del nombre**: es la pregunta que se hace
@@ -259,6 +296,8 @@ void PanelDeMacros::repintarLaLista() {
         QStringList cuales;
         for (Permiso p : permisosEnOrden())
             if (m.pide.permisos.contains(p)) cuales.append(nombreDePermiso(p));
+        // Con nombre propio: los casos de interfaz hablan de «el nombre de la
+        // macro tal» y «los permisos de la macro tal», no de «la tercera fila».
         const QString debajo = cuales.isEmpty()
                                    ? T(Txt::editor_sinPermisos)
                                    : cuales.join(QStringLiteral(" · "));
@@ -286,10 +325,14 @@ void PanelDeMacros::repintarLaLista() {
     // calculo la ultima vez, y mientras el panel no se enseñe nadie se lo pide
     // otra vez. Con la configuracion abierta y macros nuevas, la lista se salia
     // por abajo pisando lo de debajo.
+    //
+    // **Se invalida, no se recoloca.** `activate()` coloca las piezas en el
+    // acto, y esto corre al entrar en la pestana, cuando las demas todavia no se
+    // han escondido: media configuracion aparecia encima de la otra media. Con
+    // invalidar basta para que el alto se vuelva a calcular cuando toque.
     if (QLayout* suya = m_hojaLista ? m_hojaLista->layout() : nullptr) {
         m_filas->invalidate();
         suya->invalidate();
-        suya->activate();
     }
     updateGeometry();
 }
@@ -346,16 +389,6 @@ void PanelDeMacros::quitar(const QString& id) {
     const Macro m = Guardadas::porId(id);
     if (!m.vale()) return;
 
-    // **Se pregunta antes.**
-    //
-    // Esto borraba la macro con un clic y sin decir nada: un roce con el raton
-    // y lo escrito se iba, sin papelera y sin volver atras. Un boton que esta
-    // pegado al de editar y que no se puede deshacer tiene que preguntar. El
-    // elegido de entrada es el que no hace dano, como en todas las demas.
-    if (!Preguntar::siONo(F(Txt::editor_quitarSeguro)
-                              .con(QStringLiteral("cual"), m.nombre),
-                          T(Txt::editor_quitar), T(Txt::detalle_cancelar)))
-        return;
 
     if (m_indice) m_indice->quitarFavorito(m.ruta);
     Guardadas::borrar(id);

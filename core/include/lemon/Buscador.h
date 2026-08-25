@@ -56,6 +56,7 @@ enum class ClaseGrupo {
     Destinos,     // dónde abrir lo elegido, con Ctrl+Enter
     Macros,       // las macros que has marcado con la estrella
     Tablas,       // tablas de las bases configuradas (fase G)
+    Api,          // las peticiones guardadas (fase F)
 };
 
 // Cómo casó el texto buscado, que es lo que ordena los resultados.
@@ -172,6 +173,11 @@ struct Resultado {
     QString conexion;
     QString tabla;
 
+    // Y si es una peticion guardada, cual. **Solo su nombre y su metodo**: ni la
+    // direccion entera ni las cabeceras, que es donde viven los tokens.
+    QString peticion;
+    QString metodo;
+
     bool esCuenta() const { return clase == ClaseGrupo::Cuenta; }
     bool esActividad() const { return clase == ClaseGrupo::Actividad; }
     bool esHerramienta() const { return clase == ClaseGrupo::Herramientas; }
@@ -179,11 +185,13 @@ struct Resultado {
     bool esDestino() const { return clase == ClaseGrupo::Destinos; }
     bool esMacro() const { return clase == ClaseGrupo::Macros; }
     bool esTabla() const { return clase == ClaseGrupo::Tablas; }
+    bool esApi() const { return clase == ClaseGrupo::Api; }
     bool esComandoDeAntes() const {
         return esActividad() && claseActividad == ClaseActividad::Comando;
     }
 
     QString nombre() const {
+        if (esApi()) return peticion;
         if (esTabla()) return tabla;
         if (esMacro()) return macro.nombre;
         if (esDestino()) return destino.nombre;
@@ -195,6 +203,7 @@ struct Resultado {
     QString ruta() const {
         // Una tabla no está en ningún sitio del disco: lo que la señala es de
         // qué conexión es.
+        if (esApi()) return peticion;
         if (esTabla()) return conexion + QLatin1Char('.') + tabla;
         if (esMacro()) return macro.ruta;
         if (esDestino()) return destino.lanzador;

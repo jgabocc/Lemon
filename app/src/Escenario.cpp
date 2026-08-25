@@ -293,6 +293,16 @@ bool Escenario::resolver(const QString& selector, Objetivo* fuera,
         o.texto = boton->text();
         // Un botón que se queda pulsado dice algo más que su rótulo.
         o.elegido = boton->isCheckable() && boton->isChecked();
+    } else if (auto* fila = qobject_cast<FilaAjuste*>(w)) {
+        // **Una fila de la configuracion, con lo que dice.**
+        //
+        // El arnes sabia leer el pie, la lista, las etiquetas y los botones,
+        // pero no una fila de ajuste: y con eso **ninguna fila de la
+        // configuracion se podia comprobar**, que es media ventana. El titulo y
+        // la linea de debajo van juntos porque juntos es como se leen.
+        o.texto = fila->titulo();
+        if (!fila->explicacion().isEmpty())
+            o.texto += QLatin1Char(' ') + fila->explicacion();
     } else if (auto* llave = qobject_cast<Interruptor*>(w)) {
         // **Un interruptor dice si está encendido, no cómo se pinta.**
         //

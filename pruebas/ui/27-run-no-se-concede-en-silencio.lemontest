@@ -13,6 +13,6 @@ steps:
   - click: settings-button
   - wait: settings
   - tab: macros
-  - wait: macro-nombre-peligrosa
-  - assert: macro-nombre-peligrosa contains "⚠"
-  - assert: macro-permisos-peligrosa contains "run"
+  - wait: macro-fila-peligrosa
+  - assert: macro-fila-peligrosa contains "⚠"
+  - assert: macro-fila-peligrosa contains "run"

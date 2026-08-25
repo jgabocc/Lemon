@@ -345,6 +345,12 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
         // §5): uno solo, para que signifique una cosa.
         abajo = r.macro.avisa ? QStringLiteral("⚠  ") + T(Txt::resultado_macroOjo)
                               : T(Txt::resultado_macro);
+    } else if (r.esApi()) {
+        // Enter aqui **sale a internet**, que no es abrir un archivo. El verbo
+        // va donde va el tamano porque es lo que cambia lo que va a pasar: un
+        // GET trae y un DELETE se lleva algo por delante.
+        arriba = r.metodo;
+        abajo = T(Txt::resultado_peticion);
     } else if (r.esDestino()) {
         // A la derecha de un destino no hay tamaño ni fecha que enseñar. Lo
         // único que importa es si es el que manda para este tipo de archivo, y

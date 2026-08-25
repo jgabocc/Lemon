@@ -9,17 +9,26 @@ steps:
   - click: settings-button
   - wait: settings
   - tab: macros
-  - wait: macro-nombre-saludo
-  - assert: macro-nombre-saludo contains "Decir hola"
+  - wait: macro-fila-saludo
+  - assert: macro-fila-saludo contains "Decir hola"
   # Los permisos se ven en la propia fila, sin entrar a editarla.
-  - assert: macro-permisos-saludo contains "read"
+  - assert: macro-fila-saludo contains "read"
   # Editar la abre con su codigo dentro.
   - click: macro-editar-saludo
   - wait: macro-editor
   - assert: macro-editor contains "hola"
   - click: macro-cancelar
-  # Y quitarla la quita.
+  # Y quitarla la quita, **pero preguntando antes**.
+  #
+  # Quitar borraba la macro con un clic y sin decir nada: un roce con el raton y
+  # lo escrito se iba, sin papelera y sin volver atras. El elegido de entrada es
+  # el que no hace dano, asi que hay que ir al otro a proposito.
   - wait: macro-quitar-saludo
+  # El primer clic no quita nada: el boton pasa a preguntar.
+  - click: macro-quitar-saludo
+  - assert: macro-fila-saludo exists
+  - assert: macro-quitar-saludo contains "?"
+  # Y el segundo si.
   - click: macro-quitar-saludo
   - wait: macro-fila-saludo not-exists
   - assert: macro-fila-saludo not-exists

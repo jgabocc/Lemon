@@ -18,8 +18,13 @@ steps:
   - assert: macro-fila-repeated-names exists
   - assert: macro-fila-star-this exists
   # Y ninguno pide ejecutar: en la fila solo hay permisos de los mansos.
-  - assert: macro-permisos-sort-the-downloads not-contains "run"
+  - assert: macro-fila-sort-the-downloads not-contains "run"
   - key: Escape
-  # Apagados: buscar su nombre no los saca entre los resultados.
+  # Apagados: lo que sale **en medio** de su nombre no los saca. Escribir
+  # «downloads» buscando una carpeta no puede devolver algo que *hace* cosas.
   - type: "downloads"
   - assert: list/row[name="Sort the downloads"] not-exists
+  # Pero lo que **empieza** su nombre si: eso ya no es casualidad, es que lo
+  # estas llamando por su nombre.
+  - type: "sort the"
+  - wait: list/row[name="Sort the downloads"]

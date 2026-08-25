@@ -134,6 +134,7 @@ public:
 
     QWidget* control() const { return m_control; }
     QString titulo() const { return m_titulo; }
+    QString explicacion() const { return m_explicacion; }
 
     int heightForWidth(int ancho) const override;
     bool hasHeightForWidth() const override { return true; }
