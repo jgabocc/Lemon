@@ -44,6 +44,7 @@ add_library(lemon-app STATIC
   src/PiezasComandos.h  src/PiezasComandos.cpp
   src/VistaComandos.h   src/VistaComandos.cpp
   src/ServidorOrdenes.h src/ServidorOrdenes.cpp
+  src/ModulosDeLaVentana.cpp
   src/AtenderOrdenes.cpp
   resources/lemon.qrc
 )
@@ -51,7 +52,7 @@ target_include_directories(lemon-app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # `lemon-verbos` es el catalogo de lo que una macro puede pedir. Es una tabla y
 # nada mas: no trae Lua consigo, que sigue viviendo solo en el proceso de la
 # macro. Ver `macro/CMakeLists.txt`.
-target_link_libraries(lemon-app PUBLIC lemon-anfitrion lemon-core lemon-verbos Qt6::Widgets Qt6::Svg
+target_link_libraries(lemon-app PUBLIC lemon-anfitrion lemon-core lemon-verbos lemon-banco Qt6::Widgets Qt6::Svg
                       Qt6::Multimedia Qt6::Concurrent Qt6::Network PRIVATE lemon-avisos)
 target_compile_definitions(lemon-app PUBLIC LEMON_VERSION="${PROJECT_VERSION}")
 

@@ -22,6 +22,7 @@
 
 #include "lemon/Ajustes.h"
 #include "OrdenesDeApi.h"
+#include "OrdenesDelBanco.h"
 #include "OrdenesDeBase.h"
 #include "SinVentana.h"
 #include "lemon/Ordenes.h"
@@ -459,10 +460,14 @@ int main(int argc, char** argv) {
             // donde mas vale poder preguntarle algo a una base sin instalar un
             // cliente entero.
             if (orden.nombre == QLatin1String("db")
-                || orden.nombre == QLatin1String("api")) {
-                respuesta = orden.nombre == QLatin1String("api")
-                                ? OrdenesDeApi::atender(orden)
-                                : OrdenesDeBase::atender(orden);
+                || orden.nombre == QLatin1String("api")
+                || orden.nombre == QLatin1String("bench")) {
+                respuesta =
+                    orden.nombre == QLatin1String("api")
+                        ? OrdenesDeApi::atender(orden)
+                    : orden.nombre == QLatin1String("bench")
+                        ? OrdenesDelBanco::atender(orden)
+                        : OrdenesDeBase::atender(orden);
                 if (enJson) {
                     salidaNormal()
                         << QString::fromUtf8(QJsonDocument(respuesta.aJson())

@@ -3211,3 +3211,105 @@ file**, with `write-file`.
 | interface cases | **48**, 0 failed |
 | the three that have to fail | 3, and they fail |
 | Windows boxes inside Lemon | **0**, and a test that watches |
+
+## Phase R0 — the benchmark, per engine
+
+This phase **optimises nothing**: it builds the instrument the measuring will be
+done with, and proves it by measuring what already exists.
+
+None of this project's performance bugs was found by reading code. All came out
+of measuring, and one came out backwards: the synthetic generator said 15.49 ms
+where the real disk gave 30. A benchmark that lies gives permission to optimise
+what does not hurt.
+
+### How it is built
+
+`lemon bench list|run [module]|compare [a] [b]`, with `--json`, **working without
+the window** for the eight modules that do not need it: on a CI agent is where a
+regression gets caught the day it lands instead of three weeks later. The two
+that do need it —the window and the icons— register when the window starts, and
+the benchmark says they are missing instead of giving a figure nobody measured.
+
+**A new module comes in by itself.** It registers from its own file: there is no
+list to touch, so there is no list to go stale. That cost a toll —`/WHOLEARCHIVE`
+on `lemon-banco`— because the linker drops any object file nobody names and the
+modules were being dropped: `lemon bench list` printed not one. It is paid in a
+library that **does not go in the installer**.
+
+**Time, CPU and memory, all three.** Only time was measured until now, and that
+hid for entire phases that the watcher burned a whole core watching itself write.
+**Median and worst case, never the mean**, and how many samples each figure came
+from.
+
+**And it warns when the machine was loaded.** Background noise is measured before
+starting and marked in the report: three of the four previous bugs were that, and
+hours were lost deciding whether they were real. It already earned its keep on
+its first run.
+
+### The generator: **it was already fixed**
+
+The brief said it does not work today. Not so: it was fixed at the time and
+measured then. Contrasted now, **it looks like a real disk 84.7 %**, taking the
+worst of the five traits and not the mean. It moved from `tests/` to `banco/`,
+where both can reach it.
+
+### The canary, which is what makes the benchmark believable
+
+**A benchmark never seen catching a regression has not shown it catches
+regressions.** One test injects a slowdown on purpose, checks it is caught, that
+the comparison flags it with its percentage, and that removing it puts the
+figures back.
+
+And the one that decides whether the benchmark measures or just counts: **two
+consecutive runs of the same work, within 20 %**, with the threshold written down.
+
+### The baseline
+
+Measured over 700 000 synthetic entries.
+
+| module | what | median | worst | limit |
+|---|---|---|---|---|
+| bases | connect and read the schema | 35.31 ms | 35.50 | |
+| bases | a query bringing 200 rows | 34.95 ms | 35.49 | |
+| busqueda | **search "e"** | **25.93 ms** | 26.31 | 30 ms |
+| busqueda | search "gar" | 16.30 ms | 16.90 | 30 ms |
+| busqueda | search "garita" | 15.30 ms | 15.47 | 30 ms |
+| busqueda | search "plantilla" | 21.52 ms | 21.81 | 30 ms |
+| busqueda | search "*.jpg" | 9.83 ms | 10.04 | 30 ms |
+| contenido | read inside 1.2 MB | 1.00 ms | 1.59 | |
+| generador | likeness to a real disk | 84.73 % | | |
+| generador | generate 100 000 paths | 88.87 ms | 91.67 | |
+| generador | generate 400 000 paths | 372.14 ms | 384.84 | |
+| iconos | one icon with a warm cache | 0.00 ms | 0.01 | 2 ms |
+| indice | batch insert of 100 000 | 771.51 ms | 798.74 | |
+| indice | size per million entries | 281.50 MB | | |
+| macros | interpreter startup and a sum | 37.98 ms | 38.83 | |
+| patrones | scan 1 KB | 0.01 ms | 0.01 | |
+| patrones | scan 100 KB | 0.90 ms | 0.91 | |
+| patrones | **scan 10 MB** | **52.39 ms** | 56.04 | 60 ms |
+| patrones | scan 10 MB of one character | 47.28 ms | | 60 ms |
+| puente | session startup | 394.96 ms | 400.65 | |
+| ventana | paint one frame | 0.24 ms | 0.26 | 16 ms |
+| ventana | paint 40 rows | 1.26 ms | 1.65 | 16 ms |
+
+### Where to start
+
+The two that are close to their limit, which the benchmark marks by itself:
+
+1. **Searching "e": 25.93 of 30 ms.** 86 % of the limit, and it grows with the
+   number of entries. It is the promise in `Lemon.md` §4 and it comes first.
+2. **Scanning 10 MB with all patterns: 52.39 of 60 ms.** It runs on every copy,
+   in the window's process.
+3. **Batch insert of 100 000: 771 ms.** No written limit, but an initial scan is
+   millions of entries and this is what multiplies it.
+4. **PowerShell bridge startup: 395 ms.** That is the wait the first time someone
+   types a command.
+
+### And a mistake of mine, written down because it belongs here
+
+While measuring the patterns I thought I saw a long run of a single character
+blow up the scan, and I said so. **It was false.** What I was looking at was a
+process compiling alongside; measured properly, ten megabytes of a single
+character cost 47.28 ms, the same as ten megabytes of prose. It stays as a test
+—there is one watching it now— and as a reminder that a figure without isolating
+the variable is not a figure.

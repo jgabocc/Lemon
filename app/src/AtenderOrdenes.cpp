@@ -30,6 +30,7 @@
 #include "AplicacionLemon.h"
 
 #include "OrdenesDeApi.h"
+#include "OrdenesDelBanco.h"
 #include "Preguntar.h"
 #include "OrdenesDeBase.h"
 #include "Escenario.h"
@@ -145,6 +146,10 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
         ensenarLoDeLaApi(orden, r);
         return r;
     }
+
+    // El banco: los modulos que no piden ventana valen igual desde aqui, y
+    // los que la piden **solo** desde aqui.
+    if (que == QLatin1String("bench")) return OrdenesDelBanco::atender(orden);
 
     if (que == QLatin1String("db")) {
         m_cortarLaConsulta = false;

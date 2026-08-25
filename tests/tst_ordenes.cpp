@@ -58,6 +58,10 @@ void PruebaOrdenes::estanTodasLasDeLaEspecificacion() {
         QStringLiteral("db"),
         // Fase F: las peticiones a APIs, que valen igual sin ella.
         QStringLiteral("api"),
+        // Fase R0: el banco de pruebas, que tambien vale sin ventana —y ahi es
+        // donde mas hace falta que valga: en un agente de integracion continua
+        // una regresion se caza el dia que entra—.
+        QStringLiteral("bench"),
     };
     for (const QString& e : esperadas)
         QVERIFY2(buscarOrden(e) != nullptr,

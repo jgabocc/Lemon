@@ -21,7 +21,7 @@ Over time it picked up things that were not in the plan and that are now part of
 what it is: running commands, a clipboard with memory, cropping the screen,
 installing tools, and choosing where each thing opens.
 
-**In numbers:** 53 test files with **619 tests** passing, 39 settings, 29
+**In numbers:** 54 test files with **631 tests** passing, 39 settings, 29
 console commands, 622 pieces of text in two languages, and 48 interface cases
 that drive the real window —one per mode, plus 3 that have to fail—.
 
@@ -338,6 +338,39 @@ master file table and its change journal cannot be done without it.
 Tests that touch real disks **are skipped** if you are not elevated, and they say
 so. Tests that check text pin the language and the country: without that, what
 they check would depend on how whoever runs them has their machine set up.
+
+
+### The benchmark
+
+`lemon bench` measures Lemon **per engine**, which is what lets you look at one
+without the noise of the others: the index, search, content, patterns, the
+generator, macros, databases, the bridge, the window and icons.
+
+    lemon bench list                  # which engines there are
+    lemon bench run busqueda          # one of them
+    lemon bench run                   # all of them, leaving the report
+    lemon bench compare               # the last two runs
+
+For each thing it measures **time, CPU and memory**, with **median and worst
+case, never the mean**, and saying how many samples each figure came from: a
+number without that cannot be compared with next week's.
+
+Before starting it looks at **how loaded the machine is** and marks the report if
+it was busy. And it warms up before measuring, discarding the first passes: a
+cold cache and a warm one are two different things, both matter, and mixed
+together they say nothing.
+
+The report is a single page that opens without internet, with the comparison
+against the previous run —the only thing that turns a figure into information—
+filterable by module, and with whatever is **close to its limit** at the top and
+marked. The last twenty runs are kept.
+
+The eight modules that need no window run **from the console**, which is where
+they need to run: on a CI agent a regression is caught the day it lands.
+
+**What the benchmark is not**: it optimises nothing. It is the instrument. The
+baseline is in `PROGRESS.md`, module by module, with the four numbers to start
+from.
 
 ### The window tests
 

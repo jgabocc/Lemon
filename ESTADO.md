@@ -21,7 +21,7 @@ Con el tiempo se le fueron sumando cosas que no estaban en el plan y que hoy son
 parte de lo que es: ejecutar comandos, un portapapeles con memoria, recortar la
 pantalla, instalar herramientas, y elegir dónde se abre cada cosa.
 
-**En números:** 53 archivos de pruebas con **619 pruebas** que pasan, 39 opciones
+**En números:** 54 archivos de pruebas con **631 pruebas** que pasan, 39 opciones
 de configuración, 29 órdenes de consola, 622 textos en dos idiomas, y 48 casos de
 interfaz que manejan la ventana de verdad —uno por cada modo, más 3 que tienen
 que fallar—.
@@ -344,6 +344,39 @@ disco y su diario de cambios no se puede sin ello.
 Las pruebas que tocan discos de verdad **se saltan** si no corres elevado, y lo
 dicen. Las que comprueban textos fijan idioma y país: sin eso, lo que comprueban
 dependería de cómo tenga configurado el equipo quien las lanza.
+
+
+### El banco de pruebas
+
+`lemon bench` mide Lemon **por motor**, que es lo que permite mirar uno sin el
+ruido de los demás: el índice, la búsqueda, el contenido, los patrones, el
+generador, las macros, las bases, el puente, la ventana y los iconos.
+
+    lemon bench list                  # qué motores hay
+    lemon bench run busqueda          # uno solo
+    lemon bench run                   # todos, y deja el informe
+    lemon bench compare               # las dos últimas vueltas
+
+De cada cosa se mide **tiempo, CPU y memoria**, con **mediana y peor caso, nunca
+la media**, y diciendo de cuántas muestras salió cada cifra: un número sin eso no
+se puede comparar con el de la semana que viene.
+
+Antes de empezar mira **cómo está el equipo** y lo marca en el informe si estaba
+cargado. Y calienta antes de medir, descartando lo primero: la caché fría y la
+caliente son dos cosas distintas, las dos interesan, y mezcladas no dicen nada.
+
+El informe es una página que se abre sin internet, con la comparación contra la
+vuelta anterior —que es lo único que convierte una cifra en información—,
+filtrable por módulo, y con lo que está **rozando su límite** arriba y marcado.
+Se guardan las veinte últimas vueltas.
+
+Los ocho módulos que no piden ventana corren **desde la consola**, que es donde
+hace falta que corran: en un agente de integración continua una regresión se caza
+el día que entra.
+
+**Lo que el banco no es**: no optimiza nada. Es el instrumento. La línea base
+está en `PROGRESS.md`, módulo por módulo, con los cuatro números por los que hay
+que empezar.
 
 ### Las pruebas de la ventana
 

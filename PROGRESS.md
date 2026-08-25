@@ -3279,3 +3279,110 @@ propio archivo**, con `write-file`.
 | casos de interfaz | **48**, 0 con fallo |
 | los tres que tienen que fallar | 3, y fallan |
 | cuadros de Windows dentro de Lemon | **0**, y una prueba que lo vigila |
+
+## Fase R0 — el banco de pruebas, por motor
+
+Esta fase **no optimiza nada**: construye el instrumento con el que se va a
+medir, y lo demuestra midiendo lo que ya existe.
+
+Ninguno de los fallos de rendimiento de este proyecto se encontró leyendo
+código. Todos salieron midiendo, y uno salió al revés: el generador sintético
+decía 15,49 ms donde el disco real daba 30. Un banco que miente da permiso para
+optimizar lo que no duele.
+
+### Cómo está hecho
+
+`lemon bench list|run [módulo]|compare [a] [b]`, con `--json`, **funcionando sin
+la ventana** para los ocho módulos que no la necesitan: en un agente de
+integración continua es donde una regresión se caza el día que entra y no tres
+semanas después. Los dos que sí la necesitan —la ventana y los iconos— se
+registran al arrancar la ventana, y el banco dice que no están en vez de dar una
+cifra que nadie midió.
+
+**Un módulo nuevo entra solo.** Se registra desde su propio archivo: no hay lista
+que tocar, y por eso no hay lista que se quede vieja. Hubo que pagar un peaje por
+eso —`/WHOLEARCHIVE` sobre `lemon-banco`— porque el enlazador tira todo archivo
+que nadie nombre y los módulos se quedaban fuera: `lemon bench list` no decía ni
+uno. Está pagado en una biblioteca que **no entra en el instalador**.
+
+**Tiempo, CPU y memoria, las tres.** Hasta ahora solo se medía tiempo, y eso
+escondió durante fases enteras que el vigilante gastaba un núcleo entero
+mirándose escribir. **Mediana y peor caso, nunca la media**, y cuántas muestras
+salió cada cifra: un número sin eso no se puede comparar con el de la semana que
+viene.
+
+**Y avisa si el equipo estaba cargado.** Se mira el ruido de fondo antes de
+empezar y se marca en el informe: tres de los cuatro fallos previos eran eso y se
+perdieron horas decidiendo si eran reales. Ya sirvió en su primera vuelta —dijo
+«el equipo estaba al 26 %» mientras compilaba algo al lado—.
+
+### El generador: **ya estaba arreglado**
+
+El encargo decía que hoy no sirve. No es así: se arregló en su momento y se midió
+entonces. Contrastado ahora, **se parece al disco de verdad un 84,7 %**, tomando
+lo peor de los cinco rasgos y no la media —parecerse en cuatro cosas de cinco no
+vale si la quinta es la que decide el coste—. Se movió de `tests/` a `banco/`,
+que es donde lo alcanzan los dos.
+
+### El canario, que es lo que hace creer al banco
+
+**Un banco que nunca se ha visto detectar una regresión no ha demostrado que
+detecte regresiones.** Hay una prueba que le mete una lentitud a propósito,
+comprueba que la caza, que la comparación la señala con su porcentaje, y que al
+retirarla las cifras vuelven a su sitio.
+
+Y la que decide si el banco mide o cuenta: **dos vueltas seguidas del mismo
+trabajo, dentro del 20 %**, con el umbral escrito.
+
+### La línea base
+
+Medida sobre 700 000 entradas sintéticas, que es donde estaba el equipo de
+trabajo con el que se contrastó el generador.
+
+| módulo | qué | mediana | peor | límite |
+|---|---|---|---|---|
+| bases | conectar y mirar el esquema | 35,31 ms | 35,50 | |
+| bases | una consulta que trae 200 filas | 34,95 ms | 35,49 | |
+| busqueda | **buscar «e»** | **25,93 ms** | 26,31 | 30 ms |
+| busqueda | buscar «gar» | 16,30 ms | 16,90 | 30 ms |
+| busqueda | buscar «garita» | 15,30 ms | 15,47 | 30 ms |
+| busqueda | buscar «plantilla» | 21,52 ms | 21,81 | 30 ms |
+| busqueda | buscar «*.jpg» | 9,83 ms | 10,04 | 30 ms |
+| contenido | leer por dentro 1,2 MB | 1,00 ms | 1,59 | |
+| generador | parecido con un disco de verdad | 84,73 % | | |
+| generador | generar 100 000 rutas | 88,87 ms | 91,67 | |
+| generador | generar 400 000 rutas | 372,14 ms | 384,84 | |
+| iconos | un icono con la caché llena | 0,00 ms | 0,01 | 2 ms |
+| indice | alta en lote de 100 000 | 771,51 ms | 798,74 | |
+| indice | tamaño por millón de entradas | 281,50 MB | | |
+| macros | arranque del intérprete y una suma | 37,98 ms | 38,83 | |
+| patrones | mirar 1 KB | 0,01 ms | 0,01 | |
+| patrones | mirar 100 KB | 0,90 ms | 0,91 | |
+| patrones | **mirar 10 MB** | **52,39 ms** | 56,04 | 60 ms |
+| patrones | mirar 10 MB de un solo carácter | 47,28 ms | | 60 ms |
+| puente | arranque de la sesión | 394,96 ms | 400,65 | |
+| ventana | pintar un fotograma | 0,24 ms | 0,26 | 16 ms |
+| ventana | pintar 40 filas | 1,26 ms | 1,65 | 16 ms |
+
+### Por dónde empezar
+
+Los dos que están rozando su límite, y son los dos que el banco marca solo:
+
+1. **Buscar «e»: 25,93 de 30 ms.** El 86 % del límite, y crece con el número de
+   entradas: sobre un disco mayor se pasa. Es la promesa de `Lemon.md` §4 y es lo
+   primero.
+2. **Mirar 10 MB con todos los patrones: 52,39 de 60 ms.** Corre en cada copia,
+   en el proceso de la ventana.
+3. **Alta en lote de 100 000: 771 ms.** Sin límite escrito, pero un escaneo
+   inicial son millones de entradas y esto es lo que lo multiplica.
+4. **Arranque del puente de PowerShell: 395 ms.** Es lo que se espera la primera
+   vez que alguien escribe un comando.
+
+### Y una equivocación mía, escrita porque toca
+
+Midiendo los patrones creí ver que una tirada larga de un solo carácter dispara
+el escaneo, y lo dije. **Era falso.** Lo que estaba mirando era un proceso que
+compilaba al lado; medido de verdad, diez megas de un solo carácter cuestan
+47,28 ms, lo mismo que diez megas de prosa. Queda como prueba —ahora hay una que
+lo vigila— y como recordatorio de que una cifra sin aislar la variable no es una
+cifra.

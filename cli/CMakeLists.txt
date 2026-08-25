@@ -27,7 +27,7 @@ set_target_properties(lemon-cli PROPERTIES
 # macro **sin sesion grafica**: si la tuberia no responde, la macro corre en este
 # mismo proceso. Sin eso, `lemon macro run` no vale en un agente de integracion
 # continua, que es donde mas vale.
-target_link_libraries(lemon-cli PRIVATE lemon-cli-core lemon-anfitrion lemon-core Qt6::Core Qt6::Network)
+target_link_libraries(lemon-cli PRIVATE lemon-cli-core lemon-anfitrion lemon-core lemon-banco Qt6::Core Qt6::Network)
 target_compile_definitions(lemon-cli PRIVATE LEMON_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)

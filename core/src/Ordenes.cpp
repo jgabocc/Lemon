@@ -207,6 +207,20 @@ QList<DefinicionOrden> construirCatalogo() {
     // Tambien **sin la ventana**: un marco de pruebas termina y ejecuta
     // `lemon api run reporte-slack`. El codigo de salida sale del estado
     // HTTP, para que un script no tenga que ponerse a leer el texto.
+    // ── el banco de pruebas ──────────────────────────────────────
+    //
+    // **Sin la ventana**, para los modulos que no la necesiten: un banco
+    // que solo corre con la ventana delante no corre en un agente de
+    // integracion continua, que es donde una regresion se caza el dia que
+    // entra y no tres semanas despues.
+    c.append({QStringLiteral("bench"), T(Txt::ayuda_bench),
+              QStringLiteral("lemon bench list|run [module]|compare [a] [b]"),
+              1, 3, {enJson()},
+              {QStringLiteral("lemon bench list"),
+               QStringLiteral("lemon bench run busqueda"),
+               QStringLiteral("lemon bench run --json"),
+               QStringLiteral("lemon bench compare")}});
+
     c.append({QStringLiteral("api"), T(Txt::ayuda_api),
               QStringLiteral("lemon api list|run|rm|env|cred [...]"), 1, 3,
               {conValor(QStringLiteral("env"), T(Txt::ayuda_apiEnv),
@@ -307,6 +321,7 @@ QHash<QString, QStringList> aliasDeLasOrdenes() {
         {QStringLiteral("index"), {QStringLiteral("indice")}},
         {QStringLiteral("db"), {QStringLiteral("base"), QStringLiteral("bd")}},
         {QStringLiteral("api"), {QStringLiteral("peticion")}},
+        {QStringLiteral("bench"), {QStringLiteral("banco")}},
         {QStringLiteral("install"), {QStringLiteral("instalar")}},
         {QStringLiteral("run"), {QStringLiteral("ejecutar")}},
         {QStringLiteral("session"), {QStringLiteral("sesion")}},

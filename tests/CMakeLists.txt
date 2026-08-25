@@ -1,7 +1,6 @@
 ﻿# Un solo ejecutable de pruebas. Cada fase le suma sus casos.
 add_executable(lemon-tests
   main.cpp
-  GeneradorDeRutas.h GeneradorDeRutas.cpp
   tst_tema.cpp
   tst_ajustes.cpp
   tst_atajo.cpp
@@ -55,8 +54,9 @@ add_executable(lemon-tests
   tst_db.cpp
   tst_arbol.cpp
   tst_sin_cuadros.cpp
+  tst_banco.cpp
 )
-target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core Qt6::Test Qt6::Network Qt6::Sql lemon-avisos)
+target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core lemon-banco Qt6::Test Qt6::Network Qt6::Sql lemon-avisos)
 
 # La prueba de idiomas lee el codigo fuente para comprobar que no queda ninguna
 # frase suelta dentro de una llamada de interfaz. Necesita saber donde esta.

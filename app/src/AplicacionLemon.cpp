@@ -47,6 +47,10 @@
 
 namespace lemon {
 
+// Vive en `ModulosDeLaVentana.cpp`, junto a lo que registra.
+void queSeApuntenLosModulosDeLaVentana();
+
+
 namespace {
 
 // El numero de la barra que Lemon inventa para el progreso que reconoce en el
@@ -113,6 +117,9 @@ bool AplicacionLemon::arrancar() {
         if (!m_ventana) return false;
         return m_ventana->preguntarPorTexto(pregunta, respuesta, valorInicial);
     });
+
+    // Los modulos del banco que piden ventana: aqui es donde existen.
+    queSeApuntenLosModulosDeLaVentana();
 
     m_ventana->prepararConfiguracion(&m_ajustes);
     m_bandeja = std::make_unique<IconoBandeja>();
