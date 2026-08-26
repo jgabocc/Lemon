@@ -5,12 +5,18 @@
 # existe. Estas las hace el mismo arnes que prueba la ventana, asi que si una
 # pieza cambia de nombre este caso se pone rojo y la captura se rehace.
 #
+# **Y la ventana se abre como se abre de verdad, con el atajo.** Lemon aparece
+# con una animacion -la barra crece, el panel baja y el contenido entra con su
+# opacidad- y retratarla en medio da una foto de la cascara vacia. El verbo de
+# captura espera a que este puesta; lo que hace falta aqui es que este abierta.
+#
 # Corre en la pantalla que diga LEMON_MONITOR, para no aparecer encima de lo que
 # alguien este haciendo.
 
 name: Las capturas de la ayuda
 steps:
-  # ── la barra, recien abierta ────────────────────────────────────────────
+  - state
+  - assert: window visible
   - screenshot: wiki/capturas/barra.png
 
   # ── buscando ────────────────────────────────────────────────────────────
@@ -22,7 +28,7 @@ steps:
 
   - seed: casos
   - type: "prueba"
-  - wait: list
+  - wait: list/row[name="prueba.lemontxt"]
   - screenshot: wiki/capturas/buscando.png
 
   # ── comodines ───────────────────────────────────────────────────────────
@@ -35,7 +41,7 @@ steps:
   - wait: list
   - screenshot: wiki/capturas/prefijos.png
 
-  # ── una macro, y la lista con el prefijo ────────────────────────────────
+  # ── las macros, con su prefijo ──────────────────────────────────────────
   - permissions: allow
   - macro-save: saludo|hola|-- Decir hola\n-- requires: read, clipboard\nreturn "hola"
   - type: "/"
@@ -60,8 +66,18 @@ steps:
   - screenshot: wiki/capturas/sesion.png
   - key: Escape
 
+  # ── el portapapeles ─────────────────────────────────────────────────────
+  #
+  # `clipboard` cambia de modo **sin cerrar la ventana**: el atajo la cerraria y
+  # la volveria a abrir, y ahi la captura pillaria la animacion.
+  - clipboard: lo primero que copiaste
+  - clipboard: y lo segundo
+  - clipboard
+  - assert: mode is "clipboard"
+  - screenshot: wiki/capturas/portapapeles.png
+  - key: Escape
+
   # ── el menu de lo que se puede hacer ────────────────────────────────────
-  - seed: casos
   - type: "prueba"
   - wait: list/row[name="prueba.lemontxt"]
   - click: list/row[name="prueba.lemontxt"]
@@ -69,13 +85,6 @@ steps:
   - menu:
   - assert: action-menu visible
   - screenshot: wiki/capturas/menu.png
-  - key: Escape
-
-  # ── el portapapeles ─────────────────────────────────────────────────────
-  - clipboard: lo que copiaste antes
-  - hotkey: clipboard
-  - wait: list
-  - screenshot: wiki/capturas/portapapeles.png
   - key: Escape
 
   # ── la configuracion, pestana por pestana ───────────────────────────────
@@ -99,6 +108,7 @@ steps:
   - screenshot: wiki/capturas/ayuda.png
 
   # ── el editor de peticiones ─────────────────────────────────────────────
+  - tab: datos
   - click: api-add
   - wait: api-editor
   - type-in: api-nombre|crear-cliente

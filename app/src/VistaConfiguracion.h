@@ -169,6 +169,8 @@ private:
     Pastilla* m_abrirAyuda = nullptr;
     QWidget* m_dondeVanLasPeticiones = nullptr;
     EditorDePeticion* m_editorDePeticion = nullptr;
+    // Lo que el editor tapo al abrirse, para devolverlo al cerrarse.
+    QList<QWidget*> m_escondidosPorElEditor;
     Chapas* m_chapasDeRed = nullptr;
     RecuadroCifras* m_cifras = nullptr;
     QWidget* m_chapas = nullptr;

@@ -114,6 +114,9 @@ public:
 
     // De la ventana de Lemon, no del escritorio: detrás puede haber cualquier
     // cosa, incluida información de quien corre las pruebas.
+    // Espera a que la ventana acabe de abrirse. Lo usa la captura, y esta
+    // aparte para que un caso pueda pedirlo cuando le haga falta.
+    bool esperarAQueSeAsiente(int topeMs = 3000);
     bool captura(const QString& archivo, QString* porque);
 
     // El retrato sin guardarlo. Hace falta para el «antes» de un fallo: cuando

@@ -22,6 +22,7 @@
 #include "ControlesConfig.h"
 #include <QDesktopServices>
 #include <QUrl>
+#include <QLayout>
 #include <QPushButton>
 #include <QTimer>
 #include "EditorDePeticion.h"
@@ -86,6 +87,17 @@ void VistaConfiguracion::empezarPestana(const QString& cual) { m_pestanaActual =
 
 void VistaConfiguracion::mostrarPestana(const QString& cual) {
     m_pestanaActual = cual;
+
+    // **Y la pestaña de arriba se entera.**
+    //
+    // Pulsar una avisa y esto la atiende, pero cambiar de pestaña **por código**
+    // —desde una orden, o al abrir la configuración en una concreta— dejaba el
+    // selector señalando la de antes: se veía «General» encendido con las macros
+    // debajo, que es una ventana diciendo dos cosas a la vez.
+    //
+    // Sin avisar, que si no vuelve aquí dando vueltas.
+    if (m_pestanas && m_pestanas->elegido() != cual)
+        m_pestanas->elegir(cual, /*avisando=*/false);
 
     // La lista de macros se relee al entrar en su pestaña.
     //
@@ -840,15 +852,43 @@ void VistaConfiguracion::abrirElEditorDePeticion(const Peticion_API& cual) {
     if (!m_editorDePeticion) return;
     m_editorDePeticion->aplicarTema(m_tema);
     m_editorDePeticion->establecer(cual);
+    // ── el editor **ocupa la pestaña** ─────────────────────────
+    //
+    // Naciendo donde estaba la lista quedaba por debajo de las bases y de los
+    // entornos, o sea fuera de lo que se ve: pulsar «Añadir una petición»
+    // parecía no hacer nada. Mientras se edita una, lo demás de la pestaña no
+    // hace falta y estorba —es lo mismo que hace el editor de macros—.
+    //
+    // Se esconde **todo lo que hubiera puesto**, no una lista de piezas: los
+    // títulos de grupo también ocupan, y una lista escrita a mano se queda vieja
+    // en cuanto alguien añada una fila.
+    m_escondidosPorElEditor.clear();
+    for (const auto& par : m_dePestana) {
+        if (par.first != m_pestanaActual) continue;
+        if (par.second == m_editorDePeticion) continue;
+        if (!par.second->isVisible()) continue;
+        par.second->hide();
+        m_escondidosPorElEditor.append(par.second);
+    }
     m_editorDePeticion->show();
-    if (m_dondeVanLasPeticiones) m_dondeVanLasPeticiones->hide();
-    if (m_anadirPeticion) m_anadirPeticion->hide();
+
+    if (m_area) {
+        // Colocar primero: recién enseñado, el editor todavía no tiene sitio, y
+        // llevar la vista a un widget sin sitio no lleva a ninguna parte.
+        if (QLayout* suya = m_cuerpo ? m_cuerpo->layout() : nullptr) {
+            suya->invalidate();
+            suya->activate();
+        }
+        if (auto* barra = m_area->verticalScrollBar()) barra->setValue(0);
+        m_editorDePeticion->setFocus(Qt::OtherFocusReason);
+    }
 }
 
 void VistaConfiguracion::cerrarElEditorDePeticion() {
     if (m_editorDePeticion) m_editorDePeticion->hide();
-    if (m_dondeVanLasPeticiones) m_dondeVanLasPeticiones->show();
-    if (m_anadirPeticion) m_anadirPeticion->show();
+    for (QWidget* w : m_escondidosPorElEditor)
+        if (w) w->show();
+    m_escondidosPorElEditor.clear();
 }
 
 void VistaConfiguracion::guardarLaPeticion(const Peticion_API& cual) {

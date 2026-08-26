@@ -719,9 +719,55 @@ QPixmap Escenario::retrato() const {
     return m_ventana ? m_ventana->grab() : QPixmap();
 }
 
+// Esperar a que la ventana **este del todo puesta** antes de retratarla.
+//
+// Lemon se abre con una animacion: la barra crece, el panel baja y el contenido
+// entra con su opacidad. Retratarla en medio de eso da una foto de la cascara
+// vacia -el marco dibujado y ni una letra dentro-, que es exactamente lo que
+// salio en las primeras capturas de la ayuda.
+//
+// **La espera va aqui y no en cada caso.** Una captura a medias no la quiere
+// nadie nunca, asi que no tiene sentido que cada caso se acuerde de pedir una
+// pausa: el verbo espera solo. Y espera por **lo que dice la ventana** -su
+// apertura y su opacidad- y no por un numero de milisegundos, que en un equipo
+// cargado se queda corto y en uno rapido sobra.
+bool Escenario::esperarAQueSeAsiente(int topeMs) {
+    if (!m_ventana) return false;
+
+    QElapsedTimer reloj;
+    reloj.start();
+    while (reloj.elapsed() < topeMs) {
+        const bool abierta = m_ventana->apertura() > 0.999
+                             && m_ventana->opacidadContenido() > 0.999;
+        if (abierta) break;
+        QApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+
+    // Y un par de vueltas mas: la ultima animacion deja el estado puesto, pero
+    // lo pintado es de la vuelta anterior. Sin esto la foto sale con el ultimo
+    // fotograma de la animacion, no con el primero de la ventana quieta.
+    for (int n = 0; n < 3; ++n) {
+        m_ventana->repaint();
+        QApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+    return m_ventana->apertura() > 0.999;
+}
+
 bool Escenario::captura(const QString& archivo, QString* porque) {
     if (!m_ventana) {
         if (porque) *porque = QStringLiteral("no hay ventana");
+        return false;
+    }
+
+    if (!esperarAQueSeAsiente(3000)) {
+        // **Se dice, no se retrata.** Una captura de una ventana a medio abrir
+        // es peor que ninguna: se cuela en la ayuda y ensena un Lemon vacio.
+        if (porque)
+            *porque = QStringLiteral(
+                          "la ventana no acabo de abrirse: apertura %1, "
+                          "opacidad %2")
+                          .arg(m_ventana->apertura())
+                          .arg(m_ventana->opacidadContenido());
         return false;
     }
 
