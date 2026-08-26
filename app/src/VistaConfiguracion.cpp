@@ -20,6 +20,8 @@
 #include "Preguntar.h"
 #include "lemon/Conexiones.h"
 #include "ControlesConfig.h"
+#include <QDesktopServices>
+#include <QUrl>
 #include <QPushButton>
 #include <QTimer>
 #include "EditorDePeticion.h"
@@ -186,6 +188,7 @@ void VistaConfiguracion::construir() {
         {T(Txt::config_windows), QStringLiteral("windows")},
         {T(Txt::config_macros), QStringLiteral("macros")},
         {T(Txt::config_datos), QStringLiteral("datos")},
+        {T(Txt::config_ayuda), QStringLiteral("ayuda")},
     });
     connect(m_pestanas, &Segmentado::elegida, this,
             [this](const QString& v) { mostrarPestana(v); });
@@ -237,6 +240,40 @@ void VistaConfiguracion::construir() {
     connect(m_monitor, &Pastilla::pulsada, this, &VistaConfiguracion::elegirMonitor);
 
     // ── Búsqueda ────────────────────────────────────────────────────────
+    // ── Ayuda ───────────────────────────────────────
+    //
+    // **Una pestaña, no un enlace escondido.** Lo que no se ve no existe: quien
+    // no sabe que hay ayuda no la busca, y quien no sabe que existen los
+    // prefijos tampoco.
+    //
+    // Y la pestaña explica **qué se va a abrir** antes de abrirlo, porque lo que
+    // se abre es el navegador, y un navegador que aparece solo hace pensar en
+    // internet. Esto no está en internet: se genera aquí, con esta versión, y
+    // vive en este disco.
+    empezarPestana(QStringLiteral("ayuda"));
+    grupo(T(Txt::config_ayuda));
+    filaPastilla(T(Txt::config_ayudaAbrir), T(Txt::config_ayudaAbrir_detalle),
+                 &m_abrirAyuda);
+    m_abrirAyuda->setObjectName(QStringLiteral("help-open"));
+    m_abrirAyuda->establecerTexto(T(Txt::config_ayudaBoton));
+    connect(m_abrirAyuda, &Pastilla::pulsada, this,
+            &VistaConfiguracion::abrirLaAyuda);
+
+    // Dos filas que solo explican: sin control a la derecha, porque no hay nada
+    // que tocar. El hueco del control lleva un widget vacio, que es lo que la
+    // fila espera.
+    auto* deLoLocal = new FilaAjuste(T(Txt::config_ayudaLocal),
+                                     T(Txt::config_ayudaLocal_detalle),
+                                     new QWidget(m_cuerpo), m_cuerpo);
+    deLoLocal->setObjectName(QStringLiteral("help-local"));
+    anadir(deLoLocal);
+
+    auto* deLaVersion = new FilaAjuste(T(Txt::config_ayudaQueTrae),
+                                       T(Txt::config_ayudaQueTrae_detalle),
+                                       new QWidget(m_cuerpo), m_cuerpo);
+    deLaVersion->setObjectName(QStringLiteral("help-version"));
+    anadir(deLaVersion);
+
     empezarPestana(QStringLiteral("busqueda"));
     grupo(T(Txt::config_busqueda));
     filaInterruptor(QStringLiteral("search.appsFirst"),
@@ -853,6 +890,32 @@ void VistaConfiguracion::anadirUnEntorno() {
 // **El mismo formato que el archivo**, no un formulario con doce casillas: es lo
 // que ya sabe leer, es lo que se puede pegar de otro sitio, y quien tenga la
 // petición escrita no tiene que traducirla a nada.
+// Abrir la ayuda: **un archivo de este disco**, en el navegador de siempre.
+//
+// Se busca junto a Lemon y, si no está, donde la deja la construcción: así vale
+// igual instalado que recién compilado. Si no aparece por ningún lado se dice
+// dónde se buscó, que es lo único que permite arreglarlo.
+void VistaConfiguracion::abrirLaAyuda() {
+    const QString idioma = T(Txt::config_ayudaCarpeta);
+    const QDir junto(QCoreApplication::applicationDirPath());
+
+    const QStringList donde{
+        junto.filePath(QStringLiteral("ayuda/%1/help.html").arg(idioma)),
+        junto.filePath(QStringLiteral("../ayuda/%1/help.html").arg(idioma)),
+        junto.filePath(QStringLiteral("../../wiki/%1/help.html").arg(idioma)),
+        junto.filePath(QStringLiteral("../../../build/wiki/%1/help.html").arg(idioma)),
+    };
+
+    for (const QString& una : donde) {
+        const QString limpia = QDir::cleanPath(una);
+        if (!QFileInfo::exists(limpia)) continue;
+        QDesktopServices::openUrl(QUrl::fromLocalFile(limpia));
+        return;
+    }
+
+    emit avisoPedido(T(Txt::config_ayudaNoEsta));
+}
+
 void VistaConfiguracion::anadirUnaPeticion() {
     // **Por el editor, no por un cuadro de texto.** Escribir la peticion entera
     // con su sintaxis es un archivo con otro nombre.

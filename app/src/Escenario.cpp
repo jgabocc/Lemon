@@ -295,6 +295,9 @@ bool Escenario::resolver(const QString& selector, Objetivo* fuera,
         o.texto = boton->text();
         // Un botón que se queda pulsado dice algo más que su rótulo.
         o.elegido = boton->isCheckable() && boton->isChecked();
+    } else if (auto* pastilla = qobject_cast<Pastilla*>(w)) {
+        // Una pastilla es un boton de Lemon, y dice lo que pone.
+        o.texto = pastilla->texto();
     } else if (auto* fila = qobject_cast<FilaAjuste*>(w)) {
         // **Una fila de la configuracion, con lo que dice.**
         //

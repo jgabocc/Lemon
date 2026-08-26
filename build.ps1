@@ -125,6 +125,14 @@ if ($Wiki) {
   if (-not $WikiOut) { $WikiOut = Join-Path $root 'build\wiki' }
   & $generador --from $root --to $WikiOut
   if ($LASTEXITCODE -ne 0) { throw 'Fallo la construccion de la wiki' }
+  # Y junto a Lemon, que es donde la busca el boton de Ayuda. Sin esto la ayuda
+  # existe pero solo la encuentra quien sepa donde mirar, que es lo mismo que no
+  # tenerla.
+  $ayuda = Join-Path $build 'bin\ayuda'
+  if (Test-Path $ayuda) { Remove-Item $ayuda -Recurse -Force }
+  New-Item -ItemType Directory -Force $ayuda | Out-Null
+  Copy-Item (Join-Path $WikiOut '*') $ayuda -Recurse -Force
+
   Write-Host "OK  $WikiOut"
 }
 

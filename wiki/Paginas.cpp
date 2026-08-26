@@ -32,6 +32,9 @@ struct DeDonde {
 };
 
 const DeDonde kPaginas[] = {
+    // La ayuda va **la primera**: es lo que abre quien no sabe todavía nada, y
+    // lo demás de esta wiki habla de cómo está hecho Lemon, no de cómo se usa.
+    {"help", "AYUDA.en.md", "AYUDA.md", "Help", "Ayuda"},
     {"what-is", "Lemon.en.md", "Lemon.md", "What Lemon is", "Qué es Lemon"},
     {"how-it-works", "ESTADO.en.md", "ESTADO.md", "How it works", "Cómo funciona"},
     {"code", "", "", "Code reference", "Referencia del código"},
@@ -311,6 +314,31 @@ int Paginas::construir(const QString& raiz, const QString& destino, QString* por
 
     // ── escribir ────────────────────────────────────────────────────────
     QDir().mkpath(destino);
+
+    // ── las capturas, junto a las páginas ───────────────────────
+    //
+    // Las hace el arnés de casos, no una mano: una captura hecha a mano se pudre
+    // en dos semanas —la interfaz cambia, la imagen no— y la ayuda pasa a enseñar
+    // un Lemon que ya no existe.
+    //
+    // Se copian a las dos lenguas porque las páginas las piden por una ruta
+    // relativa: una sola copia obligaría a subir un nivel, y una página en
+    // `file://` que sube niveles es la que deja de verse al moverla de sitio.
+    const QDir deLasCapturas(QDir(raiz).filePath(QStringLiteral("wiki/capturas")));
+    if (deLasCapturas.exists()) {
+        for (const QString& idioma : idiomas) {
+            const QString aDonde = QDir(destino).filePath(
+                QStringLiteral("%1/capturas").arg(idioma));
+            QDir().mkpath(aDonde);
+            for (const QString& una :
+                 deLasCapturas.entryList(QDir::Files | QDir::NoDotAndDotDot)) {
+                const QString ahi = QDir(aDonde).filePath(una);
+                QFile::remove(ahi);
+                QFile::copy(deLasCapturas.filePath(una), ahi);
+            }
+        }
+    }
+
     int cuantas = 0;
 
     QJsonArray indice;

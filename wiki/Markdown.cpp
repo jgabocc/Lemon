@@ -25,6 +25,10 @@ QString dentroDeLaLinea(const QString& linea) {
     static const QRegularExpression deCodigo(QStringLiteral("`([^`]+)`"));
     static const QRegularExpression deEnlace(
         QStringLiteral("\\[([^\\]]+)\\]\\(([^)]+)\\)"));
+    // Una imagen es un enlace con `!` delante, y **va antes** que el enlace:
+    // dentro de `![x](y)` hay un `[x](y)`, y quien llegue primero se lo lleva.
+    static const QRegularExpression deImagen(
+        QStringLiteral("!\\[([^\\]]*)\\]\\(([^)]+)\\)"));
     static const QRegularExpression deFuerte(QStringLiteral("\\*\\*([^*]+)\\*\\*"));
     static const QRegularExpression deEnfasis(
         QStringLiteral("(?<![*\\w])\\*([^*\\n]+)\\*(?![*\\w])"));
@@ -45,6 +49,12 @@ QString dentroDeLaLinea(const QString& linea) {
     sinCodigo += escapar(t.mid(desde));
     t = sinCodigo;
 
+    // La captura va dentro de un enlace a si misma: asi se puede abrir a
+    // tamano entero, que es lo que hace falta para leer lo que pone dentro.
+    t.replace(deImagen,
+              QStringLiteral("<a class=\"captura\" href=\"\\2\">"
+                             "<img src=\"\\2\" alt=\"\\1\" loading=\"lazy\">"
+                             "<span>\\1</span></a>"));
     t.replace(deEnlace, QStringLiteral("<a href=\"\\2\">\\1</a>"));
     t.replace(deFuerte, QStringLiteral("<strong>\\1</strong>"));
     t.replace(deEnfasis, QStringLiteral("<em>\\1</em>"));

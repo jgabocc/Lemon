@@ -1,0 +1,110 @@
+# Las capturas de la ayuda, hechas por el arnes.
+#
+# **No son capturas a mano.** Una captura hecha a mano se pudre en dos semanas:
+# la interfaz cambia, la imagen no, y la ayuda pasa a ensenar un Lemon que ya no
+# existe. Estas las hace el mismo arnes que prueba la ventana, asi que si una
+# pieza cambia de nombre este caso se pone rojo y la captura se rehace.
+#
+# Corre en la pantalla que diga LEMON_MONITOR, para no aparecer encima de lo que
+# alguien este haciendo.
+
+name: Las capturas de la ayuda
+steps:
+  # ── la barra, recien abierta ────────────────────────────────────────────
+  - screenshot: wiki/capturas/barra.png
+
+  # ── buscando ────────────────────────────────────────────────────────────
+  - order: db add ventas "sqlite:///%CASOS%/ayuda.db" --writable
+  - order: db default ventas
+  - order: db query ventas "CREATE TABLE IF NOT EXISTS clientes (id INTEGER PRIMARY KEY, nombre TEXT)"
+  - order: db query ventas "DELETE FROM clientes WHERE id > 0"
+  - order: db query ventas "INSERT INTO clientes (nombre) VALUES ('Ana'),('Beto')"
+
+  - seed: casos
+  - type: "prueba"
+  - wait: list
+  - screenshot: wiki/capturas/buscando.png
+
+  # ── comodines ───────────────────────────────────────────────────────────
+  - type: "*.lemontxt"
+  - wait: list
+  - screenshot: wiki/capturas/comodines.png
+
+  # ── los prefijos, en el mensaje de nada encontrado ──────────────────────
+  - type: "zzzzznohaynada"
+  - wait: list
+  - screenshot: wiki/capturas/prefijos.png
+
+  # ── una macro, y la lista con el prefijo ────────────────────────────────
+  - permissions: allow
+  - macro-save: saludo|hola|-- Decir hola\n-- requires: read, clipboard\nreturn "hola"
+  - type: "/"
+  - wait: list/row[name="Decir hola"]
+  - screenshot: wiki/capturas/favoritos.png
+
+  # ── una consulta desde la barra ─────────────────────────────────────────
+  - type: "#SELECT id, nombre FROM clientes ORDER BY id"
+  - wait: list/row[name="SELECT id, nombre FROM clientes ORDER BY id"]
+  - screenshot: wiki/capturas/consulta.png
+
+  # ── y su respuesta, como arbol ──────────────────────────────────────────
+  - click: list/row[name="SELECT id, nombre FROM clientes ORDER BY id"]
+  - key: Enter
+  - wait: list/row[name="nombre"] exists
+  - screenshot: wiki/capturas/arbol.png
+  - key: Escape
+
+  # ── una sesion de comandos ──────────────────────────────────────────────
+  - type: ">"
+  - wait: commands
+  - screenshot: wiki/capturas/sesion.png
+  - key: Escape
+
+  # ── el menu de lo que se puede hacer ────────────────────────────────────
+  - seed: casos
+  - type: "prueba"
+  - wait: list/row[name="prueba.lemontxt"]
+  - click: list/row[name="prueba.lemontxt"]
+  - wait: details visible
+  - menu:
+  - assert: action-menu visible
+  - screenshot: wiki/capturas/menu.png
+  - key: Escape
+
+  # ── el portapapeles ─────────────────────────────────────────────────────
+  - clipboard: lo que copiaste antes
+  - hotkey: clipboard
+  - wait: list
+  - screenshot: wiki/capturas/portapapeles.png
+  - key: Escape
+
+  # ── la configuracion, pestana por pestana ───────────────────────────────
+  - click: settings-button
+  - wait: settings
+  - tab: general
+  - screenshot: wiki/capturas/general.png
+  - tab: busqueda
+  - screenshot: wiki/capturas/busqueda.png
+  - tab: comandos
+  - screenshot: wiki/capturas/comandos.png
+  - tab: windows
+  - screenshot: wiki/capturas/windows.png
+  - tab: macros
+  - wait: macro-fila-saludo
+  - screenshot: wiki/capturas/macros.png
+  - tab: datos
+  - screenshot: wiki/capturas/datos.png
+  - tab: ayuda
+  - wait: help-open
+  - screenshot: wiki/capturas/ayuda.png
+
+  # ── el editor de peticiones ─────────────────────────────────────────────
+  - click: api-add
+  - wait: api-editor
+  - type-in: api-nombre|crear-cliente
+  - click: api-verbo[value="POST"]
+  - type-in: api-direccion|https://ejemplo.com/api/v1/clientes
+  - click: api-secciones[value="headers"]
+  - type-in: api-header-0-name|Content-Type
+  - type-in: api-header-0-value|application/json
+  - screenshot: wiki/capturas/peticion.png

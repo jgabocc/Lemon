@@ -106,6 +106,8 @@ private:
     void guardarLaPeticion(const Peticion_API& cual);
     void anadirUnEntorno();
     void anadirUnaPeticion();
+    // Abre la ayuda de este disco en el navegador de siempre.
+    void abrirLaAyuda();
 
     void guardar(const QString& clave, const QVariant& valor);
     void releerTodo();
@@ -164,6 +166,7 @@ private:
     Pastilla* m_anadirEntorno = nullptr;
     QWidget* m_dondeVanLosEntornos = nullptr;
     Pastilla* m_anadirPeticion = nullptr;
+    Pastilla* m_abrirAyuda = nullptr;
     QWidget* m_dondeVanLasPeticiones = nullptr;
     EditorDePeticion* m_editorDePeticion = nullptr;
     Chapas* m_chapasDeRed = nullptr;

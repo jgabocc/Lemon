@@ -88,6 +88,15 @@ a{color:var(--brote)}
 strong{color:var(--texto)}
 ul,ol{padding-left:1.4em;margin:0 0 1em}
 li{margin-bottom:.35em}
+/* Las capturas. Con el mismo vidrio y el mismo filo que la ventana de Lemon:
+   una captura con borde de navegador dentro de la ayuda de Lemon canta a
+   documento pegado de otro sitio. */
+.captura{display:block;margin:1.4em 0;text-decoration:none;color:var(--suave)}
+.captura img{display:block;width:100%;height:auto;border-radius:12px;
+  border:1px solid var(--filo);background:var(--solido);
+  box-shadow:0 10px 30px rgba(0,0,0,.28)}
+.captura span{display:block;margin-top:.55em;font-size:13.5px;text-align:center}
+.captura:hover span{color:var(--texto)}
 blockquote{margin:1.2em 0;padding:12px 18px;border-left:3px solid var(--filo);
   background:rgba(169,220,75,.06);border-radius:0 9px 9px 0;color:var(--suave)}
 blockquote p:last-child{margin:0}

@@ -1,0 +1,23 @@
+# La ayuda **es una pestana**, no un enlace escondido.
+#
+# Lo que no se ve no existe: quien no sabe que hay ayuda no la busca, igual que
+# quien no sabe que existen los prefijos no los escribe.
+#
+# Y la pestana explica que se va a abrir **antes** de abrirlo, porque lo que se
+# abre es el navegador y un navegador que aparece solo hace pensar en internet.
+# Esto no esta en internet: se genera aqui, con esta version, y vive en el disco.
+
+name: La ayuda esta a la vista y dice que no esta en internet
+steps:
+  - click: settings-button
+  - wait: settings
+  - tab: ayuda
+
+  # El boton para abrirla, con su nombre.
+  - wait: help-open
+  # En ingles «help», en espanol «ayuda»: la palabra corta que sale en los dos.
+  - assert: help-open contains "elp"
+
+  # Y lo que hace falta que se lea antes de pulsarlo.
+  - assert: help-local contains "internet"
+  - assert: help-version exists
