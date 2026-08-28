@@ -44,6 +44,10 @@ void Navegador::establecerNavegadorDichoAMano(const QString& ruta) { m_dichoAMan
 
 void Navegador::establecerConVentana(bool si) { m_conVentana = si; }
 
+void Navegador::establecerCuantoAguantaSinQueLeHablen(int ms) {
+    if (ms >= 0) m_cuantoAguanta = ms;
+}
+
 bool Navegador::estaAbierto() const {
     return m_enchufe && m_enchufe->state() == QAbstractSocket::ConnectedState;
 }
@@ -262,7 +266,39 @@ bool Navegador::arrancarElProceso(QString* porque) {
     }
 
     meterloEnSuJaula();
+    ponerElCentinela();
     return true;
+}
+
+// El centinela, que es la seguridad que no depende de que nada vaya bien.
+//
+// Se le da la jaula **por valor**, no la variable: asi el hilo del centinela no
+// lee nada que el hilo principal pueda cambiar debajo, y no hace falta
+// sincronizar nada entre los dos.
+//
+// Y dispara `TerminateJobObject`, que mata lo de dentro y **deja el asa
+// valida**. Cerrarla es cosa del hilo principal al terminar, y cerrarla dos
+// veces seria un error.
+void Navegador::ponerElCentinela() {
+    if (m_cuantoAguanta <= 0) return;
+
+#ifdef Q_OS_WIN
+    HANDLE jaula = static_cast<HANDLE>(m_trabajo);
+    const DWORD quien = m_proceso ? DWORD(m_proceso->processId()) : 0;
+    m_centinela.empezar(m_cuantoAguanta, [jaula, quien]() {
+        if (jaula) {
+            TerminateJobObject(jaula, 1);
+            return;
+        }
+        // Sin jaula queda esto, que mata al padre y no a sus hijos. Es peor y
+        // por eso la jaula va primero; pero es mejor que dejarlo corriendo.
+        if (!quien) return;
+        const HANDLE suyo = OpenProcess(PROCESS_TERMINATE, FALSE, quien);
+        if (!suyo) return;
+        TerminateProcess(suyo, 1);
+        CloseHandle(suyo);
+    });
+#endif
 }
 
 // La jaula: un objeto de trabajo del que no se sale.
@@ -385,6 +421,12 @@ int Navegador::mandar(const QString& metodo, const QJsonObject& con,
                       const QString& sesion) {
     if (!estaAbierto()) return 0;
 
+    // Alguien le hablo. Es lo unico que el centinela necesita saber, y por eso
+    // se toca aqui y no en cada verbo: **todo** lo que se le pide al navegador
+    // pasa por esta funcion, asi que no hay forma de anadir un camino que se
+    // olvide de avisar.
+    m_centinela.tocado();
+
     const int cual = m_siguienteId++;
     QJsonObject peticion;
     peticion.insert(QStringLiteral("id"), cual);
@@ -431,7 +473,7 @@ bool Navegador::leerHastaQueLlegue(int cual, QJsonObject* respuesta, QString* po
                 continue;
             }
             if (m.tipo == TipoDeTrama::Cierre) {
-                if (porque) *porque = T(Txt::nav_cerroElNavegador);
+                if (porque) *porque = porQueSeMurio();
                 return false;
             }
             if (m.tipo != TipoDeTrama::Texto) continue;
@@ -472,7 +514,7 @@ bool Navegador::leerHastaQueLlegue(int cual, QJsonObject* respuesta, QString* po
             return false;
         }
         if (m_enchufe->state() != QAbstractSocket::ConnectedState) {
-            if (porque) *porque = T(Txt::nav_cerroElNavegador);
+            if (porque) *porque = porQueSeMurio();
             return false;
         }
 
@@ -551,6 +593,9 @@ bool Navegador::cerrarPestana(const Pestana& cual, QString* porque) {
 
 void Navegador::atenderUnRato(int ms) {
     if (!estaAbierto()) return;
+    // Esperar tambien es interactuar: una pagina que tarda un minuto en cargar
+    // no es una que nadie esta usando.
+    m_centinela.tocado();
 
     QElapsedTimer reloj;
     reloj.start();
@@ -579,7 +624,24 @@ void Navegador::atenderUnRato(int ms) {
     }
 }
 
+// Por que ya no esta el navegador.
+//
+// «Se cerro la conexion» es verdad y no explica nada: quien lo lee no sabe si
+// reviento, si lo mato alguien, o si se cerro solo por llevar cinco minutos
+// olvidado. La tercera es la que tiene arreglo —hablarle o subirle el tope— y
+// por eso es la que hay que decir.
+QString Navegador::porQueSeMurio() const {
+    if (!m_centinela.loTumbo()) return T(Txt::nav_cerroElNavegador);
+    return F(Txt::nav_loTumboElCentinela)
+        .con(QStringLiteral("n"), m_cuantoAguanta / 60000);
+}
+
 void Navegador::cerrar() {
+    // El centinela, lo primero. Parado antes de tocar la jaula: si siguiera
+    // vivo podria dispararla mientras el hilo principal cierra su asa, y eso es
+    // una carrera entre dos hilos sobre el mismo objeto del sistema.
+    m_centinela.parar();
+
     // 1. La puerta buena, y **antes de tocar el enchufe**: `Browser.close` hace
     //    que Chromium cierre su arbol entero el solo. Despues de cerrar el
     //    enchufe ya no hay por donde pedirselo, y entonces solo quedan las

@@ -116,6 +116,20 @@ adelantado:
 5. **Y la octava regla se enmienda, no se borra**: Lemon no habla con
    internet; una macro con permiso de navegador habla con los dominios que
    declaró, y se sigue comprobando con un proxy.
+6. **Y no se queda en pie.** Cuatro capas, de más limpia a más bruta, porque
+   cada una cubre un fallo que las otras no:
+
+   | | qué | qué cubre |
+   |---|---|---|
+   | `Browser.close` por CDP | Chromium cierra su árbol él solo | el caso normal |
+   | `terminate()` y `kill()` | se le pide y se le obliga | que no conteste |
+   | **El centinela** | lo tumba tras cinco minutos sin que nadie le hable | que este proceso siga vivo y **se olvide** de él |
+   | **La jaula de Windows** | el sistema vacía el trabajo al soltar el asa | que a este proceso **lo maten**, o que reviente |
+
+   Las dos últimas no son de más. Las dos primeras solo funcionan si se llega a
+   cerrar, y hay muchas maneras de no llegar: una macro colgada en un bucle de
+   Lua, alguien que dejó el ayudante abierto y se fue, un `Ctrl+C` en el agente
+   de integración. Un navegador olvidado **sigue gastando datos**, y no se ve.
 
 ---
 
@@ -707,6 +721,18 @@ proxy» seguiría siendo verdad y **dejaría de parecerlo**.
 **Una página `data:` no tiene origen**, y sin origen el navegador apaga
 `localStorage` y las cookies. Una prueba montada sobre `data:` no está probando
 una página de verdad.
+
+**Y la que costó datos de verdad: matar al padre deja vivos a los hijos.**
+`terminate()` en Windows manda `WM_CLOSE` a las ventanas del proceso, y **en
+modo sin ventana no hay ninguna**, así que no hacía nada y siempre se acababa en
+`kill()`. Un Chromium son unos veinticinco procesos: matar al padre los deja
+huérfanos, y un huérfano no es basura parada — sigue cargando páginas y gastando
+datos, sin ventana y sin que nada lo diga. Veinte corridas dejaron **498
+procesos** vivos y 3,3 GB de perfiles que no se pudieron borrar porque los
+tenían cogidos.
+
+De ahí salen las cuatro capas de §3.6, y la lección detrás de las cuatro: **una
+promesa que depende de que todo vaya bien no es una promesa.**
 
 ---
 

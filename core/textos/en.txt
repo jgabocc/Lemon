@@ -1197,3 +1197,4 @@ verbo.web_shot_full = Captures the whole page
 verbo.web_shot_element = Captures just one element
 verbo.web_pdf = The page as a PDF
 sugiere.senalaAlgo = Point at an element in the browser and its selector shows up here. Clicks do not navigate while this is running.
+nav.loTumboElCentinela = The browser closed itself: nobody had asked it for anything in {n} minutes. That is a safety net — a forgotten one keeps loading pages and burning data.

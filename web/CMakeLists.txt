@@ -17,6 +17,7 @@
 # delante —dónde se busca, con qué argumentos, y el archivo del puerto— está
 # todo en `Chromium.cpp` justamente por eso.
 add_library(lemon-web-core STATIC
+  Centinela.h  Centinela.cpp
   Chromium.h   Chromium.cpp
   Guardia.h    Guardia.cpp
   GuionDeBusqueda.h GuionDeBusqueda.cpp

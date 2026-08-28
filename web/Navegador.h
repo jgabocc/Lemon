@@ -59,6 +59,7 @@
 #include <QObject>
 #include <QString>
 
+#include "Centinela.h"
 #include "Chromium.h"
 #include "Guardia.h"
 #include "lemon/Tramas.h"
@@ -109,6 +110,26 @@ public:
     // Ventana visible de fábrica (§3.4). Sin ventana es una decisión que se
     // toma, no lo normal.
     void establecerConVentana(bool si);
+
+    // Cuánto aguanta el navegador sin que nadie le pida nada antes de que se
+    // le tumbe. Cinco minutos de fábrica.
+    //
+    // ── por qué esto existe, además de cerrar bien ──────────────────────────
+    //
+    // Un navegador olvidado **no es basura parada**: sigue cargando páginas,
+    // ejecutando temporizadores y gastando datos, y no se ve. Cerrar bien solo
+    // funciona si se llega a cerrar, y hay maneras de no llegar: una macro
+    // colgada en un bucle de Lua, un paso esperando algo que no llega, alguien
+    // que dejó el ayudante abierto y se fue a comer.
+    //
+    // Cinco minutos porque cualquier hueco legítimo es mucho más corto: las
+    // esperas preguntan al navegador cada cien milisegundos, así que un `wait`
+    // de un minuto lo toca seiscientas veces. Estar cinco minutos sin hablarle
+    // significa que ya no se está usando.
+    //
+    // Cero lo apaga. **No se apaga en el producto**: está para el día en que
+    // alguien tenga una razón, y para que esa razón se escriba.
+    void establecerCuantoAguantaSinQueLeHablen(int ms);
 
     // Los sitios que la macro declaró en `-- requires: browser(...)`.
     //
@@ -200,6 +221,8 @@ private:
                          const QString& sesion);
     bool ponerLaGuardia(QString* porque);
     void meterloEnSuJaula();
+    void ponerElCentinela();
+    QString porQueSeMurio() const;
     QString esperarLaSesionDe(const QString& pestana, int ms);
 
     bool arrancarElProceso(QString* porque);
@@ -217,6 +240,8 @@ private:
 
     Desempaquetador m_troceador;
     Guardia m_guardia;
+    Centinela m_centinela;
+    int m_cuantoAguanta = 5 * 60 * 1000;
     bool m_dialogosAceptar = true;
     QString m_dialogosEscribir;
     int m_enVuelo = 0;

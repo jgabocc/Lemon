@@ -236,6 +236,76 @@ private slots:
         QVERIFY(navegador.cerrarPestana(pestana, &porque));
     }
 
+    // ── y no se queda en pie ──────────────────────────────────────────────
+    //
+    // La seguridad que existe porque cerrar bien **solo funciona si se llega a
+    // cerrar**. Un navegador olvidado no es basura parada: sigue cargando
+    // páginas y gastando datos, y no se ve.
+    //
+    // Aquí se le da un tope de dos segundos —en el producto son cinco minutos—
+    // y se comprueba lo que de verdad importa: que se muere solo, y que el
+    // siguiente verbo dice **por qué**.
+    void siNadieLeHablaSeTumbaSolo() {
+        const ElNavegador hay = buscarElNavegador(QCoreApplication::applicationDirPath());
+        if (!hay.vale()) QSKIP("No hay navegador en este equipo.");
+
+        Navegador navegador;
+        navegador.establecerConVentana(false);
+        navegador.establecerEsperaDeArranque(30000);
+        navegador.establecerCuantoAguantaSinQueLeHablen(2000);
+
+        QString porque;
+        QVERIFY2(navegador.abrir(&porque), qPrintable(porque));
+        QVERIFY(navegador.estaAbierto());
+
+        // Nada durante cinco segundos. Esto es lo único de la suite que duerme
+        // a propósito, y es correcto: lo que se prueba **es** el paso del
+        // tiempo sin que nadie hable.
+        QTest::qWait(5000);
+
+        QJsonObject respuesta;
+        QVERIFY(!navegador.pedir(QStringLiteral("Browser.getVersion"), QJsonObject(),
+                                 &respuesta, &porque));
+
+        // Y el mensaje dice quién lo mató. «Se cerró la conexión» es verdad y no
+        // explica nada: quien lo lee no sabría si reventó, si lo mató alguien o
+        // si se cerró solo por estar olvidado — que es la única de las tres que
+        // tiene arreglo.
+        QVERIFY(!porque.isEmpty());
+        QVERIFY2(!porque.contains(QStringLiteral("conexión"))
+                     || porque.contains(QStringLiteral("olvidado"))
+                     || porque.contains(QStringLiteral("forgotten"))
+                     || porque.contains(QStringLiteral("minut")),
+                 qPrintable(porque));
+    }
+
+    // Y mientras se le habla, no. Sin esto la prueba de arriba pasaría igual
+    // con un centinela que tumba el navegador siempre, que sería peor que no
+    // tener ninguno.
+    void mientrasSeLeHablaNoSeTumba() {
+        const ElNavegador hay = buscarElNavegador(QCoreApplication::applicationDirPath());
+        if (!hay.vale()) QSKIP("No hay navegador en este equipo.");
+
+        Navegador navegador;
+        navegador.establecerConVentana(false);
+        navegador.establecerEsperaDeArranque(30000);
+        navegador.establecerCuantoAguantaSinQueLeHablen(2000);
+
+        QString porque;
+        QVERIFY2(navegador.abrir(&porque), qPrintable(porque));
+
+        // Cinco segundos, pero hablándole cada medio. Con el tope en dos, un
+        // centinela que no escuchara ya lo habría matado dos veces.
+        for (int i = 0; i < 10; ++i) {
+            QJsonObject respuesta;
+            QVERIFY2(navegador.pedir(QStringLiteral("Browser.getVersion"), QJsonObject(),
+                                     &respuesta, &porque),
+                     qPrintable(porque));
+            QTest::qWait(500);
+        }
+        QVERIFY(navegador.estaAbierto());
+    }
+
     // Y lo que el navegador no sabe hacer llega como una queja que se entiende,
     // no como un silencio. Una orden que no existe es el caso más fácil de
     // provocar y prueba el camino de error entero.

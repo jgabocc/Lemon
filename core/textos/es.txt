@@ -1185,3 +1185,4 @@ verbo.web_shot_full = Captura la página entera
 verbo.web_shot_element = Captura solo un elemento
 verbo.web_pdf = La página como PDF
 sugiere.senalaAlgo = Señala un elemento en el navegador y aquí sale su selector. Los clics no navegan mientras esto corre.
+nav.loTumboElCentinela = El navegador se cerró solo: llevaba {n} minutos sin que nadie le pidiera nada. Es una seguridad: uno olvidado sigue cargando páginas y gastando datos.
