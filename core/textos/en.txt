@@ -26,6 +26,20 @@ ventana.nada = Nothing goes by that name
 ventana.pensando = Looking…
 
 # ── the footer ──────────────────────────────────────────────────────────────
+pedir.esperabaNumero = A number is needed.
+pedir.esperabaEntero = A whole number is needed, no decimals.
+pedir.esperabaFecha = A date is needed: 2026-08-26, or 26/08/2026.
+pedir.esperabaSiONo = A yes or a no is needed.
+pedir.esperabaAlgo = Something needs to be typed.
+pedir.si = Yes
+pedir.no = No
+pie.flujo = runs the workflow «{que}»
+pie.peticion = fires the request «{que}»
+pie.consulta = asks {que}
+pie.tabla = shows what «{que}» has inside
+pie.preguntando = Asking {donde}…
+pie.llamando = Calling {cual}…
+pie.corriendoMacro = Running {cual}…
 pie.elementos.one = {n} item
 pie.elementos.other = {n} items
 pie.mirando = Lemon is going through your disks
@@ -35,6 +49,8 @@ pie.mirando.detalle = Search works while it does. What is already indexed shows 
 cli.abierto = Lemon is open.
 cli.escondido = Lemon is hidden.
 cli.cerrando = Lemon is closing.
+cli.no = no
+cli.si = yes
 cli.noEstaba = Lemon was not open.
 cli.yaEscondido = Lemon was already hidden.
 cli.sinLemon = Could not reach Lemon. Try opening it.
@@ -441,7 +457,7 @@ revision.seQuedoAtras = Fell behind on {que}
 revision.todoEnOrden = All good.
 revision.hayQueArreglar = There are things to fix, above.
 lista.sinPatron = No file matches {que}. Wildcards are * for several characters and ? for one.
-lista.sinNada = Nothing by that name. Try part of the name or a wildcard like *.pdf. And a symbol in front takes you elsewhere: / your macros, @ your requests, > a command.
+lista.sinNada = Nothing by that name. Try part of the name or a wildcard like *.pdf. And a symbol in front takes you elsewhere: / your macros, @ your requests, # your databases, & your workflows, > a command.
 lista.sinFavoritos = Star what you use every day and it will show up here when you open Lemon. Type to search, or start with a symbol: / your macros, @ your requests, > a command.
 cifras.ocupa = the index takes up
 config.yaSeIndexa = {que} is already indexed. Use «Check the index» so what is inside shows up.
@@ -666,6 +682,7 @@ macro.noGracias = No, thanks
 macro.noSeReconoce = This macro asks for a permission that does not exist: {cuales}. Fix it and try again.
 macro.sinPermisos = Nothing was granted, so the macro does not run.
 resultado.peticion = Saved request
+grupo.flujos = Workflows
 grupo.consulta = Query
 resultado.consulta = Enter asks it
 grupo.api = Requests
@@ -676,6 +693,7 @@ pie.macro = runs «{que}»
 pie.macroOjo = runs «{que}» — it will ask first
 resultado.macro = Macro
 resultado.macroOjo = Macro that can delete
+ayuda.macroInput = What the macro is given; shows up in Lua as lemon.input
 ayuda.alias = The word that launches it from the bar
 cli.aislamiento.one = {n} file, each with its own Lemon · {casos} cases · {mal} failed
 cli.aislamiento.other = {n} files, each with its own Lemon · {casos} cases · {mal} failed
@@ -791,6 +809,9 @@ config.conexionProduccion = This is production
 config.conexionProduccion.detalle = The customers are in there: to write you have to type the connection's name.
 config.conexionPorDefecto = The default one
 config.anadirConexion = Add a database
+arbol.copiado = Copied
+arbol.copiadoLineas.one = Copied · {n} line
+arbol.copiadoLineas.other = Copied · {n} lines
 arbol.campos.one = {n} field
 arbol.campos.other = {n} fields
 arbol.elementos.one = {n} item
@@ -799,8 +820,18 @@ arbol.yQuedan.one = and {n} more
 arbol.yQuedan.other = and {n} more
 arbol.nadaQueEnsenar = There is nothing to show here.
 atajo.pliega = fold
+atajo.copiaTodo = copy it all
 atajo.copiaNodo = copy this
 atajo.cierraElArbol = close and cut
+clip.fijado = Pinned.
+clip.suelto = Unpinned.
+indice.revisando = Going through {donde} · {n} items so far
+indice.elEquipo = your computer
+accion.carpetaNueva = New folder
+comandos.ejecutar = Run
+comandos.conEnterSeAbre = Enter opens the command session and it stays open until you press Esc.
+config.navegadorPorDefecto = System default
+config.navegadorPorDefectoCual = System default ({cual})
 config.ayuda = Help
 config.ayudaBoton = Open the help
 config.ayudaCarpeta = en
@@ -809,8 +840,8 @@ config.ayudaAbrir.detalle = Every single thing you can do and every setting, wit
 config.ayudaLocal = It is not on the internet
 config.ayudaLocal.detalle = A file from this disk opens in your browser. There is no connection behind it, nothing is sent anywhere, and it works the same with no network.
 config.ayudaQueTrae = Built from your version
-config.ayudaQueTrae.detalle = The page is built from the Lemon you have installed, and the screenshots are taken by the test harness itself: they do not go stale.
-config.ayudaNoEsta = The help was not found next to Lemon. It is rebuilt when building with -Wiki.
+config.ayudaQueTrae.detalle = The page comes with the Lemon you have installed, and its pictures are of this very version: they never show a window that no longer exists.
+config.ayudaNoEsta = The help was not found next to Lemon. Install it again to get it back.
 config.datos = Data
 config.comoSeLlama = What do you call it?
 config.cadenaDeConexion = The connection string. The password is kept apart, in the Windows Credential Store.
@@ -841,6 +872,9 @@ ayuda.apiProd = Mark the environment as production
 ayuda.apiNoProd = Take the production mark off
 config.peticiones = API requests
 config.peticiones.detalle = The ones fired from the bar. Tokens go to the Windows Credential Store, never to a file.
+config.flujos = Workflows
+config.flujos.detalle = Chain a query, a request and a macro. Lemon works out the order from what each step needs.
+config.anadirFlujo = Add a workflow
 config.anadirPeticion = Add a request
 config.entornos = Environments
 config.entornos.detalle = Where each one points. The production mark is this switch, not what it is called.
@@ -885,3 +919,281 @@ banco.usaLaConsola = lemon bench list|run [module]|compare [a] [b]
 banco.equipoCargado = The machine was at {cuanto} % while measuring: these figures cannot be compared with a machine at rest.
 banco.informeEn = The report is in {donde}
 banco.seReinicia = Each module with its own temporary folder and index; the fake disk is generated with the same seed.
+
+flujo.sinNombre = A workflow needs a name so you can call it.
+flujo.sinPasos = A workflow with no steps does nothing.
+flujo.pasoSinNombre = There is a step with no name, and with no name nobody can point at it.
+flujo.nombreRepetido = Two steps are called «{cual}»: a reference to that name would not know which of the two it points at.
+flujo.noExisteEsePaso = «{cual}» talks about «{otro}», and there is no step by that name.
+flujo.seLlamaASiMismo = «{cual}» asks itself for a value.
+resultado.flujo = workflow
+flujo.noVale = cannot be run
+flujo.comoSeLlama = What the workflow is called
+flujo.anadirPaso = Add a step
+flujo.nombreDelPaso = Step name — this is how the others call it
+flujo.esMacro = Macro
+flujo.esConsulta = Query
+flujo.esPeticion = Request
+flujo.contraQueBase = Database
+flujo.laConsulta = SELECT …
+flujo.queMacro = Which macro
+flujo.quePeticion = Which saved request
+flujo.planVacio = Add a step and the order things will happen in shows up here.
+flujo.planEs = In order: {orden}
+flujo.corriendo = Running {cual}…
+flujo.corro = «{cual}» and «{otro}» wait for each other: there is no way to start.
+flujo.noSePuedeCorrer = That workflow cannot be run as it stands.
+flujo.loParaste = You stopped it.
+flujo.resumenMacro = Macro {cual}
+flujo.resumenConsulta = {cual} · against {donde}
+flujo.resumenPeticion = Request {cual}
+flujo.ningunoGuardado = No workflows saved yet.
+flujo.noHayEse = There is no workflow called {cual}.
+flujo.cuantosPasos.one = {n} step
+flujo.cuantosPasos.other = {n} steps
+flujo.cuantasFilas.one = {n} row
+flujo.cuantasFilas.other = {n} rows
+flujo.hayQueDecirQueSi = With nobody to ask, «{cual}» needs --yes in writing.
+ayuda.flow = Chains queries, requests and macros
+ayuda.flowYes = Do not ask before each step
+flujo.noSeGuardo = The workflow could not be saved.
+
+# ── the Lemon Pie selectors ─────────────────────────────────────────────────
+#
+# What each dialect is called, and what gets said when a selector does not find
+# what it was after. A bare "nothing found" means opening the browser; with the
+# reading in front of you, half the failures get fixed without opening it.
+sel.css = CSS
+sel.xpath = XPath
+sel.id = the id
+sel.clase = the class
+sel.atributo = the attribute
+sel.nombre = the name
+sel.texto = the exact text
+sel.textoContiene = text containing
+sel.etiqueta = the field labelled
+sel.leidoComo = {dialecto} «{valor}»
+sel.yDentro = {fuera}, and inside it {dentro}
+sel.elNumero = {lectura}, number {n}
+sel.vacio = An empty selector points at nothing.
+sel.sinNombre = There is no selector named «{nombre}».
+sel.tramoVacio = «{texto}» has one «>>» too many: there is an empty hop.
+sel.prefijoSinNada = «{texto}» does not say what to look for.
+sel.enCirculo = «{texto}» ends up leading to itself and there is nowhere to stop.
+sel.nadaEncontrado = Nothing answers to «{texto}». It was read as {lectura}.
+sel.demasiados.one = «{texto}» found {n} element and exactly one is needed. It was read as {lectura}.
+sel.demasiados.other = «{texto}» found {n} elements and exactly one is needed. It was read as {lectura}. If you really do want a particular one, say so with nth.
+
+# ── the Lemon Pie case and step ─────────────────────────────────────────────
+#
+# Four states, not two. "Not run" and "setup" are not "passed", and counting them
+# as green is what makes nobody believe a report.
+caso.paso = Passed
+caso.fallo = Failed
+caso.preparacion = Setup
+caso.noSeEjecuto = Not run
+caso.sinTitulo = A test case needs a title: it is what gets read in the report.
+caso.esperadoTarde = In «{paso}» the expected result was declared after acting. Written that way it is no longer an expected result: it is a record of what happened.
+
+# ── the Lemon Pie WebSocket client ──────────────────────────────────────────
+#
+# What gets said when the browser answers something that is not a WebSocket, or
+# sends a frame that cannot be read. None of these are recovered from: the
+# connection closes, because a protocol that carries on after an impossible frame
+# makes up whatever comes next.
+ws.saludoNo101 = The browser did not accept switching protocols: it answered «{linea}».
+ws.saludoSinUpgrade = The browser answered 101 but did not say it was switching to WebSocket.
+ws.saludoNoCuadra = The browser's answer does not match the key it was sent.
+ws.bitsReservados = The browser used a protocol extension that was never agreed.
+ws.servidorEnmascara = A masked frame arrived, and the browser does not send them that way.
+ws.controlPartida = A control frame arrived split or too long.
+ws.codigoRaro = A frame arrived of a type that does not exist.
+ws.seguirSinEmpezar = The continuation of a message that never started arrived.
+ws.dosAMedias = The browser started a message with another one half done.
+ws.cargaEnorme = A message of more than {n} bytes arrived, which is the cap.
+
+# ── the Lemon Pie browser ───────────────────────────────────────────────────
+#
+# Which browser ran a case is part of the evidence, not a detail of the install.
+# That is why it has a name in the report, and why every startup failure says
+# which one was tried.
+nav.embutido = the browser Lemon brings
+nav.dichoAMano = the browser you set
+nav.noHay = none
+nav.noSeEncontro = There is no browser: neither the one Lemon brings nor an installed one.
+nav.elDichoNoEsta = The browser you set is not at «{ruta}».
+nav.sinPerfil = The browser's disposable profile could not be created.
+nav.noArranco = «{ruta}» never started.
+nav.seMurioAlArrancar = The browser closed as soon as it started.
+nav.seMurioDiciendo = The browser closed as soon as it started, saying: {dijo}
+nav.noDijoElPuerto = The browser did not say how to talk to it within {n} seconds.
+nav.noSeEnchufo = The browser could not be reached on port {n}.
+nav.saludoSinRespuesta = The browser did not answer the handshake.
+nav.noEstaAbierto = The browser is not open.
+nav.cerroElNavegador = The browser closed the connection.
+nav.dijoQueNo = The browser did not do it: {dijo}
+nav.noContesto = The browser did not answer within {n} seconds.
+
+# ── the Lemon Pie domain guard ──────────────────────────────────────────────
+#
+# What gets said when the browser tries to reach a site the macro did not
+# declare. It says the site AND the list: without both, the reader cannot tell
+# whether one is missing or the one they have is misspelled.
+guardia.sinLista = The browser cannot go anywhere: the macro asked for browser without saying which sites. Write browser(domain.com) in the header. It was trying to reach «{url}».
+guardia.noDeclarado = The browser tried to reach «{sitio}» and the macro did not declare it. Declared: {lista}.
+guardia.cuantasParo.one = {n} request to an undeclared site was stopped.
+guardia.cuantasParo.other = {n} requests to undeclared sites were stopped.
+nav.noAbrioLaPestana = The browser did not open the tab.
+nav.sinSesion = The browser opened the tab but did not say how to talk to it.
+nav.noCargo = «{url}» did not load: {dijo}
+guardia.resumen = Guard: {dejadas} requests allowed, {paradas} stopped.
+
+# ── the Lemon Pie page verbs ────────────────────────────────────────────────
+pag.javascriptReviento = The page's JavaScript failed: {dijo}
+pag.sinGuion = The page changed while it was being looked at and could not be prepared again.
+pag.noSeVe = It exists but cannot be seen or used: {lectura}
+pag.noSeFue = It was still there when the wait ran out: {lectura}
+pag.otraUrl = The address never came to contain «{esperada}». It stayed at «{real}».
+pag.noSeQuedoQuieta = The page never finished loading.
+pag.teclaRara = I do not know how to send the «{cual}» key.
+pag.noEsUnSelect = {lectura} is not a native dropdown. The ones drawn with a div and a list are handled with click to open and click to choose, the way a person would.
+pag.opcionQueNoEsta = There is no «{cual}» option. There were: {habia}.
+pag.posicionQueNoEsta = There is no option at position {n}: there are only {cuantas}.
+pag.marcoAjeno = That frame is from another origin and does not allow looking inside.
+
+# ── the Lemon Pie assertions ────────────────────────────────────────────────
+#
+# An assertion that only says "failed" forces a reproduction by hand. These are
+# the sentences that end up in the report, and that become the step's actual
+# result when nobody declared one.
+afirma.seEsperaba = Expected «{esperado}», got «{real}».
+afirma.salioLoEsperado = Got «{real}», which is what was expected.
+afirma.seCumplio = It held: {que}.
+afirma.noSeCumplio = It did not hold: {que}.
+afirma.siContiene = It contains «{trozo}».
+afirma.noContiene = It does not contain «{trozo}». What is there is «{real}».
+afirma.siCasa = It matches {patron}.
+afirma.noCasa = It does not match {patron}. What is there is «{real}».
+afirma.patronRoto = The pattern {patron} is not valid: {dijo}
+afirma.tantasFilas.one = {n} row came back, which is the one expected.
+afirma.tantasFilas.other = {n} rows came back, which are the ones expected.
+afirma.otrasFilas = {esperadas} rows were expected and {n} came back.
+afirma.laListaCuadra = The list is the expected one: {real}.
+afirma.otraLista = Expected: {esperada}. What is there: {real}.
+afirma.siSeVe = It is visible: {lectura}.
+afirma.noSeVe = It is not visible: {lectura}.
+
+# ── the Lemon Pie report ────────────────────────────────────────────────────
+informe.titulo = Run report
+informe.cuando = When
+informe.maquina = Machine
+informe.usuario = User
+informe.entorno = Environment
+informe.navegador = Browser
+informe.duracion = Duration
+informe.esperado = Expected:
+informe.real = Actual:
+informe.casosPasaron = Cases passed
+informe.casosFallaron = Cases failed
+informe.pasosBien = Steps passed
+informe.pasosMal = Steps failed
+informe.pasosPrep = Setup steps
+informe.pasosSinCorrer = Steps not run
+informe.filasFuera.one = {n} more row is not shown.
+informe.filasFuera.other = {n} more rows are not shown.
+
+# ── the Lemon Pie runner ────────────────────────────────────────────────────
+pie.noSeLeeElArchivo = «{ruta}» could not be read.
+pie.permisoRaro = The macro asks for a permission that does not exist: {cual}.
+pie.sinProceso = The macro process was not found at «{ruta}».
+pie.verboQueNoAtiendo = «{cual}» is not served here.
+pie.seCortoAntesDeTiempo = The macro was cut off outside a step
+pie.alTerminar = When the step ended
+pie.seEvaluo = JavaScript was run by hand: {que}
+pie.resumen = Cases: {pasaron} passed, {fallaron} failed. Steps: {bien} green, {mal} red, {sinCorrer} not run.
+
+# ── the selector helper ─────────────────────────────────────────────────────
+#
+# Shown next to the proposed selector: whoever is starting learns the reasoning
+# instead of copying and pasting.
+sugiere.porElAtributo = By its {attr}, the only one that does not break when the layout changes.
+sugiere.porElId = By its id, which a person put there and not a framework.
+sugiere.porLaEtiqueta = By the label that names it, which is what the user sees and what the case says.
+sugiere.porElTexto = By its text, which is unique on the page and is how a case is written: "click Save".
+sugiere.porElNombre = By its name, which in a form is genuinely stable: what gets submitted depends on it.
+sugiere.porLaClase = By its class, which is unique and describes the thing rather than its state.
+sugiere.nadaEstable = There is no stable way to grab this element. Put a {attr} on it in the application: it is cheaper than maintaining an XPath.
+
+# ── qué hace cada verbo de Lemon Pie, para el editor ────────────────────────
+verbo.case = Declares which test case this file is
+verbo.step_start = Opens a step — `step` puts it there, not written by hand
+verbo.step_end = Closes a step — `step` puts it there, not written by hand
+verbo.expected = What is expected to happen, before acting
+verbo.actual = What actually happened, for the report
+verbo.selectors = Names the suite's selectors
+verbo.assert_equal = Checks that two things are equal
+verbo.assert_true = Checks that something holds
+verbo.assert_contains = Checks that a text contains another
+verbo.assert_match = Checks that a text matches a pattern
+verbo.assert_rows = Checks how many rows came back
+verbo.assert_visible = Checks that an element is visible
+verbo.assert_options = Checks which options a dropdown has
+verbo.assert_selected = Checks what is selected in a dropdown
+verbo.evidence_note = Attaches a note to the step
+verbo.evidence_table = Attaches rows to the step
+verbo.evidence_json = Attaches a service response to the step
+verbo.evidence_file = Attaches a file to the step
+verbo.evidence_query = Queries a database and attaches the query and its result
+verbo.evidence_shot = Attaches a screenshot to the step
+verbo.web_go = Takes the browser to an address
+verbo.web_back = Goes back to the previous page
+verbo.web_forward = Goes forward to the next page
+verbo.web_reload = Reloads the page
+verbo.web_url = The address it is on
+verbo.web_title = The page's title
+verbo.web_wait = Waits for something to appear and be visible
+verbo.web_wait_gone = Waits for something to go away
+verbo.web_wait_url = Waits for the address to contain something
+verbo.web_wait_idle = Waits for the page to finish loading
+verbo.web_click = Clicks, with a real mouse event
+verbo.web_double_click = Double-clicks
+verbo.web_right_click = Right-clicks
+verbo.web_hover = Puts the mouse over it
+verbo.web_type = Types, key by key
+verbo.web_clear = Empties a field
+verbo.web_key = Sends a key: Enter, Tab, Escape…
+verbo.web_check = Ticks or unticks a checkbox
+verbo.web_select = Picks an option by its value
+verbo.web_select_text = Picks an option by what the user sees
+verbo.web_select_index = Picks an option by its position
+verbo.web_select_many = Picks several options at once
+verbo.web_deselect = Unpicks a chosen option
+verbo.web_options = All the options in a dropdown
+verbo.web_selected = What is selected right now
+verbo.web_scroll_to = Brings an element into view
+verbo.web_scroll_by = Scrolls the page by that much
+verbo.web_scroll_end = Scrolls to the bottom of the page
+verbo.web_text = The visible text of an element
+verbo.web_value = The value of a field
+verbo.web_attr = An attribute of an element
+verbo.web_count = How many elements match
+verbo.web_exists = Whether there is any
+verbo.web_visible = Whether it is actually visible
+verbo.web_all_text = The text of every match
+verbo.web_eval = Runs JavaScript in the page — it goes in the report
+verbo.web_cookie_set = Sets a cookie
+verbo.web_cookie_get = Reads a cookie
+verbo.web_cookie_clear = Clears the cookies
+verbo.web_storage_set = Saves something in local storage
+verbo.web_storage_get = Reads something from local storage
+verbo.web_storage_clear = Empties local storage
+verbo.web_header = Adds a header to the requests
+verbo.web_viewport = Changes the window size
+verbo.web_frame = Enters a frame, same-origin only
+verbo.web_frame_main = Goes back to the main document
+verbo.web_dialog = Decides in advance what to do with an alert or a confirm
+verbo.web_shot = Captures what is visible
+verbo.web_shot_full = Captures the whole page
+verbo.web_shot_element = Captures just one element
+verbo.web_pdf = The page as a PDF
+sugiere.senalaAlgo = Point at an element in the browser and its selector shows up here. Clicks do not navigate while this is running.

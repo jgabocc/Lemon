@@ -22,6 +22,7 @@
 #include "lemon/Ajustes.h"
 #include "lemon/PeticionesGuardadas.h"
 #include "OrdenesDeApi.h"
+#include "SalidaALaRed.h"
 #include <QTcpSocket>
 #include <QtTest>
 
@@ -423,6 +424,100 @@ private slots:
         QVERIFY2(r.bien(), qPrintable(r.texto));
         QVERIFY2(m_servidor.loQueLlego.startsWith("DELETE "),
                  qPrintable(QString::fromUtf8(m_servidor.loQueLlego)));
+    }
+
+    // ── el permiso vale también para lo guardado ────────────────────────
+    //
+    // Una macro declara `net(...)` y con eso dice a qué sitios puede ir. Pero
+    // una petición **guardada** no lleva la dirección escrita en la macro: la
+    // lleva guardada, y hasta que no se resuelve el entorno no se sabe a dónde
+    // apunta.
+    //
+    // Se colaba por ahí. `lemon.api.run("la-que-sea")` no traía `url`, la
+    // comprobación miraba `url` y, al no haber ninguna, dejaba pasar: una macro
+    // con `net(sitio.inofensivo.com)` disparaba cualquier petición guardada, a
+    // donde fuera. Que estuviera guardada no la hace de fiar —guardarla la
+    // escribió alguien— y el permiso habla de **esta** macro, no de lo que haya
+    // en la configuración.
+    //
+    // Ahora la pregunta se hace aquí, con la dirección ya resuelta, y quien no
+    // la contesta que sí no dispara.
+    void loGuardadoTampocoVaADondeNoSeDeclaro() {
+        conCarpetaPropia();
+        guardarUnaDeVerdad(QStringLiteral("GET"));
+        m_servidor.loQueLlego.clear();
+
+        Peticion orden;
+        orden.nombre = QStringLiteral("api");
+        orden.argumentos = {QStringLiteral("run"), QStringLiteral("la-mia")};
+
+        int preguntada = 0;
+        const Respuesta r = OrdenesDeApi::atender(
+            orden, {}, {}, [&preguntada](const QString& anfitrion) {
+                ++preguntada;
+                // Y se pregunta por el sitio de verdad, no por el nombre de la
+                // petición: preguntar por otra cosa sería no preguntar.
+                return anfitrion == QStringLiteral("no.es.este.sitio");
+            });
+
+        QCOMPARE(preguntada, 1);
+        QVERIFY2(!r.bien(), qPrintable(r.texto));
+        QVERIFY2(m_servidor.loQueLlego.isEmpty(),
+                 "salio una peticion a un sitio que la macro no declaro");
+    }
+
+    // El canario del anterior: contestando que sí, sale.
+    void yContestandoQueSiSale() {
+        if (m_proceso.isEmpty()) QSKIP("no esta lemon-http.exe");
+        conCarpetaPropia();
+        guardarUnaDeVerdad(QStringLiteral("GET"));
+        m_servidor.loQueLlego.clear();
+
+        Peticion orden;
+        orden.nombre = QStringLiteral("api");
+        orden.argumentos = {QStringLiteral("run"), QStringLiteral("la-mia")};
+
+        const Respuesta r =
+            OrdenesDeApi::atender(orden, {}, {}, [](const QString&) { return true; });
+        QVERIFY2(r.bien(), qPrintable(r.texto));
+        QVERIFY(m_servidor.loQueLlego.startsWith("GET "));
+    }
+
+    // ── y la respuesta vuelve como valor, no solo como archivo ──────────
+    //
+    // El cuerpo va a un archivo porque puede ser enorme. Pero encadenar dos
+    // llamadas —el token de la primera en la cabecera de la segunda— necesita
+    // **el valor**, y la ruta de un archivo que quien encadena no puede abrir no
+    // es un valor: la cadena se quedaba a medias en el primer paso.
+    void laRespuestaVuelveTambienComoValor() {
+        if (m_proceso.isEmpty()) QSKIP("no esta lemon-http.exe");
+
+        m_servidor.loQueLlego.clear();
+        m_servidor.loQueContesta = "{\"token\":\"abc123\"}";
+
+        QJsonObject manda;
+        manda.insert(QStringLiteral("verb"), QStringLiteral("GET"));
+        manda.insert(QStringLiteral("url"), m_donde);
+        manda.insert(QStringLiteral("timeout"), 15);
+
+        QJsonObject dice;
+        QString porque;
+        QVERIFY2(SalidaALaRed::disparar(manda, &dice, &porque), qPrintable(porque));
+
+        QCOMPARE(dice.value(QStringLiteral("code")).toInt(), 200);
+        QCOMPARE(dice.value(QStringLiteral("json"))
+                     .toObject()
+                     .value(QStringLiteral("token"))
+                     .toString(),
+                 QStringLiteral("abc123"));
+        QCOMPARE(dice.value(QStringLiteral("body")).toString(),
+                 QStringLiteral("{\"token\":\"abc123\"}"));
+
+        // Y el archivo sigue estando: es lo que salva a las respuestas grandes,
+        // y no se quita por añadir lo pequeño.
+        const QString archivo = dice.value(QStringLiteral("file")).toString();
+        QVERIFY(!archivo.isEmpty());
+        QFile::remove(archivo);
     }
 
     // **Contra producción no basta con decir que sí.** Hay que escribir el

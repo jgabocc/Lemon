@@ -14,6 +14,12 @@
 #include "lualib.h"
 
 namespace lemon {
+
+// El gancho que mira si hay que parar. Se declara aqui porque `hacerUnPaso` lo
+// llama y esta antes: un `pcall` se traga el corte de Escape, y sin volver a
+// mirar despues, una macro cortada seguiria corriendo paso a paso.
+void seMiraSiHayQueParar(lua_State* L, void*);
+
 namespace {
 
 // Cada cuántas instrucciones se mira si hay que parar.
@@ -228,6 +234,73 @@ int llamarAlVerbo(lua_State* L) {
     return 1;
 }
 
+// Un paso de un caso de prueba: `step("...", function() ... end)`.
+//
+// ── por que este no es un verbo mas ─────────────────────────────────────────
+//
+// Todos los demas empaquetan lo que les dan y lo mandan. Este **envuelve una
+// funcion**, y de eso salen las tres cosas que hacen valer el paso
+// (`Docs/LemonPie.md` §4): el tiempo, la captura en el momento justo, y que un
+// paso que falla no tumbe el resto.
+//
+// La ultima es la que se ve aqui: el cuerpo se llama con `pcall`, asi que un
+// error dentro **no sale del paso**. Se anota, se sigue, y el reporte ensena
+// los diez con uno en rojo en vez de morir en el tercero.
+//
+// ── y lo que no se puede tragar ─────────────────────────────────────────────
+//
+// Un `pcall` se traga tambien el corte de Escape y el fin del tope de tiempo, y
+// eso convertiria una macro cortada en una macro que sigue corriendo. Por eso
+// despues del `pcall` se vuelve a mirar: si alguien pidio parar, se para de
+// verdad.
+int hacerUnPaso(lua_State* L) {
+    Interprete* yo = elDueno(L);
+    if (!yo) return luaL_error(L, "este verbo no lleva a ninguna parte");
+
+    const bool blando = lua_toboolean(L, lua_upvalueindex(1)) != 0;
+    // Llamado como `step(...)` llega la tabla como primer argumento —es un
+    // `__call`—; llamado como `step.soft(...)` no. El desplazamiento lo dice la
+    // cerradura y no se adivina mirando el tipo del primer argumento.
+    const int base = lua_toboolean(L, lua_upvalueindex(2)) != 0 ? 1 : 0;
+
+    const char* descripcion = luaL_checkstring(L, base + 1);
+    luaL_checktype(L, base + 2, LUA_TFUNCTION);
+
+    QJsonObject empieza;
+    empieza.insert(QStringLiteral("1"), QString::fromUtf8(descripcion));
+    empieza.insert(QStringLiteral("2"), blando);
+
+    QJsonValue hayQueCorrerlo;
+    QString porque;
+    if (!yo->pedirAlOtroLado(QStringLiteral("step_start"), empieza, &hayQueCorrerlo,
+                             &porque)) {
+        const QByteArray u = porque.toUtf8();
+        return luaL_error(L, "%s", u.constData());
+    }
+
+    QString queFallo;
+    // `false` significa «un paso duro fallo antes». El cuerpo no se ejecuta y
+    // el paso queda anotado como no ejecutado, que es lo que tiene que salir en
+    // el reporte: desaparecer seria mentir por omision.
+    if (hayQueCorrerlo.toBool(true)) {
+        lua_pushvalue(L, base + 2);
+        if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
+            queFallo = QString::fromUtf8(lua_tostring(L, -1) ? lua_tostring(L, -1) : "");
+            lua_pop(L, 1);
+        }
+    }
+
+    QJsonObject acaba;
+    if (!queFallo.isEmpty()) acaba.insert(QStringLiteral("1"), queFallo);
+    yo->pedirAlOtroLado(QStringLiteral("step_end"), acaba, nullptr, nullptr);
+
+    // Y aqui se comprueba lo que el `pcall` pudo tragarse. Si alguien pidio
+    // parar o se acabo el tiempo, esto vuelve a levantar el error y la macro
+    // termina de verdad.
+    seMiraSiHayQueParar(L, nullptr);
+    return 0;
+}
+
 }  // namespace
 
 // El gancho: cada mil instrucciones mira si alguien pidió parar o si se acabó
@@ -304,9 +377,8 @@ void Interprete::montarLaTablaLemon() {
     // **La lista es explicita a proposito.** Partir por el primer guion bajo
     // convertiria `add_favorite` en `lemon.add.favorite`, que no significa
     // nada.
-    static const char* const kFamilias[] = {"api", "db"};
-    for (const char* familia : kFamilias) {
-        const QByteArray prefijo = QByteArray(familia) + '_';
+    for (const QByteArray& familia : familiasDeVerbos()) {
+        const QByteArray prefijo = familia + '_';
         lua_newtable(m_L);
         bool hayAlguno = false;
         for (const DefinicionVerbo& d : catalogoDeVerbos()) {
@@ -318,13 +390,120 @@ void Interprete::montarLaTablaLemon() {
             lua_setfield(m_L, -2, nombre.mid(prefijo.size()).constData());
         }
         if (hayAlguno) {
-            lua_setfield(m_L, -2, familia);
+            lua_setfield(m_L, -2, familia.constData());
         } else {
             lua_pop(m_L, 1);
         }
     }
 
+    // ── y lo que le dieron de fuera ─────────────────────────────
+    //
+    // `lemon.input` —y `lemon.entrada`—: una tabla con lo que le puso quien la
+    // lanzo. Es lo que hace que una macro pueda ser **un paso de un flujo** y no
+    // solo algo que corre sola: el paso de antes deja un valor, el flujo lo
+    // sustituye, y aqui se encuentra ya puesto.
+    //
+    // No es un verbo: no pide nada, no sale a ningun sitio y no hace falta
+    // permiso para leerla. Es un argumento, como los de cualquier programa.
+    deJsonALua(m_L, m_entrada.isEmpty() ? QJsonValue(QJsonObject()) : QJsonValue(m_entrada));
+    lua_pushvalue(m_L, -1);
+    lua_setfield(m_L, -3, "input");
+    lua_setfield(m_L, -2, "entrada");
+
     lua_setglobal(m_L, "lemon");
+
+    montarLoDeLemonPie();
+}
+
+// Lo de Lemon Pie, que va en el entorno y no dentro de `lemon`.
+//
+// ── por que estos si y los demas no ─────────────────────────────────────────
+//
+// Un archivo de Lemon Pie **es** un caso de prueba (`Docs/LemonPie.md` §4), asi
+// que no hace falta objeto contenedor. Escribir `lemon.case({...})` y
+// `lemon.step(...)` en cada linea de cada caso seria repetir el nombre del
+// producto cien veces en un archivo que ya no habla de otra cosa.
+//
+// Los verbos que **hacen** algo —`web.click`, `db.query`— se quedan dentro de
+// `lemon`, donde estaban. Lo que sube aqui es solo lo que describe el caso.
+//
+// **La lista es explicita.** Subir automaticamente todo lo que no lleva permiso
+// llenaria el entorno de nombres cortos que un dia chocan con una variable de
+// quien escribe la macro.
+void Interprete::montarLoDeLemonPie() {
+    if (!m_L) return;
+
+    static const char* const kSuben[] = {
+        "case",           "expected",         "actual",         "selectors",
+        "assert_equal",   "assert_true",      "assert_contains",
+        "assert_match",   "assert_rows",      "assert_visible",
+        "assert_options", "assert_selected",
+    };
+
+    for (const char* cual : kSuben) {
+        const DefinicionVerbo* d = buscarVerbo(QString::fromLatin1(cual));
+        if (!d) continue;
+        lua_pushstring(m_L, d->nombre);
+        lua_pushcclosure(m_L, llamarAlVerbo, 1);
+        lua_setglobal(m_L, d->nombre);
+
+        lua_pushstring(m_L, d->nombre);
+        lua_pushcclosure(m_L, llamarAlVerbo, 1);
+        lua_setglobal(m_L, d->alias);
+    }
+
+    // `step` es una tabla y no una funcion, y por una razon concreta: en Lua no
+    // se le puede colgar un campo a una funcion, y `step.soft` tiene que
+    // existir. Asi que es una tabla con `soft` dentro y un `__call` que la hace
+    // llamable como si fuera la funcion que parece.
+    // Y las familias, tambien en el entorno.
+    //
+    // `web.click(...)` y no `lemon.web.click(...)`, que es como esta escrito en
+    // `Docs/LemonPie.md` §8 y como lo escribe cualquiera. Un archivo de Lemon
+    // Pie no habla de otra cosa, asi que repetir el nombre del producto en cada
+    // linea no anade nada.
+    //
+    // **Esto no ensancha lo que una macro puede hacer**: son las mismas tablas
+    // que ya estaban dentro de `lemon`, con los mismos permisos. Lo que cambia
+    // es el nombre por el que se llegan, no si se llega.
+    lua_getglobal(m_L, "lemon");
+    for (const QByteArray& familia : familiasDeVerbos()) {
+        lua_getfield(m_L, -1, familia.constData());
+        if (lua_istable(m_L, -1)) {
+            lua_setglobal(m_L, familia.constData());
+        } else {
+            lua_pop(m_L, 1);
+        }
+    }
+    lua_pop(m_L, 1);
+
+    // `evidencia` y `evidence` son la misma tabla, como en todo lo demas.
+    lua_getglobal(m_L, "evidence");
+    if (lua_istable(m_L, -1)) lua_setglobal(m_L, "evidencia");
+    else lua_pop(m_L, 1);
+
+    for (const char* comoSeLlama : {"step", "paso"}) {
+        lua_newtable(m_L);
+
+        lua_pushboolean(m_L, 1);   // blando
+        lua_pushboolean(m_L, 0);   // sin tabla delante
+        lua_pushcclosure(m_L, hacerUnPaso, 2);
+        lua_setfield(m_L, -2, "soft");
+
+        lua_pushboolean(m_L, 1);
+        lua_pushboolean(m_L, 0);
+        lua_pushcclosure(m_L, hacerUnPaso, 2);
+        lua_setfield(m_L, -2, "blando");
+
+        lua_newtable(m_L);
+        lua_pushboolean(m_L, 0);   // duro: parar es lo predeterminado
+        lua_pushboolean(m_L, 1);   // con la tabla delante
+        lua_pushcclosure(m_L, hacerUnPaso, 2);
+        lua_setfield(m_L, -2, "__call");
+        lua_setmetatable(m_L, -2);
+
+        lua_setglobal(m_L, comoSeLlama);
+    }
 }
 
 Interprete::~Interprete() {
@@ -369,6 +548,21 @@ QStringList Interprete::globales() const {
 }
 
 void Interprete::pedirQuePare() { m_parar.store(true, std::memory_order_relaxed); }
+
+// **Y se vuelve a montar la tabla.**
+//
+// La tabla `lemon` se arma al poner el cartero, que pasa antes de que llegue la
+// orden con lo que le dan: la primera version se armaba con la entrada vacia y
+// ya no se tocaba, asi que `lemon.input` estaba **siempre vacio** por mucho que
+// se le pasara algo.
+//
+// Se veia como un flujo que corria entero y bien —los dos pasos en verde— y una
+// macro que decia que no le habia llegado nada. Lo caza la prueba de abajo, que
+// pide el valor desde Lua despues de ponerlo.
+void Interprete::establecerEntrada(const QJsonObject& que) {
+    m_entrada = que;
+    if (m_L && m_cartero) montarLaTablaLemon();
+}
 
 void Interprete::establecerTope(int segundos) { m_topeSegundos = segundos; }
 

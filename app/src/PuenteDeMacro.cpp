@@ -44,8 +44,9 @@ bool PuenteDeMacro::hayAlgoCorriendo() const {
     return m_proceso && m_proceso->state() != QProcess::NotRunning && !m_acabo;
 }
 
-bool PuenteDeMacro::correr(const QString& fuente) {
+bool PuenteDeMacro::correr(const QString& fuente, const QJsonObject& entrada) {
     if (hayAlgoCorriendo()) return false;
+    m_entradaDeAhora = entrada;
 
     const QString exe = rutaDelProceso();
     if (exe.isEmpty()) {
@@ -117,6 +118,8 @@ bool PuenteDeMacro::correr(const QString& fuente) {
     QJsonObject orden;
     orden.insert(QStringLiteral("do"), QStringLiteral("run"));
     orden.insert(QStringLiteral("source"), fuente);
+    if (!m_entradaDeAhora.isEmpty())
+        orden.insert(QStringLiteral("input"), m_entradaDeAhora);
     m_proceso->write(QJsonDocument(orden).toJson(QJsonDocument::Compact) + '\n');
     // La entrada se queda abierta: por ahí llega el «stop».
     return true;

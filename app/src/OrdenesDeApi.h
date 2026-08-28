@@ -35,10 +35,19 @@ public:
     // resumen de lo que va a pasar. Devuelve si se sigue. Sin ella —la
     // consola—, lo que cambia cosas necesita `--yes`, y contra producción
     // **el nombre del entorno escrito**.
+    // `puedeIr` se pregunta **con la dirección ya resuelta**, justo antes de
+    // disparar, y solo la pasa quien corre con una lista de sitios: una macro.
+    // La consola y la ventana no pasan ninguna, porque a ellas no se les ha
+    // acotado a dónde pueden ir.
+    //
+    // Está aquí y no en quien llama porque aquí es donde se sabe la dirección:
+    // hasta que no se resuelve el entorno, la misma petición apunta a pruebas o
+    // a producción. Preguntarlo antes sería preguntar por el sitio equivocado.
     static Respuesta atender(
         const Peticion& orden,
         const std::function<bool()>& hayQueCortar = {},
-        const std::function<bool(const QString&)>& confirmar = {});
+        const std::function<bool(const QString&)>& confirmar = {},
+        const std::function<bool(const QString&)>& puedeIr = {});
 
     // El código de salida según lo que contestó el servidor: un script tiene que
     // poder saber si aquello fue bien sin ponerse a leer el texto.

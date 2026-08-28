@@ -248,6 +248,36 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
             if (const Resultado* r = m_lista->elegido()) emit abrirPedido(*r);
             return;
         }
+        // ── sobre una respuesta, Enter abre y cierra la rama ─────────────
+        //
+        // Aquí caía en el «Enter ejecuta» de abajo y **mandaba a PowerShell lo
+        // que hubiera escrito**: con el árbol de una consulta delante, escribir
+        // para filtrar y pulsar Enter lanzaba un comando con el filtro dentro.
+        //
+        // Lo que Enter significa sobre un árbol es lo mismo que la flecha
+        // derecha: abrir eso.
+        if (m_modo == Modo::Respuesta) {
+            const int fila = m_lista ? m_lista->filaActual() : -1;
+            const int nodo = m_cabeceraDelArbol.isEmpty() ? fila : fila - 1;
+            if (nodo >= 0 && m_arbol.alternar(nodo)) {
+                redibujarElArbol();
+                m_lista->ponerLaFila(fila);
+            }
+            return;
+        }
+
+        // ── un aviso se cierra con Enter ─────────────────────────────────
+        //
+        // Y no manda nada a ningún sitio. Caía en el «Enter ejecuta» de abajo,
+        // así que leer el resultado de una macro y pulsar Enter para quitarlo
+        // **abría una sesión de PowerShell** con lo que hubiera en la barra
+        // dentro. Se leía el resultado y uno se encontraba en otro sitio sin
+        // haber pedido ir.
+        if (m_modo == Modo::Aviso) {
+            descartarElAviso();
+            return;
+        }
+
         // Con la sesión abierta, o con el prefijo escrito, Enter ejecuta.
         if (m_modo != Modo::Buscando) {
             emit comandoPedido(consulta());
@@ -264,8 +294,35 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
             emit abrirPedido(*r);
             return;
         }
+
+        // ── sin nada señalado, manda lo que se escribió ─────────────────
+        //
+        // Una consulta, una petición o una macro escritas en la barra son una
+        // orden entera: no hay nada que elegir entre varias, hay una sola cosa
+        // y Enter la lanza.
+        //
+        // Antes caían en el «Enter sin selección busca en la web» de abajo, con
+        // lo que escribir `#SELECT id FROM clientes` y pulsar Enter **abría el
+        // navegador** con la consulta metida en un buscador. Lo que uno acababa
+        // de escribir se iba a internet.
         const QString texto = consulta().trimmed();
-        if (!texto.isEmpty()) emit abrirLaWebPedido(texto);
+        if (const Resultado* r = loQueHariaEnter()) {
+            emit abrirPedido(*r);
+            return;
+        }
+
+        // Y con un prefijo escrito no se va al buscador **aunque no haya fila**.
+        //
+        // `@la-que-no-existe` no encuentra ninguna petición, y mandar eso a un
+        // buscador es peor que no hacer nada: se abre el navegador con un
+        // nombre que solo significa algo aquí dentro.
+        if (texto.isEmpty()) return;
+        const QChar primera = texto.at(0);
+        if (primera == QLatin1Char('#') || primera == QLatin1Char('@')
+            || primera == QLatin1Char('/'))
+            return;
+
+        emit abrirLaWebPedido(texto);
     });
 
     connect(m_lista, &ListaResultados::seleccionCambio, this, [this] {
@@ -285,6 +342,14 @@ void VentanaLemon::crearContenido(Indice* indice, ProveedorIconos* iconos,
     });
     connect(m_lista, &ListaResultados::favoritoAlternado, this,
             &VentanaLemon::favoritoAlternado);
+    connect(m_lista, &ListaResultados::pliegueAlternado, this, [this](int fila) {
+        if (m_modo != Modo::Respuesta) return;
+        // La cabecera no es un nodo: se le descuenta, igual que con las flechas.
+        const int nodo = m_cabeceraDelArbol.isEmpty() ? fila : fila - 1;
+        if (nodo < 0 || !m_arbol.alternar(nodo)) return;
+        redibujarElArbol();
+        m_lista->ponerLaFila(fila);
+    });
     connect(m_pestanas, &BarraPestanas::elegida, this, &VentanaLemon::pestanaCambio);
 
     // Del campo de texto al engranaje: la configuración también se alcanza con
@@ -387,9 +452,18 @@ void VentanaLemon::recolocarContenido() {
         // pulsar Ctrl+Enter se escondia la lista y en su sitio aparecia el
         // panel de comandos, vacio. Lo cazó la primera prueba de interfaz que
         // se escribio.
+        //
+        // Y **volvio a pasar con la respuesta**: el arbol de una consulta o de
+        // una peticion se pone en esta misma lista, y como `Respuesta` no
+        // estaba aqui, no se veia nada. El pie decia «2 filas en 7 ms» sobre un
+        // hueco negro. Lo cazo una captura de la ayuda, que es lo que pasa
+        // cuando algo se mira de verdad en vez de comprobarse por dentro: la
+        // prueba que habia preguntaba si las filas estaban en el modelo, y
+        // estaban.
         m_lista->setVisible(m_modo == Modo::Buscando
                             || m_modo == Modo::Portapapeles
-                            || m_modo == Modo::Destinos);
+                            || m_modo == Modo::Destinos
+                            || m_modo == Modo::Respuesta);
     }
 
     // La configuración tapa el panel entero, pestañas y pie incluidos.
@@ -424,6 +498,11 @@ void VentanaLemon::prepararConfiguracion(Ajustes* ajustes) {
                 [this](const Peticion_API& cual) {
                     emit peticionDePruebaPedida(cual.nombre);
                 });
+        // Probar un flujo **no lo guarda**, igual que con las macros y las
+        // peticiones: se escribe uno, se ve si encadena bien, y solo entonces
+        // se queda entre los que funcionan.
+        connect(m_config, &VistaConfiguracion::flujoDePruebaPedido, this,
+                &VentanaLemon::flujoDePruebaPedido);
     }
     recolocarContenido();
 }
@@ -487,6 +566,44 @@ void VentanaLemon::establecerModo(Modo modo) {
 // **La misma lista de siempre**, con un nivel por fila. No hay visor nuevo, ni
 // ventana aparte, ni un árbol de Qt con su propio aspecto: escribir filtra como
 // filtra los resultados, las flechas pliegan, y Escape cierra.
+// **Una respuesta no se tira porque la ventana esté cerrada.**
+//
+// Quien lanzó la consulta la está esperando. Si mientras corría cerró la
+// ventana —o la lanzó y se puso a otra cosa—, lo que pasaba es que el árbol se
+// armaba entero y no lo veía nadie: la respuesta se perdía en silencio y había
+// que volver a preguntar.
+//
+// Esto **no rompe la regla de que nada interrumpe**: Lemon no se abre por su
+// cuenta, se abre porque se le pidió algo y ya tiene la contestación. Es lo
+// mismo que hace un mensaje de una macro, y por el mismo camino.
+void VentanaLemon::esperando(bool si, const QString& que) {
+    if (!m_pie) return;
+    m_pie->establecerCorriendo(si, que);
+    // Un repintado ya, antes de ponerse a esperar: si se deja para el siguiente
+    // giro del bucle, la ruedita aparece cuando ya no hace falta.
+    m_pie->repaint();
+    // Solo al empezar: al terminar no hay nada que ensenar con prisa, y dar
+    // vueltas al bucle justo ahi deja entrar cosas en el peor momento.
+    if (si) QApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 5);
+}
+
+void VentanaLemon::decirEnElPie(const QString& texto, int cuantoMs) {
+    if (!m_pie || texto.isEmpty()) return;
+    m_pie->establecerResumen(texto);
+
+    if (!m_relojDelPie) {
+        m_relojDelPie = new QTimer(this);
+        m_relojDelPie->setSingleShot(true);
+        // Al acabar, el pie vuelve a decir lo que decia: cuantos resultados hay,
+        // o nada si lo que se esta mirando es una respuesta.
+        connect(m_relojDelPie, &QTimer::timeout, this, [this] {
+            if (m_pie) m_pie->establecerResumen(QString());
+            actualizarPie();
+        });
+    }
+    m_relojDelPie->start(qMax(400, cuantoMs));
+}
+
 void VentanaLemon::ensenarElArbol(const QJsonValue& que, const QString& cabecera) {
     m_cabeceraDelArbol = cabecera;
     m_arbol.poner(que);
@@ -496,6 +613,7 @@ void VentanaLemon::ensenarElArbol(const QJsonValue& que, const QString& cabecera
     establecerModo(Modo::Respuesta);
     redibujarElArbol();
     if (m_lista) m_lista->ponerLaFila(m_cabeceraDelArbol.isEmpty() ? 0 : 1);
+    if (!isVisible()) mostrar();
 }
 
 void VentanaLemon::redibujarElArbol() {
@@ -539,6 +657,29 @@ void VentanaLemon::abrirConfiguracion() {
     m_config->entrar();
 }
 
+// Lo que haria Enter ahora mismo, o nada.
+//
+// **Lo miran los dos**: quien lo hace y quien lo cuenta en el pie. Cuando eran
+// dos cuentas separadas, el pie decia «busca en la web» mientras Enter lanzaba
+// la macro de la primera fila —y lo que se lee manda: nadie pulsa un Enter que
+// dice que va a abrir el navegador—.
+//
+// Con nada señalado solo cuentan las filas que **son una orden entera**: una
+// macro, una consulta, una peticion, una tabla o un flujo. Un archivo no: con
+// una lista de treinta archivos y ninguno elegido, Enter no puede decidir por
+// su cuenta cual abrir, y ahi el buscador web es la respuesta honesta.
+const Resultado* VentanaLemon::loQueHariaEnter() const {
+    if (!m_lista) return nullptr;
+    if (const Resultado* r = m_lista->elegido()) return r;
+
+    const Resultado* primero = m_lista->primeraFila();
+    if (!primero) return nullptr;
+    if (primero->esMacro() || primero->esApi() || primero->esConsultaSql()
+        || primero->esTabla() || primero->esFlujo())
+        return primero;
+    return nullptr;
+}
+
 void VentanaLemon::actualizarPie() {
     if (m_modo == Modo::Portapapeles) {
         m_pie->establecerAtajos({
@@ -572,6 +713,7 @@ void VentanaLemon::actualizarPie() {
         m_pie->establecerAtajos({
             {QStringLiteral("←→"), T(Txt::atajo_pliega)},
             {QStringLiteral("Ctrl+C"), T(Txt::atajo_copiaNodo)},
+            {QStringLiteral("Ctrl+Shift+C"), T(Txt::atajo_copiaTodo)},
             {QStringLiteral("Esc"), T(Txt::atajo_cierraElArbol)},
         });
         m_pie->establecerResumen(m_cabeceraDelArbol);
@@ -593,13 +735,23 @@ void VentanaLemon::actualizarPie() {
     QString queHaceEnter;
     if (m_lista->laWebEstaElegida()) {
         queHaceEnter = T(Txt::atajo_web);
-    } else if (const Resultado* r = m_lista->elegido()) {
+    } else if (const Resultado* r = loQueHariaEnter()) {
         // Una macro no se abre: se **ejecuta**, y el pie lo dice con esa
         // palabra. Y si va a preguntar antes, tambien lo dice: quien pulsa
         // Enter no tiene por que descubrirlo cuando ya lo pulso.
         if (r->esMacro())
             queHaceEnter = (r->macro.avisa ? F(Txt::pie_macroOjo) : F(Txt::pie_macro))
                                .con(QStringLiteral("que"), r->macro.nombre);
+        // Lo demas que se lanza tambien lo dice con su palabra: lo que va a
+        // pasar al pulsar Enter no se adivina.
+        else if (r->esFlujo())
+            queHaceEnter = F(Txt::pie_flujo).con(QStringLiteral("que"), r->flujo);
+        else if (r->esApi())
+            queHaceEnter = F(Txt::pie_peticion).con(QStringLiteral("que"), r->peticion);
+        else if (r->esConsultaSql())
+            queHaceEnter = F(Txt::pie_consulta).con(QStringLiteral("que"), r->conexion);
+        else if (r->esTabla())
+            queHaceEnter = F(Txt::pie_tabla).con(QStringLiteral("que"), r->tabla);
         else if (r->esAplicacion)
             queHaceEnter = F(Txt::atajo_abre).con(QStringLiteral("que"), r->app.nombre);
         else if (r->entrada.esCarpeta())
@@ -646,7 +798,30 @@ Pestana VentanaLemon::pestanaActiva() const { return m_pestanas->activa(); }
 //
 // La lista se actualiza igual: cuando se descarte el mensaje, debajo esta lo
 // ultimo, no lo de hace un rato.
+// **Una respuesta puesta no la pisa una busqueda.**
+//
+// El arbol de una consulta o de una peticion es lo que se acaba de pedir. La
+// lista, en cambio, se refresca sola por media docena de razones que no tienen
+// nada que ver: el vigilante ve moverse un archivo, una macro termina, se marca
+// un favorito, o simplemente llega el resultado de lo que se estaba escribiendo
+// antes de pulsar Enter.
+//
+// Cualquiera de esas llegaba **despues** del arbol y lo sustituia por la lista
+// de siempre. Con la barra ya vacia, esa lista son los favoritos: la respuesta
+// aparecia un instante y la ventana se quedaba en favoritos, como si se hubiera
+// reiniciado sola.
+//
+// Es la misma regla que ya vale para un aviso, y por lo mismo: lo que esta
+// delante lo puso alguien a proposito, y se va cuando ese alguien lo cierre.
+// Solo la respuesta. Un aviso ya se apanaba a su manera -deja pasar la lista
+// por debajo y se salta el resumen del pie-, y cambiarselo de paso no arregla
+// nada y podria romper lo que hace al cerrarse.
+bool VentanaLemon::hayAlgoPuestoDelante() const {
+    return m_modo == Modo::Respuesta;
+}
+
 void VentanaLemon::mostrarResultadosSinPerderLoElegido(const Resultados& resultados) {
+    if (hayAlgoPuestoDelante()) return;
     // Y mientras se prepara, **ninguna lista**. La aplicación ya no busca, pero
     // la lista se refresca sola por muchas razones —el vigilante ve moverse un
     // archivo, una macro acaba— y cualquiera de esas dejaría media lista debajo
@@ -658,6 +833,7 @@ void VentanaLemon::mostrarResultadosSinPerderLoElegido(const Resultados& resulta
 }
 
 void VentanaLemon::mostrarResultados(const Resultados& resultados) {
+    if (hayAlgoPuestoDelante()) return;
     if (m_preparando) return;
     m_lista->mostrar(resultados, consulta().trimmed());
     if (m_modo == Modo::Aviso) return;
@@ -838,10 +1014,21 @@ void VentanaLemon::abrirODerrarLosDetalles() {
     //
     // Un destino, igual: lo que se está mirando ahí es dónde abrir algo, no el
     // programa en sí.
+    // ── el panel de detalles es de **cosas que están en el disco** ─────
+    //
+    // Una consulta escrita en la barra, una petición guardada o una tabla no
+    // tienen tipo, ni tamaño, ni fecha, ni se abren con nada: enseñarles ese
+    // panel es enseñar cuatro renglones vacíos y un «se abre con» que no lleva a
+    // ningún sitio.
+    //
+    // Y en modo respuesta tampoco: ahí lo que se mira es el árbol, y el panel se
+    // le ponía encima cortado por el borde.
     const Resultado* elegido = m_lista->elegido();
     const Resultado* r =
-        (elegido && !elegido->esCuenta() && !elegido->esActividad()
-         && !elegido->esHerramienta() && !elegido->esCopiado() && !elegido->esDestino()
+        (elegido && m_modo != Modo::Respuesta && !elegido->esCuenta()
+         && !elegido->esActividad() && !elegido->esHerramienta()
+         && !elegido->esCopiado() && !elegido->esDestino()
+         && !elegido->esConsultaSql() && !elegido->esApi() && !elegido->esTabla()
          && elegido->clase != ClaseGrupo::Web)
             ? elegido
             : nullptr;
@@ -1106,14 +1293,22 @@ QString VentanaLemon::preguntarConAcciones(const QString& texto,
 // caja de texto era, además de un cuadro gris, un segundo sitio donde escribir
 // dentro del mismo programa.
 bool VentanaLemon::preguntarPorTexto(const QString& pregunta, QString* respuesta,
-                                     const QString& valorInicial) {
+                                     const QString& valorInicial,
+                                     ClaseDeRespuesta clase) {
     if (!isVisible() || m_preguntando) return false;
 
     if (!m_mensaje) {
         m_mensaje = new MensajeConAcciones(m_cajaPanel);
         m_mensaje->aplicarTema(m_tema);
     }
-    m_mensaje->establecer(pregunta, {T(Txt::mensaje_aceptar), T(Txt::mensaje_cancelar)},
+    // La pista va desde el principio cuando se pide algo de una clase: con la
+    // barra filtrando, ver «hace falta una fecha» **antes** de teclear es lo
+    // que evita el «por que no me escribe».
+    const QString conPista =
+        clase == ClaseDeRespuesta::Texto
+            ? pregunta
+            : pregunta + QLatin1Char('\n') + queSeEsperaba(clase);
+    m_mensaje->establecer(conPista, {T(Txt::mensaje_aceptar), T(Txt::mensaje_cancelar)},
                           T(Txt::mensaje_cancelar), /*copiable=*/false);
 
     const Modo comoEstaba = m_modo;
@@ -1136,6 +1331,10 @@ bool VentanaLemon::preguntarPorTexto(const QString& pregunta, QString* respuesta
     if (m_campo) {
         m_campo->setVisible(true);
         m_campo->raise();
+        // Mientras dure la pregunta, la barra **solo deja escribir lo que se
+        // pide**: si hace falta un numero, una letra no llega a entrar. Se
+        // devuelve a texto libre al acabar, pase lo que pase.
+        m_campo->establecerQueSeAdmite(clase);
         establecerConsulta(valorInicial);
         m_campo->setFocus(Qt::OtherFocusReason);
     }
@@ -1143,9 +1342,26 @@ bool VentanaLemon::preguntarPorTexto(const QString& pregunta, QString* respuesta
 
     bool acepto = false;
     bool contestado = false;
+    QString yaPuesto;
     QEventLoop espera;
+
+    // Aceptar solo cierra **si lo escrito vale**. Si no, se dice qué hacía
+    // falta debajo de la pregunta y se sigue esperando, con lo escrito donde
+    // estaba: borrarlo obligaría a teclearlo todo otra vez por una coma.
+    const auto vale = [&] {
+        if (valeComoRespuesta(clase, consulta(), &yaPuesto)) return true;
+        m_mensaje->establecer(pregunta + QLatin1Char('\n') + queSeEsperaba(clase),
+                              {T(Txt::mensaje_aceptar), T(Txt::mensaje_cancelar)},
+                              T(Txt::mensaje_cancelar), /*copiable=*/false);
+        recolocarContenido();
+        update();
+        if (m_campo) m_campo->setFocus(Qt::OtherFocusReason);
+        return false;
+    };
+
     const auto conEsto = connect(
         m_mensaje, &MensajeConAcciones::elegida, this, [&](const QString& cual) {
+            if (cual == T(Txt::mensaje_aceptar) && !vale()) return;
             acepto = cual == T(Txt::mensaje_aceptar);
             contestado = true;
             espera.quit();
@@ -1154,6 +1370,7 @@ bool VentanaLemon::preguntarPorTexto(const QString& pregunta, QString* respuesta
                                [&] { contestado = true; espera.quit(); });
     // Enter en la barra acepta, que es lo que hace cualquiera sin pensarlo.
     const auto conEnter = connect(m_campo, &CampoBusqueda::aceptarPedido, this, [&] {
+        if (!vale()) return;
         acepto = true;
         contestado = true;
         espera.quit();
@@ -1170,10 +1387,15 @@ bool VentanaLemon::preguntarPorTexto(const QString& pregunta, QString* respuesta
     disconnect(conEnter);
     disconnect(oSeFue);
 
-    if (acepto && respuesta) *respuesta = consulta();
+    // Lo que vuelve es lo escrito **ya puesto en su forma**: el número con
+    // punto y sin miles, la fecha en aaaa-mm-dd. Devolver el texto tal cual
+    // dejaría ese trabajo a cada macro, y la segunda que se olvide manda el
+    // dato mal sin que nadie se entere.
+    if (acepto && respuesta) *respuesta = yaPuesto;
 
     m_preguntando = false;
     m_pidiendoTexto = false;
+    if (m_campo) m_campo->establecerQueSeAdmite(ClaseDeRespuesta::Texto);
     m_aviso = avisoDeAntes;
     m_mensaje->hide();
     if (isVisible()) {
@@ -1400,10 +1622,21 @@ void VentanaLemon::keyPressEvent(QKeyEvent* e) {
         && (e->modifiers() & Qt::ControlModifier)) {
         const int fila = m_lista ? m_lista->filaActual() : -1;
         const int nodo = m_cabeceraDelArbol.isEmpty() ? fila : fila - 1;
-        const QString que = m_arbol.comoTexto(nodo);
+        // Con Mayus, **la respuesta entera**: no el valor que este señalado
+        // sino todo lo que trajo, con sus columnas. Es lo que hace falta para
+        // llevarsela a una hoja de calculo, y lo que se pedia teniendo que
+        // señalar la raiz y acordarse de que ahi Ctrl+C copia la rama.
+        const bool entera = e->modifiers() & Qt::ShiftModifier;
+        const QString que = entera ? m_arbol.todoComoTexto() : m_arbol.comoTexto(nodo);
         if (!que.isEmpty()) {
             e->accept();
             emit copiarDelArbolPedido(que);
+            // Y se dice que se copio, en el pie, sin tapar la respuesta.
+            const int lineas = que.count(QLatin1Char('\n')) + (que.endsWith(QLatin1Char('\n')) ? 0 : 1);
+            decirEnElPie(lineas > 1
+                             ? F(Txt::arbol_copiadoLineas, lineas)
+                                   .con(QStringLiteral("n"), lineas)
+                             : T(Txt::arbol_copiado));
             return;
         }
     }

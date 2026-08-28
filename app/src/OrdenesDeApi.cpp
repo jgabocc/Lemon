@@ -61,7 +61,8 @@ int OrdenesDeApi::codigoSegunElEstado(int http) {
 
 Respuesta OrdenesDeApi::atender(
     const Peticion& orden, const std::function<bool()>& hayQueCortar,
-    const std::function<bool(const QString&)>& confirmar) {
+    const std::function<bool(const QString&)>& confirmar,
+    const std::function<bool(const QString&)>& puedeIr) {
     const QString que = orden.argumentos.value(0);
     const QString unoMas = orden.argumentos.value(1);
     const QString yOtro = orden.argumentos.value(2);
@@ -179,6 +180,18 @@ Respuesta OrdenesDeApi::atender(
                 salida::noEsta);
 
         const Peticion_API lista = PeticionesGuardadas::comoSeDispara(suya, donde);
+
+        // ── y a dónde va, ahora que ya se sabe ──────────────────────────
+        //
+        // Quien corre acotado —una macro con su `net(...)`— contesta aquí. Que
+        // la petición estuviera guardada no la hace de fiar: guardarla la
+        // escribió alguien, y el permiso dice a qué sitios puede ir **esta**
+        // macro, no cuáles hay guardados.
+        if (puedeIr && !puedeIr(QUrl(lista.direccion).host()))
+            return Respuesta::error(
+                F(Txt::macro_dominioNoDeclarado)
+                    .con(QStringLiteral("donde"), QUrl(lista.direccion).host()),
+                salida::fallo);
 
         // ── lo que cambia cosas no se dispara de un Enter ───────────────
         //

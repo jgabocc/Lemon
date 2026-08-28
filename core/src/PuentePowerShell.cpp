@@ -22,28 +22,28 @@ constexpr int kCuantosRecordar = 50;
 
 }  // namespace
 
-QString nombreDeFlujo(Flujo f) {
+QString nombreDeCorriente(Corriente f) {
     switch (f) {
-        case Flujo::Salida:      return QStringLiteral("salida");
-        case Flujo::Error:       return QStringLiteral("error");
-        case Flujo::Aviso:       return QStringLiteral("aviso");
-        case Flujo::Detalle:     return QStringLiteral("detalle");
-        case Flujo::Depuracion:  return QStringLiteral("depuracion");
-        case Flujo::Informacion: return QStringLiteral("informacion");
-        case Flujo::Reescrito:   return QStringLiteral("reescrito");
+        case Corriente::Salida:      return QStringLiteral("salida");
+        case Corriente::Error:       return QStringLiteral("error");
+        case Corriente::Aviso:       return QStringLiteral("aviso");
+        case Corriente::Detalle:     return QStringLiteral("detalle");
+        case Corriente::Depuracion:  return QStringLiteral("depuracion");
+        case Corriente::Informacion: return QStringLiteral("informacion");
+        case Corriente::Reescrito:   return QStringLiteral("reescrito");
     }
     return QStringLiteral("salida");
 }
 
-bool flujoDesdeNombre(const QString& nombre, Flujo* fuera) {
-    static const QHash<QString, Flujo> tabla = {
-        {QStringLiteral("salida"), Flujo::Salida},
-        {QStringLiteral("error"), Flujo::Error},
-        {QStringLiteral("aviso"), Flujo::Aviso},
-        {QStringLiteral("detalle"), Flujo::Detalle},
-        {QStringLiteral("depuracion"), Flujo::Depuracion},
-        {QStringLiteral("informacion"), Flujo::Informacion},
-        {QStringLiteral("reescrito"), Flujo::Reescrito},
+bool corrienteDesdeNombre(const QString& nombre, Corriente* fuera) {
+    static const QHash<QString, Corriente> tabla = {
+        {QStringLiteral("salida"), Corriente::Salida},
+        {QStringLiteral("error"), Corriente::Error},
+        {QStringLiteral("aviso"), Corriente::Aviso},
+        {QStringLiteral("detalle"), Corriente::Detalle},
+        {QStringLiteral("depuracion"), Corriente::Depuracion},
+        {QStringLiteral("informacion"), Corriente::Informacion},
+        {QStringLiteral("reescrito"), Corriente::Reescrito},
     };
     const auto it = tabla.constFind(nombre);
     if (it == tabla.constEnd()) return false;
@@ -79,7 +79,7 @@ bool PuentePowerShell::hayPuente() { return !rutaDelPuente().isEmpty(); }
 
 PuentePowerShell::PuentePowerShell(QObject* padre) : QObject(padre) {
     qRegisterMetaType<lemon::Barra>();
-    qRegisterMetaType<lemon::Flujo>();
+    qRegisterMetaType<lemon::Corriente>();
     cargarElHistorial();
 }
 
@@ -209,8 +209,8 @@ void PuentePowerShell::procesarLinea(const QByteArray& cruda) {
     }
 
     if (clase == QLatin1String("linea")) {
-        Flujo f = Flujo::Salida;
-        flujoDesdeNombre(o.value(QStringLiteral("flujo")).toString(), &f);
+        Corriente f = Corriente::Salida;
+        corrienteDesdeNombre(o.value(QStringLiteral("flujo")).toString(), &f);
         emit linea(static_cast<qint64>(o.value(QStringLiteral("id")).toDouble()), f,
                    o.value(QStringLiteral("texto")).toString());
         return;

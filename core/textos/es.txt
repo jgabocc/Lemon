@@ -14,6 +14,20 @@ ventana.nada = No hay nada que se llame así
 ventana.pensando = Mirando…
 
 # ── el pie ──────────────────────────────────────────────────────────────────
+pedir.esperabaNumero = Hace falta un número.
+pedir.esperabaEntero = Hace falta un número entero, sin decimales.
+pedir.esperabaFecha = Hace falta una fecha: 2026-08-26, o 26/08/2026.
+pedir.esperabaSiONo = Hace falta un sí o un no.
+pedir.esperabaAlgo = Hace falta escribir algo.
+pedir.si = Sí
+pedir.no = No
+pie.flujo = corre el flujo «{que}»
+pie.peticion = lanza la petición «{que}»
+pie.consulta = pregunta a {que}
+pie.tabla = mira qué tiene «{que}»
+pie.preguntando = Preguntando a {donde}…
+pie.llamando = Llamando a {cual}…
+pie.corriendoMacro = Ejecutando {cual}…
 pie.elementos.one = {n} elemento
 pie.elementos.other = {n} elementos
 pie.mirando = Lemon está mirando tus discos
@@ -23,6 +37,8 @@ pie.mirando.detalle = Puedes buscar mientras tanto. Lo que ya está sale ahora; 
 cli.abierto = Lemon está abierto.
 cli.escondido = Lemon se escondió.
 cli.cerrando = Lemon se cierra.
+cli.no = no
+cli.si = sí
 cli.noEstaba = Lemon no estaba abierto.
 cli.yaEscondido = Lemon ya estaba escondido.
 cli.sinLemon = No se pudo hablar con Lemon. Prueba a abrirlo.
@@ -429,7 +445,7 @@ revision.seQuedoAtras = Se quedó atrás en {que}
 revision.todoEnOrden = Todo en orden.
 revision.hayQueArreglar = Hay cosas que arreglar, arriba.
 lista.sinPatron = Ningún archivo coincide con {que}. Los comodines son * para varios caracteres y ? para uno solo.
-lista.sinNada = Nada con ese nombre. Prueba con parte del nombre o un comodín como *.pdf. Y con un símbolo delante vas a otro sitio: / tus macros, @ tus peticiones, > un comando.
+lista.sinNada = Nada con ese nombre. Prueba con parte del nombre o un comodín como *.pdf. Y con un símbolo delante vas a otro sitio: / tus macros, @ tus peticiones, # tus bases de datos, & tus flujos, > un comando.
 lista.sinFavoritos = Marca con la estrella lo que uses a diario y aparecerá aquí al abrir Lemon. Escribe para buscar, o empieza con un símbolo: / tus macros, @ tus peticiones, > un comando.
 cifras.ocupa = ocupa el índice
 config.yaSeIndexa = Ya se indexa {que}. Usa «Revisar el índice» para que aparezca lo que hay dentro.
@@ -654,6 +670,7 @@ macro.noGracias = No, gracias
 macro.noSeReconoce = Esta macro pide un permiso que no existe: {cuales}. Corrigelo y vuelve a intentarlo.
 macro.sinPermisos = No se concedio nada, asi que la macro no corre.
 resultado.peticion = Peticion guardada
+grupo.flujos = Flujos
 grupo.consulta = Consulta
 resultado.consulta = Enter la pregunta
 grupo.api = Peticiones
@@ -664,6 +681,7 @@ pie.macro = ejecuta «{que}»
 pie.macroOjo = ejecuta «{que}» — preguntará antes
 resultado.macro = Macro
 resultado.macroOjo = Macro que puede borrar
+ayuda.macroInput = Lo que se le da a la macro; sale en Lua como lemon.input
 ayuda.alias = Con qué palabra lanzarla desde la barra
 cli.aislamiento.one = {n} archivo, cada uno con su Lemon · {casos} casos · {mal} con fallo
 cli.aislamiento.other = {n} archivos, cada uno con su Lemon · {casos} casos · {mal} con fallo
@@ -779,6 +797,9 @@ config.conexionProduccion = Es producción
 config.conexionProduccion.detalle = Ahí están los clientes: para escribir hay que escribir el nombre de la conexión.
 config.conexionPorDefecto = La de por defecto
 config.anadirConexion = Añadir una base de datos
+arbol.copiado = Copiado
+arbol.copiadoLineas.one = Copiado · {n} línea
+arbol.copiadoLineas.other = Copiado · {n} líneas
 arbol.campos.one = {n} campo
 arbol.campos.other = {n} campos
 arbol.elementos.one = {n} elemento
@@ -787,8 +808,18 @@ arbol.yQuedan.one = y queda {n} más
 arbol.yQuedan.other = y quedan {n} más
 arbol.nadaQueEnsenar = Aquí no hay nada que enseñar.
 atajo.pliega = pliega
+atajo.copiaTodo = copiar todo
 atajo.copiaNodo = copia esto
 atajo.cierraElArbol = cierra y corta
+clip.fijado = Fijado.
+clip.suelto = Suelto.
+indice.revisando = Revisando {donde} · {n} elementos hasta ahora
+indice.elEquipo = el equipo
+accion.carpetaNueva = Nueva carpeta
+comandos.ejecutar = Ejecutar
+comandos.conEnterSeAbre = Con Enter se abre la sesión de comandos y se queda abierta hasta que pulses Esc.
+config.navegadorPorDefecto = Predeterminado
+config.navegadorPorDefectoCual = Predeterminado ({cual})
 config.ayuda = Ayuda
 config.ayudaBoton = Abrir la ayuda
 config.ayudaCarpeta = es
@@ -797,8 +828,8 @@ config.ayudaAbrir.detalle = Cada cosa que se puede hacer y cada ajuste, con capt
 config.ayudaLocal = No esta en internet
 config.ayudaLocal.detalle = Se abre un archivo de este disco en tu navegador. No hay ninguna conexion detras, no se manda nada a ningun sitio y funciona igual sin red.
 config.ayudaQueTrae = Se genera con tu version
-config.ayudaQueTrae.detalle = La pagina se arma con el Lemon que tienes instalado, y las capturas las hace la propia herramienta de pruebas: no se quedan viejas.
-config.ayudaNoEsta = No se encontro la ayuda junto a Lemon. Se rehace al construir con -Wiki.
+config.ayudaQueTrae.detalle = La pagina viene con el Lemon que tienes instalado, y sus imagenes son de esta misma version: no ensenan una ventana que ya no existe.
+config.ayudaNoEsta = No se encontro la ayuda junto a Lemon. Vuelve a instalarlo para recuperarla.
 config.datos = Datos
 config.comoSeLlama = ¿Cómo la llamas?
 config.cadenaDeConexion = La cadena de conexión. La contraseña se guarda aparte, en el Almacén de Windows.
@@ -829,6 +860,9 @@ ayuda.apiProd = Marcar el entorno como producción
 ayuda.apiNoProd = Quitarle la marca de producción
 config.peticiones = Peticiones a APIs
 config.peticiones.detalle = Las que se disparan desde la barra. Los tokens van al Almacén de Windows, nunca a un archivo.
+config.flujos = Flujos
+config.flujos.detalle = Encadena una consulta, una petición y una macro. El orden lo deduce Lemon de lo que necesita cada paso.
+config.anadirFlujo = Añadir un flujo
 config.anadirPeticion = Añadir una petición
 config.entornos = Entornos
 config.entornos.detalle = Dónde apunta cada uno. La marca de producción es este interruptor, no cómo se llame.
@@ -873,3 +907,281 @@ banco.usaLaConsola = lemon bench list|run [modulo]|compare [a] [b]
 banco.equipoCargado = El equipo estaba al {cuanto} % mientras se medía: estas cifras no se pueden comparar con las de un equipo en reposo.
 banco.informeEn = El informe está en {donde}
 banco.seReinicia = Cada módulo con su carpeta temporal y su índice; el disco de mentira se genera con la misma semilla.
+
+flujo.sinNombre = Un flujo necesita un nombre para poder llamarlo.
+flujo.sinPasos = Un flujo sin pasos no hace nada.
+flujo.pasoSinNombre = Hay un paso sin nombre, y sin nombre no lo puede señalar nadie.
+flujo.nombreRepetido = Hay dos pasos que se llaman «{cual}»: una referencia a ese nombre no sabría a cuál de los dos apunta.
+flujo.noExisteEsePaso = «{cual}» habla de «{otro}», y no hay ningún paso con ese nombre.
+flujo.seLlamaASiMismo = «{cual}» se pide un valor a sí mismo.
+resultado.flujo = flujo
+flujo.noVale = no se puede correr
+flujo.comoSeLlama = Cómo se llama el flujo
+flujo.anadirPaso = Añadir un paso
+flujo.nombreDelPaso = Nombre del paso — así lo llaman los demás
+flujo.esMacro = Macro
+flujo.esConsulta = Consulta
+flujo.esPeticion = Petición
+flujo.contraQueBase = Base
+flujo.laConsulta = SELECT …
+flujo.queMacro = Qué macro
+flujo.quePeticion = Qué petición guardada
+flujo.planVacio = Añade un paso y aquí saldrá en qué orden va a pasar todo.
+flujo.planEs = En orden: {orden}
+flujo.corriendo = Corriendo {cual}…
+flujo.corro = «{cual}» y «{otro}» se esperan el uno al otro: así no hay por dónde empezar.
+flujo.noSePuedeCorrer = Ese flujo no se puede correr tal y como está.
+flujo.loParaste = Lo paraste tú.
+flujo.resumenMacro = Macro {cual}
+flujo.resumenConsulta = {cual} · contra {donde}
+flujo.resumenPeticion = Petición {cual}
+flujo.ningunoGuardado = Todavía no hay ningún flujo guardado.
+flujo.noHayEse = No hay ningún flujo que se llame {cual}.
+flujo.cuantosPasos.one = {n} paso
+flujo.cuantosPasos.other = {n} pasos
+flujo.cuantasFilas.one = {n} fila
+flujo.cuantasFilas.other = {n} filas
+flujo.hayQueDecirQueSi = Sin nadie a quien preguntarle, «{cual}» necesita --yes por escrito.
+ayuda.flow = Encadena consultas, peticiones y macros
+ayuda.flowYes = No preguntar antes de cada paso
+flujo.noSeGuardo = No se pudo guardar el flujo.
+
+# ── los selectores de Lemon Pie ─────────────────────────────────────────────
+#
+# Cómo se llama cada dialecto, y qué se dice cuando un selector no encuentra lo
+# que buscaba. «No se encontró nada» a secas obliga a abrir el navegador; con
+# la lectura delante, la mitad de los fallos se arreglan sin abrirlo.
+sel.css = CSS
+sel.xpath = XPath
+sel.id = el id
+sel.clase = la clase
+sel.atributo = el atributo
+sel.nombre = el name
+sel.texto = el texto exacto
+sel.textoContiene = un texto que contiene
+sel.etiqueta = el campo que etiqueta
+sel.leidoComo = {dialecto} «{valor}»
+sel.yDentro = {fuera}, y dentro {dentro}
+sel.elNumero = {lectura}, el número {n}
+sel.vacio = Un selector vacío no señala a nada.
+sel.sinNombre = No hay ningún selector con nombre «{nombre}».
+sel.tramoVacio = A «{texto}» le sobra un «>>»: hay un tramo vacío.
+sel.prefijoSinNada = «{texto}» no dice qué buscar.
+sel.enCirculo = «{texto}» acaba llevando a sí mismo y no hay dónde parar.
+sel.nadaEncontrado = No hay nada que responda a «{texto}». Se leyó como {lectura}.
+sel.demasiados.one = «{texto}» encontró {n} elemento y hace falta uno solo. Se leyó como {lectura}.
+sel.demasiados.other = «{texto}» encontró {n} elementos y hace falta uno solo. Se leyó como {lectura}. Si de verdad quieres uno en concreto, dilo con nth.
+
+# ── el caso y el paso de Lemon Pie ──────────────────────────────────────────
+#
+# Cuatro estados y no dos. «No ejecutado» y «preparación» no son «pasó», y
+# contarlos como verde es lo que hace que nadie se crea un reporte.
+caso.paso = Pasó
+caso.fallo = Falló
+caso.preparacion = Preparación
+caso.noSeEjecuto = No se ejecutó
+caso.sinTitulo = Un caso de prueba necesita un título: es lo que se lee en el reporte.
+caso.esperadoTarde = En «{paso}» el esperado se declaró después de actuar. Escrito así ya no es un esperado: es un registro de lo que ocurrió.
+
+# ── el cliente WebSocket de Lemon Pie ───────────────────────────────────────
+#
+# Lo que se dice cuando el navegador contesta algo que no es un WebSocket, o
+# manda una trama que no se puede leer. Ninguna de estas se recompone: la
+# conexión se cierra, porque un protocolo que sigue después de una trama
+# imposible se inventa lo que viene detrás.
+ws.saludoNo101 = El navegador no aceptó cambiar de protocolo: contestó «{linea}».
+ws.saludoSinUpgrade = El navegador contestó 101 pero sin decir que pasaba a WebSocket.
+ws.saludoNoCuadra = La respuesta del navegador no cuadra con la clave que se le mandó.
+ws.bitsReservados = El navegador usó una extensión del protocolo que no se acordó.
+ws.servidorEnmascara = Llegó una trama enmascarada, y del navegador no vienen así.
+ws.controlPartida = Llegó una trama de control partida o demasiado larga.
+ws.codigoRaro = Llegó una trama de un tipo que no existe.
+ws.seguirSinEmpezar = Llegó la continuación de un mensaje que no había empezado.
+ws.dosAMedias = El navegador empezó un mensaje con otro a medias.
+ws.cargaEnorme = Llegó un mensaje de más de {n} bytes, que es el tope.
+
+# ── el navegador de Lemon Pie ───────────────────────────────────────────────
+#
+# Qué navegador corrió un caso es parte de la evidencia, no un detalle de la
+# instalación. Por eso tiene nombre en el reporte y por eso cada fallo de
+# arranque dice cuál se intentó.
+nav.embutido = el navegador que trae Lemon
+nav.dichoAMano = el navegador que pusiste
+nav.noHay = ninguno
+nav.noSeEncontro = No hay ningún navegador: ni el que trae Lemon ni uno instalado.
+nav.elDichoNoEsta = El navegador que pusiste no está en «{ruta}».
+nav.sinPerfil = No se pudo crear el perfil desechable del navegador.
+nav.noArranco = «{ruta}» no llegó a arrancar.
+nav.seMurioAlArrancar = El navegador se cerró nada más arrancar.
+nav.seMurioDiciendo = El navegador se cerró nada más arrancar, diciendo: {dijo}
+nav.noDijoElPuerto = El navegador no dijo por dónde hablarle en {n} segundos.
+nav.noSeEnchufo = No se pudo hablar con el navegador por el puerto {n}.
+nav.saludoSinRespuesta = El navegador no contestó al saludo.
+nav.noEstaAbierto = El navegador no está abierto.
+nav.cerroElNavegador = El navegador cerró la conexión.
+nav.dijoQueNo = El navegador no lo hizo: {dijo}
+nav.noContesto = El navegador no contestó en {n} segundos.
+
+# ── la guardia de dominios de Lemon Pie ─────────────────────────────────────
+#
+# Lo que se dice cuando el navegador intenta ir a un sitio que la macro no
+# declaro. Dice el sitio **y la lista**: sin los dos, quien lo lee no sabe si le
+# falta declarar uno o si escribio mal el que ya tenia.
+guardia.sinLista = El navegador no puede ir a ningún sitio: la macro pidió browser sin decir a cuáles. Escribe browser(dominio.com) en la cabecera. Intentaba ir a «{url}».
+guardia.noDeclarado = El navegador intentó ir a «{sitio}» y la macro no lo declaró. Declarados: {lista}.
+guardia.cuantasParo.one = Se paró {n} petición a un sitio no declarado.
+guardia.cuantasParo.other = Se pararon {n} peticiones a sitios no declarados.
+nav.noAbrioLaPestana = El navegador no abrió la pestaña.
+nav.sinSesion = El navegador abrió la pestaña pero no dijo cómo hablarle.
+nav.noCargo = «{url}» no cargó: {dijo}
+guardia.resumen = Guardia: {dejadas} peticiones dejadas, {paradas} paradas.
+
+# ── los verbos de página de Lemon Pie ───────────────────────────────────────
+pag.javascriptReviento = El JavaScript de la página falló: {dijo}
+pag.sinGuion = La página cambió mientras se la miraba y no se pudo volver a preparar.
+pag.noSeVe = Existe pero no se ve ni se puede usar: {lectura}
+pag.noSeFue = Seguía ahí cuando se acabó la espera: {lectura}
+pag.otraUrl = La dirección no llegó a contener «{esperada}». Se quedó en «{real}».
+pag.noSeQuedoQuieta = La página no acabó de cargar.
+pag.teclaRara = No sé mandar la tecla «{cual}».
+pag.noEsUnSelect = {lectura} no es un desplegable nativo. Los que se dibujan con div y lista se manejan con click para abrir y click para elegir, como haría una persona.
+pag.opcionQueNoEsta = No hay ninguna opción «{cual}». Había: {habia}.
+pag.posicionQueNoEsta = No hay una opción en la posición {n}: solo hay {cuantas}.
+pag.marcoAjeno = Ese marco es de otro origen y no deja mirar dentro.
+
+# ── las aserciones de Lemon Pie ─────────────────────────────────────────────
+#
+# Una aserción que solo dice «falló» obliga a reproducir a mano. Estas frases
+# son las que salen en el reporte y las que se convierten en el resultado real
+# del paso cuando nadie lo declaró.
+afirma.seEsperaba = Se esperaba «{esperado}», se obtuvo «{real}».
+afirma.salioLoEsperado = Salió «{real}», que es lo que se esperaba.
+afirma.seCumplio = Se cumplió: {que}.
+afirma.noSeCumplio = No se cumplió: {que}.
+afirma.siContiene = Contiene «{trozo}».
+afirma.noContiene = No contiene «{trozo}». Lo que hay es «{real}».
+afirma.siCasa = Casa con {patron}.
+afirma.noCasa = No casa con {patron}. Lo que hay es «{real}».
+afirma.patronRoto = El patrón {patron} está mal escrito: {dijo}
+afirma.tantasFilas.one = Volvió {n} fila, que es la esperada.
+afirma.tantasFilas.other = Volvieron {n} filas, que son las esperadas.
+afirma.otrasFilas = Se esperaban {esperadas} filas y volvieron {n}.
+afirma.laListaCuadra = La lista es la esperada: {real}.
+afirma.otraLista = Se esperaba: {esperada}. Lo que hay: {real}.
+afirma.siSeVe = Se ve: {lectura}.
+afirma.noSeVe = No se ve: {lectura}.
+
+# ── el informe de Lemon Pie ─────────────────────────────────────────────────
+informe.titulo = Informe de ejecución
+informe.cuando = Cuándo
+informe.maquina = Máquina
+informe.usuario = Usuario
+informe.entorno = Entorno
+informe.navegador = Navegador
+informe.duracion = Duración
+informe.esperado = Esperado:
+informe.real = Real:
+informe.casosPasaron = Casos que pasaron
+informe.casosFallaron = Casos que fallaron
+informe.pasosBien = Pasos en verde
+informe.pasosMal = Pasos en rojo
+informe.pasosPrep = Pasos de preparación
+informe.pasosSinCorrer = Pasos no ejecutados
+informe.filasFuera.one = Queda {n} fila más sin enseñar.
+informe.filasFuera.other = Quedan {n} filas más sin enseñar.
+
+# ── el corredor de Lemon Pie ────────────────────────────────────────────────
+pie.noSeLeeElArchivo = No se pudo leer «{ruta}».
+pie.permisoRaro = La macro pide un permiso que no existe: {cual}.
+pie.sinProceso = No se encontró el proceso de macros en «{ruta}».
+pie.verboQueNoAtiendo = Aquí no se atiende «{cual}».
+pie.seCortoAntesDeTiempo = La macro se cortó fuera de un paso
+pie.alTerminar = Al terminar el paso
+pie.seEvaluo = Se ejecutó JavaScript a mano: {que}
+pie.resumen = Casos: {pasaron} pasaron, {fallaron} fallaron. Pasos: {bien} en verde, {mal} en rojo, {sinCorrer} sin ejecutar.
+
+# ── el ayudante de selectores ───────────────────────────────────────────────
+#
+# Se enseña al lado del selector propuesto: quien empieza aprende el criterio en
+# vez de copiar y pegar.
+sugiere.porElAtributo = Por su {attr}, que es el único que no se rompe al cambiar la maquetación.
+sugiere.porElId = Por su id, que lo puso una persona y no un marco.
+sugiere.porLaEtiqueta = Por la etiqueta que lo nombra, que es lo que ve el usuario y lo que dice el caso.
+sugiere.porElTexto = Por su texto, que es único en la página y es como se escribe un caso: «pulsar Guardar».
+sugiere.porElNombre = Por su name, que en un formulario es estable: de él depende lo que se envía.
+sugiere.porLaClase = Por su clase, que es única y describe la cosa y no su estado.
+sugiere.nadaEstable = A este elemento no hay por dónde cogerlo sin romperse. Ponle un {attr} en la aplicación: es más barato que mantener un XPath.
+
+# ── qué hace cada verbo de Lemon Pie, para el editor ────────────────────────
+verbo.case = Declara qué caso de prueba es este archivo
+verbo.step_start = Abre un paso — lo pone `step`, no se escribe
+verbo.step_end = Cierra un paso — lo pone `step`, no se escribe
+verbo.expected = Qué se espera que pase, antes de actuar
+verbo.actual = Qué pasó de verdad, para el reporte
+verbo.selectors = Da nombre a los selectores de la suite
+verbo.assert_equal = Comprueba que dos cosas son iguales
+verbo.assert_true = Comprueba que algo se cumple
+verbo.assert_contains = Comprueba que un texto contiene otro
+verbo.assert_match = Comprueba que un texto casa con un patrón
+verbo.assert_rows = Comprueba cuántas filas volvieron
+verbo.assert_visible = Comprueba que un elemento se ve
+verbo.assert_options = Comprueba qué opciones tiene un desplegable
+verbo.assert_selected = Comprueba qué hay elegido en un desplegable
+verbo.evidence_note = Adjunta una nota al paso
+verbo.evidence_table = Adjunta unas filas al paso
+verbo.evidence_json = Adjunta una respuesta de servicio al paso
+verbo.evidence_file = Adjunta un archivo al paso
+verbo.evidence_query = Consulta una base y adjunta la consulta y su resultado
+verbo.evidence_shot = Adjunta una captura de la pantalla al paso
+verbo.web_go = Lleva el navegador a una dirección
+verbo.web_back = Vuelve a la página anterior
+verbo.web_forward = Va a la página siguiente
+verbo.web_reload = Recarga la página
+verbo.web_url = La dirección en la que está
+verbo.web_title = El título de la página
+verbo.web_wait = Espera a que algo aparezca y se vea
+verbo.web_wait_gone = Espera a que algo desaparezca
+verbo.web_wait_url = Espera a que la dirección contenga algo
+verbo.web_wait_idle = Espera a que la página acabe de cargar
+verbo.web_click = Hace clic, con el ratón de verdad
+verbo.web_double_click = Hace doble clic
+verbo.web_right_click = Hace clic con el botón derecho
+verbo.web_hover = Pone el ratón encima
+verbo.web_type = Escribe, tecla a tecla
+verbo.web_clear = Vacía un campo
+verbo.web_key = Manda una tecla: Enter, Tab, Escape…
+verbo.web_check = Marca o desmarca una casilla
+verbo.web_select = Elige una opción por su valor
+verbo.web_select_text = Elige una opción por lo que el usuario ve
+verbo.web_select_index = Elige una opción por su posición
+verbo.web_select_many = Elige varias opciones a la vez
+verbo.web_deselect = Quita una opción elegida
+verbo.web_options = Todas las opciones de un desplegable
+verbo.web_selected = Lo que está elegido ahora mismo
+verbo.web_scroll_to = Lleva un elemento a la vista
+verbo.web_scroll_by = Desplaza la página tanto
+verbo.web_scroll_end = Baja al final de la página
+verbo.web_text = El texto que se ve de un elemento
+verbo.web_value = El valor de un campo
+verbo.web_attr = Un atributo de un elemento
+verbo.web_count = Cuántos elementos casan
+verbo.web_exists = Si hay alguno
+verbo.web_visible = Si se ve de verdad
+verbo.web_all_text = El texto de todos los que casan
+verbo.web_eval = Ejecuta JavaScript en la página — queda en el reporte
+verbo.web_cookie_set = Pone una cookie
+verbo.web_cookie_get = Lee una cookie
+verbo.web_cookie_clear = Borra las cookies
+verbo.web_storage_set = Guarda algo en el almacenamiento local
+verbo.web_storage_get = Lee algo del almacenamiento local
+verbo.web_storage_clear = Vacía el almacenamiento local
+verbo.web_header = Añade una cabecera a las peticiones
+verbo.web_viewport = Cambia el tamaño de la ventana
+verbo.web_frame = Entra en un marco, del mismo origen
+verbo.web_frame_main = Vuelve al documento principal
+verbo.web_dialog = Decide de antemano qué hacer con un alert o un confirm
+verbo.web_shot = Captura lo que se ve
+verbo.web_shot_full = Captura la página entera
+verbo.web_shot_element = Captura solo un elemento
+verbo.web_pdf = La página como PDF
+sugiere.senalaAlgo = Señala un elemento en el navegador y aquí sale su selector. Los clics no navegan mientras esto corre.

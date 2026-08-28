@@ -52,12 +52,26 @@ add_executable(lemon-tests
   tst_api.cpp
   tst_sql.cpp
   tst_flujo.cpp
+  tst_ejecutor.cpp
+  tst_flujos_guardados.cpp
+  tst_respuestas.cpp
+  tst_campo.cpp
+  tst_sueltas.cpp
   tst_db.cpp
   tst_arbol.cpp
   tst_sin_cuadros.cpp
   tst_banco.cpp
+  tst_selectores.cpp
+  tst_caso.cpp
+  tst_tramas.cpp
+  tst_navegador.cpp
+  tst_guardia.cpp
+  tst_pagina.cpp
+  tst_afirmaciones.cpp
+  tst_informe.cpp
+  tst_sugerencia.cpp
 )
-target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core lemon-banco Qt6::Test Qt6::Network Qt6::Sql lemon-avisos)
+target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core lemon-web-core lemon-banco Qt6::Test Qt6::Network Qt6::Sql lemon-avisos)
 
 # La prueba de idiomas lee el codigo fuente para comprobar que no queda ninguna
 # frase suelta dentro de una llamada de interfaz. Necesita saber donde esta.

@@ -12,6 +12,7 @@
 
 #include <QPlainTextEdit>
 
+#include "lemon/Respuestas.h"
 #include "lemon/Theme.h"
 
 namespace lemon {
@@ -33,6 +34,22 @@ public:
     int altoQueNecesita() const;
     int lineas() const;
 
+    // ── qué se deja escribir ────────────────────────────────────────────
+    //
+    // Mientras se pide un número, **una letra no llega a entrar**. No es que se
+    // rechace al aceptar: es que no se escribe, como en cualquier casilla que
+    // pide una cifra.
+    //
+    // Comprobarlo solo al final funciona, pero deja a alguien escribir
+    // «cincuenta euros» entero para decirle al final que no. Aquí se entera en
+    // la primera tecla, que es cuando todavía no ha perdido nada.
+    //
+    // Y **se deja escribir lo que va a medias**: «-», «1,» o «12,3» no son
+    // números todavía y hay que poder teclearlos para llegar a uno. Lo que se
+    // rechaza es lo que ya no puede llegar a serlo nunca.
+    void establecerQueSeAdmite(ClaseDeRespuesta cual);
+    ClaseDeRespuesta queSeAdmite() const { return m_clase; }
+
 signals:
     void bajarPedido();
     void subirPedido();
@@ -50,10 +67,18 @@ signals:
 
 protected:
     void keyPressEvent(QKeyEvent* e) override;
+    // Pegar pasa por el mismo filtro: lo que no se puede teclear tampoco se
+    // pega. Si no, la comprobación se salta con Ctrl+V, que es lo primero que
+    // hace cualquiera.
+    void insertFromMimeData(const QMimeData* de) override;
 
 private:
+    // Si el campo se quedara así, ¿podría llegar a ser lo que se pide?
+    bool podriaLlegarASerlo(const QString& comoQuedaria) const;
+
     Tema m_tema = Tema::oscuro();
     int m_ultimasLineas = 1;
+    ClaseDeRespuesta m_clase = ClaseDeRespuesta::Texto;
 };
 
 }  // namespace lemon

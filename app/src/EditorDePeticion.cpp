@@ -207,9 +207,11 @@ void EditorDePeticion::aplicarTema(const Tema& t) {
         b->setStyleSheet(hojaDeBoton(t, b == m_guardar, false));
 
     if (auto* aviso = findChild<QLabel*>(QStringLiteral("api-credencial-aviso"))) {
-        QPalette suya = aviso->palette();
-        suya.setColor(QPalette::WindowText, t.textoSuave);
-        aviso->setPalette(suya);
+        // Por hoja de estilo y no por paleta: con la paleta se quedaba en el
+        // azul de serie, que en Lemon es el color de PowerShell y aqui no
+        // significa nada.
+        aviso->setStyleSheet(
+            QStringLiteral("color:%1;").arg(t.textoSuave.name()));
     }
     update();
 }

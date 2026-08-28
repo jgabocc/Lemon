@@ -58,6 +58,7 @@ enum class ClaseGrupo {
     Tablas,       // tablas de las bases configuradas (fase G)
     Api,          // las peticiones guardadas (fase F)
     Consulta_SQL, // una consulta escrita en la barra con `#`
+    Flujos,       // los flujos guardados, con `&`
 };
 
 // Cómo casó el texto buscado, que es lo que ordena los resultados.
@@ -179,6 +180,12 @@ struct Resultado {
     QString peticion;
     QString metodo;
 
+    // Y si es un flujo guardado, cual y cuantos pasos tiene. **Solo eso**: lo
+    // que hace cada paso vive en la configuracion, y una lista de resultados se
+    // ve de lejos.
+    QString flujo;
+    int cuantosPasos = 0;
+
     // Y si es una consulta escrita en la barra, cual y contra que conexion.
     // **No se lanza al escribir**: la fila dice lo que va a preguntar y Enter la
     // manda, por el mismo sitio que la consola.
@@ -193,11 +200,13 @@ struct Resultado {
     bool esTabla() const { return clase == ClaseGrupo::Tablas; }
     bool esApi() const { return clase == ClaseGrupo::Api; }
     bool esConsultaSql() const { return clase == ClaseGrupo::Consulta_SQL; }
+    bool esFlujo() const { return clase == ClaseGrupo::Flujos; }
     bool esComandoDeAntes() const {
         return esActividad() && claseActividad == ClaseActividad::Comando;
     }
 
     QString nombre() const {
+        if (esFlujo()) return flujo;
         if (esConsultaSql()) return consulta;
         if (esApi()) return peticion;
         if (esTabla()) return tabla;
@@ -211,6 +220,7 @@ struct Resultado {
     QString ruta() const {
         // Una tabla no está en ningún sitio del disco: lo que la señala es de
         // qué conexión es.
+        if (esFlujo()) return flujo;
         if (esConsultaSql()) return conexion;
         if (esApi()) return peticion;
         if (esTabla()) return conexion + QLatin1Char('.') + tabla;

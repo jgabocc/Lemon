@@ -138,6 +138,15 @@ QString Plantilla::guion() {
   // pide nada: asi el buscador funciona igual servido que con doble clic.
   var indice = window.LEMON_INDICE || [];
 
+  // La ayuda se busca por dentro y la wiki por fuera.
+  //
+  // El indice trae las paginas y, ademas, las secciones de la ayuda. En la wiki
+  // buscas una pagina; en la ayuda ya estas en la unica que hay, asi que lo que
+  // sirve es la seccion. Cada entrada dice a cual de los dos sitios pertenece y
+  // aqui se mira solo la que toca: si se mezclaran, buscar «macro» en la ayuda
+  // llevaria a la referencia del codigo, que no es de quien usa Lemon.
+  var solo = document.body.getAttribute('data-solo') || '';
+
   // Se pliega igual que en Lemon: sin acentos y sin mayusculas, para que
   // «configuracion» encuentre «configuración».
   function plegar(t) {
@@ -153,6 +162,7 @@ QString Plantilla::guion() {
     for (var i = 0; i < indice.length; i++) {
       var p = indice[i];
       if (p.lang !== idioma) continue;
+      if ((p.only || '') !== solo) continue;
 
       var texto = plegar(p.text);
       var donde = texto.indexOf(aguja);
@@ -160,7 +170,7 @@ QString Plantilla::guion() {
       if (donde < 0 && !enTitulo) continue;
 
       var a = document.createElement('a');
-      a.href = p.id + '.html';
+      a.href = p.anchor ? '#' + p.anchor : p.id + '.html';
       var trozo = donde >= 0
         ? '…' + p.text.substr(Math.max(0, donde - 30), 90) + '…'
         : '';
@@ -186,13 +196,28 @@ QString Plantilla::guion() {
 QString Plantilla::pagina(const Pagina& cual, const QList<Pagina>& todas) {
     const bool ing = enIngles(cual.idioma);
 
+    // El menú de la izquierda, que no es el mismo para todo el mundo.
+    //
+    // En la wiki es la lista de páginas. En la ayuda es **el índice de la propia
+    // ayuda**: quien la abre está usando Lemon, no leyendo cómo está hecho, y no
+    // tiene por qué acabar en la referencia del código ni en la historia del
+    // proyecto de un clic. Un documento de usuario que enseña las tripas del
+    // producto deja de ser un documento de usuario.
     QString nav;
-    for (const Pagina& p : todas) {
-        if (p.idioma != cual.idioma) continue;
-        nav += QStringLiteral("<a href=\"%1.html\"%2>%3</a>\n")
-                   .arg(p.id, p.id == cual.id ? QStringLiteral(" class=\"aqui\"")
-                                              : QString(),
-                        escapar(p.titulo));
+    if (cual.paraElUsuario) {
+        for (const Seccion& s : cual.secciones) {
+            if (s.nivel != 2) continue;
+            nav += QStringLiteral("<a href=\"#%1\">%2</a>\n")
+                       .arg(s.ancla, escapar(s.titulo));
+        }
+    } else {
+        for (const Pagina& p : todas) {
+            if (p.idioma != cual.idioma) continue;
+            nav += QStringLiteral("<a href=\"%1.html\"%2>%3</a>\n")
+                       .arg(p.id, p.id == cual.id ? QStringLiteral(" class=\"aqui\"")
+                                                  : QString(),
+                            escapar(p.titulo));
+        }
     }
 
     // El selector de idioma conserva la página donde estás.
@@ -213,35 +238,65 @@ QString Plantilla::pagina(const Pagina& cual, const QList<Pagina>& todas) {
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n");
     html += QStringLiteral("<title>%1 · Lemon</title>\n").arg(escapar(cual.titulo));
     html += QStringLiteral("<link rel=\"stylesheet\" href=\"../wiki.css\">\n");
-    html += QStringLiteral("</head>\n<body>\n");
+    // El cuerpo dice si esto es la ayuda: el buscador lo mira para saber
+    // que ahi solo se busca dentro de ella.
+    html += cual.paraElUsuario
+                ? QStringLiteral("</head>\n<body data-solo=\"%1\">\n").arg(cual.id)
+                : QStringLiteral("</head>\n<body>\n");
 
     html += QStringLiteral("<div class=\"lado\">\n");
-    html += QStringLiteral(
-        "<a class=\"marca\" href=\"../%1/what-is.html\"><span class=\"rodaja\">"
-        "</span>Lemon</a>\n").arg(cual.idioma);
+    // En la ayuda la marca **no es un enlace**: llevaba a la portada de la
+    // wiki, que es de dentro.
+    if (cual.paraElUsuario) {
+        html += QStringLiteral("<span class=\"marca\"><span class=\"rodaja\">"
+                               "</span>Lemon</span>\n");
+    } else {
+        html += QStringLiteral(
+                    "<a class=\"marca\" href=\"../%1/what-is.html\"><span class=\"rodaja\">"
+                    "</span>Lemon</a>\n").arg(cual.idioma);
+    }
     html += QStringLiteral("<div class=\"lenguas\">%1</div>\n").arg(lenguas);
     html += QStringLiteral(
                 "<input id=\"buscar\" class=\"buscar\" type=\"search\" "
                 "placeholder=\"%1\" autocomplete=\"off\">\n")
-                .arg(ing ? QStringLiteral("Search the docs")
-                         : QStringLiteral("Buscar en la documentación"));
+                .arg(cual.paraElUsuario
+                         ? (ing ? QStringLiteral("Search this guide")
+                                : QStringLiteral("Buscar en esta guía"))
+                         : (ing ? QStringLiteral("Search the docs")
+                                : QStringLiteral("Buscar en la documentación")));
     html += QStringLiteral("<div id=\"resultados\"></div>\n");
     html += QStringLiteral("<nav>\n%1</nav>\n</div>\n").arg(nav);
 
     html += QStringLiteral("<main>\n") + cual.html;
-    html += QStringLiteral(
-                "<p class=\"aviso\">%1</p>\n")
-                .arg(ing ? QStringLiteral(
-                               "Generated from the repository with "
-                               "<code>build.ps1 -Wiki</code>. The text lives in "
-                               "Markdown, next to the code: a documentation change "
-                               "travels in the same commit as the change it "
-                               "documents.")
-                         : QStringLiteral(
-                               "Generada del repositorio con "
-                               "<code>build.ps1 -Wiki</code>. El texto vive en "
-                               "Markdown, junto al código: un cambio de documentación "
-                               "viaja en el mismo commit que el cambio que documenta."));
+    // El pie de la ayuda no habla del repositorio.
+    //
+    // El de la wiki dice con qué orden se genera y dónde vive el texto,
+    // que es justo lo que le interesa a quien tiene el código delante y
+    // justo lo que no significa nada para quien solo usa Lemon.
+    html += QStringLiteral("<p class=\"aviso\">%1</p>\n")
+                .arg(cual.paraElUsuario
+                         ? (ing ? QStringLiteral(
+                                      "This guide is on your own disk. It opens "
+                                      "without internet and nothing on it is sent "
+                                      "anywhere. It comes with the version of Lemon "
+                                      "you have installed.")
+                                : QStringLiteral(
+                                      "Esta guía está en tu propio disco. Se abre "
+                                      "sin internet y nada de lo que hay en ella "
+                                      "sale a ninguna parte. Viene con la versión de "
+                                      "Lemon que tengas instalada."))
+                         : (ing ? QStringLiteral(
+                                      "Generated from the repository with "
+                                      "<code>build.ps1 -Wiki</code>. The text lives in "
+                                      "Markdown, next to the code: a documentation "
+                                      "change travels in the same commit as the "
+                                      "change it documents.")
+                                : QStringLiteral(
+                                      "Generada del repositorio con "
+                                      "<code>build.ps1 -Wiki</code>. El texto vive en "
+                                      "Markdown, junto al código: un cambio de "
+                                      "documentación viaja en el mismo commit que el "
+                                      "cambio que documenta.")));
     html += QStringLiteral("</main>\n");
     html += QStringLiteral("<script src=\"../buscar.js\"></script>\n");
     html += QStringLiteral("<script src=\"../wiki.js\"></script>\n");

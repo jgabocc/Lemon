@@ -34,6 +34,7 @@ add_library(lemon-app STATIC
   src/Preparando.h src/Preparando.cpp
   src/ParesEditables.h src/ParesEditables.cpp
   src/EditorDePeticion.h src/EditorDePeticion.cpp
+  src/EditorDeFlujo.h src/EditorDeFlujo.cpp
   src/PieVentana.h      src/PieVentana.cpp
   src/CampoBusqueda.h   src/CampoBusqueda.cpp
   src/Miniaturas.h      src/Miniaturas.cpp

@@ -188,7 +188,32 @@ bool comoTexto(const QJsonValue& v, QString* fuera) {
     if (v.isDouble()) {
         const double d = v.toDouble();
         // Sin `.0` detras cuando es entero: un `id` de 7 no se manda como «7.0».
-        *fuera = (d == qint64(d)) ? QString::number(qint64(d)) : QString::number(d);
+        if (d == qint64(d)) {
+            *fuera = QString::number(qint64(d));
+            return true;
+        }
+
+        // ── y con decimales, **entero, no redondeado** ───────────────────
+        //
+        // `QString::number(d)` usa seis cifras significativas. Una tasa de
+        // 787.5196 salia «787.52» **sin decir nada**, el flujo seguia tan
+        // tranquilo y mandaba el numero equivocado. Es exactamente el fallo que
+        // estas reglas existen para evitar: el flujo funciona, y lo que va
+        // dentro no es lo que era.
+        //
+        // Se busca la escritura mas corta que **vuelve a dar el mismo numero**:
+        // quince cifras, luego dieciseis, luego diecisiete. Diecisiete siempre
+        // vale para un `double`, pero empezar por ahi daria
+        // «787.51959999999997», que es el mismo numero escrito de una forma que
+        // nadie quiere pegar en ningun sitio.
+        for (int cifras = 15; cifras <= 17; ++cifras) {
+            const QString texto = QString::number(d, 'g', cifras);
+            if (texto.toDouble() == d) {
+                *fuera = texto;
+                return true;
+            }
+        }
+        *fuera = QString::number(d, 'g', 17);
         return true;
     }
     if (v.isBool()) {

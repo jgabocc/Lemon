@@ -104,10 +104,11 @@ void ModeloResultados::establecer(const Resultados& resultados, const QString& c
             // "Patrón *.jpg · 4 coincidencias · 12,6 MB"
             cabecera.titulo =
                 F(Txt::grupo_patron).con(QStringLiteral("patron"), resultados.patron);
-            cabecera.detalle =
-                QStringLiteral("%1 %2")
-                    .arg(F(Txt::grupo_coincidencias, g.coincidencias)
-                             .con(QStringLiteral("n"), g.coincidencias));
+            // **Sin el `%2` que sobraba.** Estaba puesto y no se rellenaba
+            // nunca, asi que la cabecera decia «1 MATCH %2» con el hueco a la
+            // vista. Lo cazó una captura de la ayuda.
+            cabecera.detalle = F(Txt::grupo_coincidencias, g.coincidencias)
+                                   .con(QStringLiteral("n"), g.coincidencias);
             if (g.peso > 0)
                 cabecera.detalle += QStringLiteral(" · ") + comoTamano(g.peso);
         } else {

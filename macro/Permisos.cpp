@@ -17,6 +17,7 @@ const Alias kAlias[] = {
     {"mover", "move"},          {"papelera", "trash"},
     {"favoritos", "favorites"}, {"portapapeles", "clipboard"},
     {"ejecutar", "run"},        {"red", "net"},
+    {"base", "db"},             {"navegador", "browser"},
 };
 
 QString alCanonico(const QString& nombre) {
@@ -31,7 +32,8 @@ QString alCanonico(const QString& nombre) {
 QList<Permiso> permisosEnOrden() {
     return {Permiso::Leer,       Permiso::Abrir, Permiso::Mover,
             Permiso::Papelera,   Permiso::Favoritos, Permiso::Portapapeles,
-            Permiso::Red,        Permiso::Ejecutar};
+            Permiso::Red,        Permiso::Base,
+            Permiso::Ejecutar,   Permiso::Navegador};
 }
 
 // ¿Puede esta macro hablar con este sitio?
@@ -40,18 +42,36 @@ QList<Permiso> permisosEnOrden() {
 // `ejemplo.com`, y `malejemplo.com` **no**. Comparar con `endsWith` a pelo
 // dejaría pasar `noesejemplo.com`, que es el fallo clasico de las listas de
 // dominios.
-bool LoQuePide::alcanzaA(const QString& anfitrion) const {
-    if (!permisos.contains(Permiso::Red)) return false;
-    if (dominios.isEmpty()) return false;   // `net` sin lista no llega a nada
-
+bool elAnfitrionCasa(const QString& anfitrion, const QStringList& dominios) {
     const QString suyo = anfitrion.trimmed().toLower();
+    if (suyo.isEmpty()) return false;
     for (const QString& uno : dominios) {
         const QString cual = uno.trimmed().toLower();
         if (cual.isEmpty()) continue;
         if (suyo == cual) return true;
+        // Con el punto delante, siempre. Sin el, `malejemplo.com` casaria con
+        // `ejemplo.com`, que es el fallo clasico de una lista de dominios y el
+        // que la convierte en un adorno.
         if (suyo.endsWith(QLatin1Char('.') + cual)) return true;
     }
     return false;
+}
+
+bool LoQuePide::alcanzaA(const QString& anfitrion) const {
+    if (!permisos.contains(Permiso::Red)) return false;
+    if (dominios.isEmpty()) return false;   // `net` sin lista no llega a nada
+    return elAnfitrionCasa(anfitrion, dominios);
+}
+
+// Y con este sitio, por el navegador.
+//
+// Misma regla que la de red, y **la misma funcion**: que un dominio permitido
+// signifique lo mismo para una peticion y para una pagina no puede depender de
+// que dos trozos de codigo se mantengan iguales.
+bool LoQuePide::elNavegadorAlcanzaA(const QString& anfitrion) const {
+    if (!permisos.contains(Permiso::Navegador)) return false;
+    if (sitios.isEmpty()) return false;   // `browser` sin lista no va a ningun lado
+    return elAnfitrionCasa(anfitrion, sitios);
 }
 
 // Y con esta base.
@@ -98,13 +118,15 @@ LoQuePide loQuePideLaMacro(const QString& fuente) {
         // queda sin arreglar cuando se arregla el otro.
         QString resto = m.captured(2);
         static const QRegularExpression conLista(
-            QStringLiteral("\\b(net|db)\\s*\\(([^)]*)\\)"),
+            QStringLiteral("\\b(net|red|db|base|browser|navegador)\\s*\\(([^)]*)\\)"),
             QRegularExpression::CaseInsensitiveOption);
         QRegularExpressionMatch conParentesis;
         while ((conParentesis = conLista.match(resto)).hasMatch()) {
-            const QString cual = conParentesis.captured(1).toLower();
-            QStringList* donde =
-                cual == QLatin1String("db") ? &fuera.conexiones : &fuera.dominios;
+            const QString cual = alCanonico(conParentesis.captured(1));
+            QStringList* donde = cual == QLatin1String("db") ? &fuera.conexiones
+                                 : cual == QLatin1String("browser")
+                                     ? &fuera.sitios
+                                     : &fuera.dominios;
             for (const QString& d : conParentesis.captured(2).split(
                      QLatin1Char(','), Qt::SkipEmptyParts))
                 if (!d.trimmed().isEmpty()) donde->append(d.trimmed());

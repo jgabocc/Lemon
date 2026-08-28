@@ -1,4 +1,5 @@
 #include "GuionDePruebas.h"
+#include <QApplication>
 
 #include <QTimer>
 
@@ -388,6 +389,24 @@ CasoHecho GuionDePruebas::correr(Escenario& escenario, const Caso& caso,
                 porque = QStringLiteral("«%1» no se puede desde aquí").arg(p.verbo);
                 ph.bien = false;
             }
+        } else if (p.verbo == QLatin1String("pause")
+                   || p.verbo == QLatin1String("pausa")) {
+            // ── esperar y ya ─────────────────────────────────
+            //
+            // `wait` espera **a algo**, que es lo que hay que hacer casi
+            // siempre: esperar por un reloj es esperar a que se cumpla el reloj,
+            // no a que pase lo que hacia falta.
+            //
+            // Pero para una captura hace falta lo otro: que la ventana este no
+            // solo puesta sino **acabada de pintar**, con sus iconos traidos y
+            // sus filas medidas. Eso no tiene una senal a la que engancharse, y
+            // un segundo de sobra en una captura no le hace dano a nadie.
+            const int cuanto = qBound(0, p.valor.trimmed().toInt(), 10000);
+            QElapsedTimer reloj;
+            reloj.start();
+            while (reloj.elapsed() < cuanto)
+                QApplication::processEvents(QEventLoop::AllEvents, 20);
+            ph.bien = true;
         } else if (p.verbo == QLatin1String("state")) {
             ph.estado = escenario.estado();
             ph.bien = true;

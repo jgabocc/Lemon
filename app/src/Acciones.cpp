@@ -1,5 +1,7 @@
 #include "Acciones.h"
 
+#include "lemon/Textos.h"
+
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
@@ -528,7 +530,9 @@ QString Acciones::crearCarpetaNueva(const QString& dentroDe) {
 
     // El mismo criterio que el Explorador: "Nueva carpeta", y si ya está,
     // "Nueva carpeta (2)", "(3)"… hasta encontrar un hueco.
-    const QString base = QStringLiteral("Nueva carpeta");
+    // Del catalogo: en un Windows en ingles la carpeta se llamaba «Nueva
+    // carpeta», que no es lo que espera nadie alli.
+    const QString base = T(Txt::accion_carpetaNueva);
     QString nombre = base;
     for (int n = 2; carpeta.exists(nombre) && n < 1000; ++n)
         nombre = QStringLiteral("%1 (%2)").arg(base).arg(n);

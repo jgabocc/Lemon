@@ -304,10 +304,10 @@ int Paginas::construir(const QString& raiz, const QString& destino, QString* por
                 }
             }
 
-            QList<Seccion> secciones;
-            p.html = Markdown::aHtml(md, &secciones);
+            p.html = Markdown::aHtml(md, &p.secciones);
             p.texto = Markdown::aTextoLiso(md);
-            for (const Seccion& s : secciones) p.anclas.append(s.ancla);
+            for (const Seccion& s : p.secciones) p.anclas.append(s.ancla);
+            p.paraElUsuario = p.id == QLatin1String("help");
             todas.append(p);
         }
     }
@@ -359,6 +359,25 @@ int Paginas::construir(const QString& raiz, const QString& destino, QString* por
         // y nadie busca en el párrafo doscientos.
         o.insert(QStringLiteral("text"), p.texto.left(60000));
         indice.append(o);
+
+        // La ayuda se busca **por dentro**.
+        //
+        // El buscador de la wiki encuentra páginas, y en la ayuda solo hay una:
+        // buscar «macro» daría un único resultado que se llama «Ayuda» y no
+        // lleva a ninguna parte. Lo que quiere quien busca ahí es la sección, y
+        // por eso cada una entra por su cuenta con su ancla.
+        if (!p.paraElUsuario) continue;
+        for (const Seccion& s : p.secciones) {
+            if (s.nivel > 3 || s.texto.trimmed().isEmpty()) continue;
+            QJsonObject t;
+            t.insert(QStringLiteral("id"), p.id);
+            t.insert(QStringLiteral("lang"), p.idioma);
+            t.insert(QStringLiteral("title"), s.titulo);
+            t.insert(QStringLiteral("anchor"), s.ancla);
+            t.insert(QStringLiteral("only"), p.id);
+            t.insert(QStringLiteral("text"), s.texto.left(4000));
+            indice.append(t);
+        }
     }
 
     // El índice va como **guión**, no como un JSON que haya que ir a buscar.

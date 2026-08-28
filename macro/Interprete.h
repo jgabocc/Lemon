@@ -107,6 +107,17 @@ public:
     // infinito con la ventana cerrada es un proceso que se queda ahí para
     // siempre.
     void establecerTope(int segundos);
+
+    // Lo que le dan a la macro **desde fuera**, antes de arrancarla.
+    //
+    // Sale en Lua como `lemon.input` —y como `lemon.entrada`—, una tabla con lo
+    // que le pusieron. La usa un flujo: un paso puede llevar
+    // `{{tasa.bs_venta}}` en uno de sus valores, y la macro que lo recibe se
+    // encuentra el numero ya puesto.
+    //
+    // **No es un verbo**: no pide nada, no sale de ningun sitio y no hace falta
+    // permiso para leerla. Es un argumento, como los de cualquier programa.
+    void establecerEntrada(const QJsonObject& que);
     int tope() const { return m_topeSegundos; }
 
     // **Solo para el canario de la prueba.**
@@ -126,6 +137,10 @@ private:
 
     void encerrar();
     void montarLaTablaLemon();
+    // Lo de Lemon Pie: `case`, `step`, `expected`, `actual` y las aserciones,
+    // que van en el entorno y no dentro de `lemon` porque un archivo de Lemon
+    // Pie **es** un caso de prueba y no habla de otra cosa.
+    void montarLoDeLemonPie();
 
     lua_State* m_L = nullptr;
     Cartero m_cartero;
@@ -133,6 +148,7 @@ private:
     std::atomic<bool> m_seAgoto{false};
     qint64 m_cuandoEmpezo = 0;
     int m_topeSegundos = 30 * 60;
+    QJsonObject m_entrada;
 };
 
 }  // namespace lemon

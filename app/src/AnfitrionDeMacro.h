@@ -86,6 +86,18 @@ public:
         // `atender`, del lado de Lemon, igual que los permisos. El intérprete
         // pide; Lemon mira si le corresponde.
         std::function<bool(const QJsonObject&, QJsonObject*, QString*)> pedirALaRed;
+        // `api_run`: una petición **guardada**, por la misma puerta que la
+        // consola —`lemon api run`—, que es donde se resuelve el entorno, la
+        // credencial y lo de preguntar antes de lo que cambia cosas.
+        //
+        // Va aparte de `pedirALaRed` porque la dirección **no la escribe la
+        // macro**: está guardada, y hasta que no se resuelve el entorno no se
+        // sabe a dónde va. Por eso el permiso viaja como una pregunta —`puedeIr`,
+        // con el anfitrión ya resuelto— y la contesta quien tiene la lista.
+        std::function<bool(const QString&, const QJsonObject&,
+                           const std::function<bool(const QString&)>&,
+                           QJsonObject*, QString*)>
+            dispararGuardada;
         // `db_query` y `db_schema`: hablar con una base, por `lemon-sql.exe`.
         //
         // Igual que con la red, la comprobación de **a cuál** puede ir la macro

@@ -149,6 +149,18 @@ QList<DefinicionOrden> construirCatalogo() {
               {QStringLiteral("lemon install --list --json"),
                QStringLiteral("lemon install git")}});
 
+    // ── los flujos ─────────────────────────────────────────
+    //
+    // Encadenar una consulta, una peticion y una macro. Vive en la consola
+    // igual que en la barra porque **es donde mas vale**: un flujo es lo que se
+    // deja corriendo por la noche desde el planificador de tareas.
+    c.append({QStringLiteral("flow"), T(Txt::ayuda_flow),
+              QStringLiteral("lemon flow list | show <name> | run <name>"), 1, 2,
+              {sinValor(QStringLiteral("yes"), T(Txt::ayuda_flowYes)), enJson()},
+              {QStringLiteral("lemon flow list"),
+               QStringLiteral("lemon flow show alta-cliente"),
+               QStringLiteral("lemon flow run alta-cliente --yes")}});
+
     // ── probar la interfaz ─────────────────────────────────
     //
     // Un caso es un archivo de texto con pasos. `ui` mueve la ventana un paso
@@ -181,6 +193,8 @@ QList<DefinicionOrden> construirCatalogo() {
                         QStringLiteral("lua")),
                conValor(QStringLiteral("alias"), T(Txt::ayuda_alias),
                         QStringLiteral("alias")),
+               conValor(QStringLiteral("input"), T(Txt::ayuda_macroInput),
+                        QStringLiteral("json")),
                enJson()},
               {QStringLiteral("lemon macro list --json"),
                QStringLiteral("lemon macro add ordenar.lua"),

@@ -20,6 +20,10 @@ steps:
   - order: db query ventas "SELECT id, nombre FROM clientes ORDER BY id"
   - wait: list/row[name="nombre"] exists
   - assert: mode is "response"
+  # **Y se ve.** Preguntar si las filas estan en el modelo no dice si alguien
+  # las puede leer: la lista estuvo escondida en modo respuesta y esta prueba
+  # seguia verde sobre un hueco negro.
+  - assert: list visible
   # Con el nombre de su columna delante, no como valores sueltos.
   - assert: list/row[name="id"] exists
   # Escribir filtra el arbol; si buscara archivos, «Beto» no dejaria ninguna fila

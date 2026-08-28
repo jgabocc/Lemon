@@ -252,7 +252,7 @@ int macroSinVentana(const Peticion& orden, bool enJson, bool* hecho) {
 
         QEventLoop espera;
         QObject::connect(&ps, &PuentePowerShell::linea, &espera,
-                         [&](qint64 cual, Flujo, const QString& texto) {
+                         [&](qint64 cual, Corriente, const QString& texto) {
                              if (cual != id) return;
                              if (!salida.isEmpty()) salida += QLatin1Char('\n');
                              salida += texto;

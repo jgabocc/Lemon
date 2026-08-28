@@ -28,8 +28,9 @@
 
 namespace lemon {
 
-// Los ocho permisos de `MACROS.md` §6. Los nombres son estables y no son
-// frases: de la línea `-- requires: read, move` depende que la macro arranque.
+// Los permisos de `MACROS.md` §6, más el del navegador de Lemon Pie. Los
+// nombres son estables y no son frases: de la línea `-- requires: read, move`
+// depende que la macro arranque.
 enum class Permiso {
     Ninguno,     // hablar con quien la ejecuta no pide permiso
     Leer,        // read
@@ -41,6 +42,13 @@ enum class Permiso {
     Ejecutar,    // run — llega en 2.8
     Red,         // net — llega en la fase de APIs
     Base,        // db  — las bases de datos, con su lista de conexiones
+    // browser — el navegador de Lemon Pie, con su lista de sitios.
+    //
+    // **Va al nivel de `run`, no al de `net`** (`Docs/LemonPie.md` §3.1), y no
+    // es una gradación: un navegador manejado por una macro tiene manos. Puede
+    // ir a cualquier dominio y subir cualquier cosa, así que se pide aparte,
+    // con su aviso distinto, y no se concede en silencio ni al reeditar.
+    Navegador,
 };
 
 // `QSet<Permiso>` lo necesita: un `enum class` no trae `qHash` de serie.
@@ -63,6 +71,19 @@ struct DefinicionVerbo {
 
 // Todos, en el orden de `MACROS.md` §5.
 const QList<DefinicionVerbo>& catalogoDeVerbos();
+
+// Las familias que además se ven con punto: `lemon.db.query` y no solo
+// `lemon.db_query`.
+//
+// **La lista es explícita a propósito**: partir por el primer guion bajo
+// convertiría `add_favorite` en `lemon.add.favorite`, que no significa nada.
+//
+// Y vive aquí, en el catálogo, porque **la leen los dos lados**. Estuvo escrita
+// dos veces —una en el intérprete y otra en su prueba— y pasó exactamente lo
+// que la prueba decía evitar: se añadieron dos familias, el intérprete las
+// montó, y la lista de la prueba se quedó corta sin que nadie lo notara hasta
+// que la comparación entera se puso roja.
+const QList<QByteArray>& familiasDeVerbos();
 
 // Por su nombre canónico o por su alias. Devuelve nullptr si no existe.
 const DefinicionVerbo* buscarVerbo(const QString& nombre);

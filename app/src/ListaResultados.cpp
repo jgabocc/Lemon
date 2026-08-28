@@ -149,6 +149,15 @@ int ListaResultados::cuantosElegidos() const {
     return static_cast<int>(todoLoElegido().size());
 }
 
+const Resultado* ListaResultados::primeraFila() const {
+    if (!m_modelo) return nullptr;
+    for (int fila = 0; fila < m_modelo->rowCount(); ++fila) {
+        const ModeloResultados::Fila& f = m_modelo->filaEn(fila);
+        if (f.tipo == ModeloResultados::TipoFila::Resultado) return &f.resultado;
+    }
+    return nullptr;
+}
+
 const Resultado* ListaResultados::elegido() const {
     const int n = filaElegida();
     if (n < 0) return nullptr;
@@ -233,8 +242,23 @@ void ListaResultados::mousePressEvent(QMouseEvent* e) {
         return;
     }
 
-    // La estrella tiene su propia zona: pulsarla no elige la fila.
     const ModeloResultados::Fila& f = m_modelo->filaEn(indice.row());
+
+    // ── el triangulito del arbol se pulsa ────────────────────────────────
+    //
+    // Estaba pintado y no hacia nada: para abrir una rama habia que bajar hasta
+    // ella con las flechas y pulsar la derecha. Quien ve un triangulito lo
+    // pulsa, y que no responda se lee como que la respuesta no se puede tocar.
+    if (f.tipo == ModeloResultados::TipoFila::Nodo && f.tieneHijos
+        && DelegadoResultado::areaDelPliegue(visualRect(indice), f.nivel)
+               .contains(e->pos())) {
+        elegirFila(indice.row());
+        emit pliegueAlternado(indice.row());
+        e->accept();
+        return;
+    }
+
+    // La estrella tiene su propia zona: pulsarla no elige la fila.
     if (f.tipo == ModeloResultados::TipoFila::Resultado
         && DelegadoResultado::areaDeLaEstrella(visualRect(indice)).contains(e->pos())) {
         emit favoritoAlternado(f.resultado);
@@ -271,6 +295,19 @@ void ListaResultados::mousePressEvent(QMouseEvent* e) {
 
 void ListaResultados::mouseDoubleClickEvent(QMouseEvent* e) {
     const QModelIndex indice = indexAt(e->pos());
+
+    // Y en el arbol, el doble clic abre y cierra la rama entera, se haya dado
+    // donde se haya dado: es lo que hace cualquier arbol, y apuntar al
+    // triangulito con el raton es puntería que no hay por que pedir.
+    if (indice.isValid()) {
+        const ModeloResultados::Fila& f = m_modelo->filaEn(indice.row());
+        if (f.tipo == ModeloResultados::TipoFila::Nodo && f.tieneHijos) {
+            emit pliegueAlternado(indice.row());
+            e->accept();
+            return;
+        }
+    }
+
     if (!indice.isValid() || !m_modelo->sePuedeElegir(indice.row())) {
         QListView::mouseDoubleClickEvent(e);
         return;

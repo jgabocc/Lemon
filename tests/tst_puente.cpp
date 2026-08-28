@@ -86,8 +86,8 @@ QStringList PruebaPuente::correr(PuentePowerShell& puente, const QString& texto,
     bool acabo = false;
 
     const auto c1 = connect(&puente, &PuentePowerShell::linea, &puente,
-                            [&](qint64, Flujo f, const QString& t) {
-                                if (f == Flujo::Salida || f == Flujo::Error)
+                            [&](qint64, Corriente f, const QString& t) {
+                                if (f == Corriente::Salida || f == Corriente::Error)
                                     salida.append(t);
                             });
     const auto c2 = connect(&puente, &PuentePowerShell::termino, &puente,
@@ -122,7 +122,7 @@ void PruebaPuente::estrenarLaSesionNoSalePorNingunLado() {
     int lineas = 0;
     int finales = 0;
     connect(&puente, &PuentePowerShell::linea, &puente,
-            [&](qint64, Flujo, const QString&) { ++lineas; });
+            [&](qint64, Corriente, const QString&) { ++lineas; });
     connect(&puente, &PuentePowerShell::termino, &puente,
             [&](qint64, int, qint64, bool) { ++finales; });
 
@@ -363,15 +363,15 @@ void PruebaPuente::seDibujaLaSesion() {
     // Y la sesion, con salida de varios flujos y una barra viva.
     vista.limpiar();
     vista.empezarComando(1, QStringLiteral("Get-Service | Select-Object -First 2"));
-    vista.anadirLinea(1, Flujo::Salida, QStringLiteral(""));
-    vista.anadirLinea(1, Flujo::Salida, QStringLiteral(" Status Name"));
-    vista.anadirLinea(1, Flujo::Salida, QStringLiteral(" ------ ----"));
-    vista.anadirLinea(1, Flujo::Salida, QStringLiteral("Running MSSQLSERVER"));
-    vista.anadirLinea(1, Flujo::Salida, QStringLiteral("Stopped W32Time"));
+    vista.anadirLinea(1, Corriente::Salida, QStringLiteral(""));
+    vista.anadirLinea(1, Corriente::Salida, QStringLiteral(" Status Name"));
+    vista.anadirLinea(1, Corriente::Salida, QStringLiteral(" ------ ----"));
+    vista.anadirLinea(1, Corriente::Salida, QStringLiteral("Running MSSQLSERVER"));
+    vista.anadirLinea(1, Corriente::Salida, QStringLiteral("Stopped W32Time"));
     vista.acabarComando(1, 0, 128, false);
 
     vista.empezarComando(2, QStringLiteral("Remove-Item C:\\no-existe"));
-    vista.anadirLinea(2, Flujo::Error,
+    vista.anadirLinea(2, Corriente::Error,
                       QStringLiteral("No se encuentra la ruta C:\\no-existe."));
     vista.acabarComando(2, 1, 41, false);
 
@@ -414,7 +414,7 @@ void PruebaPuente::copiarLaSalidaEsInmediato() {
     reloj.start();
     constexpr int kLineas = 20000;
     for (int i = 0; i < kLineas; ++i)
-        vista.anadirLinea(1, Flujo::Salida,
+        vista.anadirLinea(1, Corriente::Salida,
                           QStringLiteral("-a---  8/19/2026  12:09 PM  43306 archivo-%1.txt")
                               .arg(i));
     const qint64 msRecibir = reloj.elapsed();

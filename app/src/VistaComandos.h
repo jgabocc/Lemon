@@ -41,7 +41,7 @@ public:
 
     // Un comando nuevo empieza. Devuelve el bloque donde irá su salida.
     void empezarComando(qint64 id, const QString& comando);
-    void anadirLinea(qint64 id, Flujo flujo, const QString& texto);
+    void anadirLinea(qint64 id, Corriente flujo, const QString& texto);
     void actualizarProgreso(qint64 id, const Barra& barra, bool fin);
     void acabarComando(qint64 id, int codigo, qint64 ms, bool cancelado);
 

@@ -16,8 +16,11 @@
 // catálogo de textos, por la misma razón.
 #pragma once
 
+#include <QList>
 #include <QString>
 #include <QStringList>
+
+#include "Markdown.h"
 
 namespace lemon {
 
@@ -29,6 +32,17 @@ struct Pagina {
     QString html;      // el cuerpo, ya convertido
     QString texto;     // liso, para el buscador
     QStringList anclas;
+    QList<Seccion> secciones;
+
+    // La ayuda no es una página de esta wiki: **es del usuario**.
+    //
+    // Vive aquí porque se construye igual y sale del mismo `.md`, pero quien la
+    // abre es quien usa Lemon, no quien lo hace. Y el que la abre no quiere —ni
+    // debe— acabar en la referencia del código, en la historia del proyecto ni
+    // en las comprobaciones a mano: eso es de dentro. Así que se pinta sola,
+    // con el índice de sus propias secciones en vez del menú de la wiki, y su
+    // buscador solo mira dentro de ella.
+    bool paraElUsuario = false;
 };
 
 class Paginas {

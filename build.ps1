@@ -1,8 +1,14 @@
-# Compila Lemon, y si se pide arma tambien el instalador.
+﻿# Compila Lemon, y si se pide arma tambien el instalador.
 #
 #   .\build.ps1 -Config Release              solo compilar
 #   .\build.ps1 -Config Release -Msi         compilar y sacar el MSI
 #   .\build.ps1 -Config Release -Msi -Desktop   el MSI, en el escritorio
+#
+# El paquete lleva dentro el navegador de Lemon Pie. Si no esta, `-Msi` se para
+# y dice como traerlo: uno sin el depende de lo que tenga la maquina de quien lo
+# abra. Para sacarlo a proposito sin navegador, `-SinNavegador`.
+#
+#   powershell -File third_party\chromium\traer.ps1
 #
 # El instalador estaba antes en installer\construir.ps1. Eran dos scripts para
 # una sola cosa -sacar lo que se entrega- y obligaban a acordarse del orden.
@@ -13,13 +19,19 @@ param(
   [switch]$Test,
   # El paquete. Sale en installer\ salvo que se diga otra cosa.
   [switch]$Msi,
+  # Sacar el paquete **a proposito** sin el navegador embutido. Existe para que
+  # la salida de emergencia sea explicita y quede escrita, no para usarla.
+  [switch]$SinNavegador,
   [switch]$Desktop,
   [string]$MsiOut = '',
   # El idioma de las pantallas del instalador.
   [string]$Culture = 'es-ES',
   # La wiki, generada del repositorio. Nadie edita HTML a mano.
   [switch]$Wiki,
-  [string]$WikiOut = ''
+  [string]$WikiOut = '',
+  # Las capturas de la ayuda, hechas por el arnes de casos. Van antes que la
+  # wiki y por eso estan aqui: el orden es lo que hay que no tener que recordar.
+  [switch]$Capturas
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -118,9 +130,42 @@ Write-Host "OK -> $build"
 # El texto vive en Markdown, en el repositorio, versionado. La wiki se genera:
 # si fuera la fuente, se editaria en el navegador, dejaria de estar en Git y se
 # desincronizaria del codigo en un mes.
+# Las capturas, **antes** que la wiki.
+#
+# La ayuda se publica con sus imagenes dentro. Si alguien rehace la wiki sin
+# rehacer las capturas, la pagina sale con las de antes y enseña un Lemon que ya
+# no existe -y no se nota, porque la pagina se ve perfecta-. Aqui van en el
+# orden correcto y no hay que acordarse de cual es.
+#
+# `-Capturas` sin `-Wiki` tambien vale: rehacer las imagenes y mirarlas antes de
+# publicar nada es exactamente lo que hay que poder hacer.
+if ($Capturas) {
+  $lemon = Join-Path $build 'bin\lemon.exe'
+  if (-not (Test-Path $lemon)) { throw "Falta $lemon" }
+
+  $caso = Join-Path $root 'pruebas\capturas'
+  if (-not $env:LEMON_MONITOR) { $env:LEMON_MONITOR = '1' }
+  $corrida = Start-Process -FilePath $lemon -ArgumentList 'test','run',$caso -PassThru -Wait
+  if ($corrida.ExitCode -ne 0) { throw 'Fallaron las capturas de la ayuda' }
+  Write-Host "OK  capturas -> $(Join-Path $root 'wiki\capturas')"
+}
+
 if ($Wiki) {
   $generador = Join-Path $build 'bin\lemon-wiki.exe'
   if (-not (Test-Path $generador)) { throw "Falta $generador" }
+
+  # Y si no se acaban de hacer, se dice. No se para -a veces se retoca un
+  # parrafo y no hace falta rehacer nada- pero publicar imagenes mas viejas que
+  # la interfaz que retratan no puede pasar en silencio.
+  $lasImagenes = Get-ChildItem (Join-Path $root 'wiki\capturas') -Filter *.png -ErrorAction SilentlyContinue |
+                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  $laVentana = Get-ChildItem (Join-Path $root 'app\src') -Filter *.cpp -ErrorAction SilentlyContinue |
+               Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if ($lasImagenes -and $laVentana -and $lasImagenes.LastWriteTime -lt $laVentana.LastWriteTime) {
+    Write-Warning ("Las capturas son de antes que la ventana ({0} < {1}). " -f
+                   $lasImagenes.LastWriteTime, $laVentana.LastWriteTime)
+    Write-Warning 'Rehazlas con  .\build.ps1 -Capturas -Wiki'
+  }
 
   if (-not $WikiOut) { $WikiOut = Join-Path $root 'build\wiki' }
   & $generador --from $root --to $WikiOut
@@ -165,6 +210,36 @@ if ($Msi) {
     if (-not (Test-Path (Join-Path $bin $imprescindible))) {
       throw "Falta $imprescindible en $bin"
     }
+  }
+
+  # ── y el navegador que se entrega ──────────────────────────────────────
+  #
+  # Sin el, Lemon Pie funciona igual **en esta maquina** y depende de lo que
+  # tenga instalada la de quien abra el paquete. Eso es justo lo que la
+  # decision de `Docs/LemonPie.md` §9 dice que no: una suite que pasa aqui y
+  # falla en el agente de integracion porque alli el Edge es tres versiones
+  # mas viejo.
+  #
+  # Se para en vez de avisar porque un aviso en medio de una compilacion no lo
+  # lee nadie, y el paquete resultante parece correcto.
+  #
+  # Se miran **los dos sitios**: el origen y la copia. Mirar solo la copia deja
+  # que una de una compilacion anterior tape que el origen ya no esta, y
+  # entonces el paquete sale con un navegador que nadie sabe de donde vino.
+  $navegadorFuente = Join-Path $root 'third_party\chromium\chrome.exe'
+  $navegadorCopia = Join-Path $bin 'chromium\chrome.exe'
+  if (-not $SinNavegador -and
+      (-not (Test-Path $navegadorFuente) -or -not (Test-Path $navegadorCopia))) {
+    throw @'
+Falta el navegador que Lemon entrega.
+
+Un instalador sin el depende de lo que tenga la maquina de quien lo abra, y eso
+es lo que Docs\LemonPie.md 9 decide que no.
+
+  powershell -File third_party\chromium\traer.ps1
+
+Para sacar el paquete a proposito sin navegador: -SinNavegador
+'@
   }
 
   # La version sale del CMakeLists, para no tenerla escrita en dos sitios.

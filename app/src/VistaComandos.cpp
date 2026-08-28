@@ -9,6 +9,7 @@
 #include <QVBoxLayout>
 
 #include "Fuentes.h"
+#include "lemon/Textos.h"
 #include "PiezasComandos.h"
 
 namespace lemon {
@@ -109,7 +110,7 @@ void VistaComandos::empezarComando(qint64 id, const QString& comando) {
     mostrarSesion();
 }
 
-void VistaComandos::anadirLinea(qint64 id, Flujo flujo, const QString& texto) {
+void VistaComandos::anadirLinea(qint64 id, Corriente flujo, const QString& texto) {
     if (BloqueComando* b = bloqueDe(id)) {
         b->anadirLinea(flujo, texto);
         alFondo();
@@ -200,7 +201,8 @@ void VistaComandos::paintEvent(QPaintEvent*) {
 
     p.setFont(Fuentes::interfaz(tipo::terminal, QFont::DemiBold));
     const QFontMetrics fmBoton = p.fontMetrics();
-    const QString textoBoton = QStringLiteral("Ejecutar");
+    // Del catalogo: escrito aqui, el Lemon en ingles ensenaba «Ejecutar».
+    const QString textoBoton = T(Txt::comandos_ejecutar);
     m_areaDelBoton = QRect(x + ancho - fmBoton.horizontalAdvance(textoBoton) - 24,
                            y - 1, fmBoton.horizontalAdvance(textoBoton) + 24,
                            fmBoton.height() + 12);
@@ -295,8 +297,10 @@ void VistaComandos::paintEvent(QPaintEvent*) {
     p.setPen(m_tema.textoTenue);
     p.drawText(QRect(x, y, ancho, qMax(20, height() - y - 8)),
                Qt::AlignLeading | Qt::AlignTop | Qt::TextWordWrap,
-               QStringLiteral("Con Enter se abre la sesión de comandos y se queda "
-                              "abierta hasta que pulses Esc."));
+               // **Del catálogo, no escrito aquí.** Esta frase estaba puesta a
+               // mano en español, así que el Lemon en inglés la enseñaba en
+               // español. Lo cazó una captura de la ayuda.
+               T(Txt::comandos_conEnterSeAbre));
 }
 
 }  // namespace lemon

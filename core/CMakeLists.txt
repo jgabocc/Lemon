@@ -47,6 +47,12 @@ add_library(lemon-core STATIC
   include/lemon/Aplicaciones.h
   include/lemon/LectorDeContenido.h
   include/lemon/Ordenes.h
+  include/lemon/Selectores.h
+  include/lemon/CasoDePrueba.h
+  include/lemon/Afirmaciones.h
+  include/lemon/Evidencia.h
+  include/lemon/Informe.h
+  include/lemon/Tramas.h
   include/lemon/Textos.h
   include/lemon/ProgresoDeTexto.h
   include/lemon/PuentePowerShell.h
@@ -61,6 +67,15 @@ add_library(lemon-core STATIC
   src/IndiceConsultas.cpp
   src/Buscador.cpp
   src/Flujo.cpp
+  src/FlujosGuardados.cpp
+  src/EjecutorDeFlujo.cpp
+  src/Respuestas.cpp
+  src/Selectores.cpp
+  src/CasoDePrueba.cpp
+  src/Afirmaciones.cpp
+  src/Evidencia.cpp
+  src/Informe.cpp
+  src/Tramas.cpp
   src/Calculadora.cpp
   src/Portapapeles.cpp
   src/Herramientas.cpp

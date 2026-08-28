@@ -398,13 +398,27 @@ int FilaAjuste::anchoDelTexto() const {
 
 int FilaAjuste::altoDeLaExplicacion(int ancho) const {
     if (m_explicacion.isEmpty()) return 0;
+
+    // ── lo que lleva comillas se mide con la ancha ────────────────
+    //
+    // La explicación se **dibuja con dos fuentes**: lo que va entre comillas
+    // sale en monoespaciada, que es más ancha. Midiendo con la de interfaz salían
+    // menos líneas de las que luego se pintaban, y la fila se quedaba corta: el
+    // final de la explicación de los comodines caía encima del ajuste siguiente.
+    //
+    // Se mide con la ancha, que es cota de arriba. Sobra un pelo cuando el texto
+    // mezcla las dos, y eso no se nota; quedarse corto sí.
+    const bool llevaComillas = m_explicacion.contains(QLatin1Char('`'));
+    const QFont fuenteDeMedir = llevaComillas
+                                    ? Fuentes::datos(tipo::ajusteDescripcion)
+                                    : Fuentes::interfaz(tipo::ajusteDescripcion);
     // Interlineado 1.45, como en la maqueta.
-    const QFontMetrics fm(Fuentes::interfaz(tipo::ajusteDescripcion));
+    const QFontMetrics fm(fuenteDeMedir);
     const int interlinea = qRound(tipo::ajusteDescripcion * 1.45);
     const int lineas =
         qMax(1, (fm.horizontalAdvance(m_explicacion) + ancho - 1) / qMax(1, ancho));
     // Se mide de verdad, que el cálculo de arriba solo sirve de estimación.
-    QTextLayout capa(m_explicacion, Fuentes::interfaz(tipo::ajusteDescripcion));
+    QTextLayout capa(m_explicacion, fuenteDeMedir);
     capa.beginLayout();
     int cuantas = 0;
     while (true) {

@@ -202,6 +202,37 @@ void DelegadoResultado::pintarWeb(QPainter* p, const QStyleOptionViewItem& opcio
     p->drawText(caja, Qt::AlignCenter, enter);
 }
 
+namespace {
+
+// Pintar en la cuadricula de 96 del original.
+//
+// Los tres iconos —la macro, la peticion y la consulta— vienen dibujados en
+// `IconsLemon`, en un cuadrado de 96. Aqui se pintan a mano, no se cargan de un
+// archivo, y por dos razones: **siguen al tema** —el limon claro los oscurece
+// con todo lo demas, como ya hace con el resto de los simbolos de esta lista— y
+// no hay que llevar imagenes al lado del ejecutable ni acordarse de meterlas en
+// el instalador.
+//
+// Y se pintan **con los numeros del original**, escalando la caja en vez de
+// convertir cada coordenada: asi lo que hay aqui se puede leer al lado del SVG
+// y comprobar que es lo mismo. Convertidos a mano, la primera vez que alguien
+// retoque el dibujo ya no cuadraran.
+class EnLaCuadriculaDe96 {
+public:
+    EnLaCuadriculaDe96(QPainter* p, const QRect& caja) : m_p(p) {
+        m_p->save();
+        m_p->translate(caja.topLeft());
+        m_p->scale(caja.width() / 96.0, caja.height() / 96.0);
+        m_p->setRenderHint(QPainter::Antialiasing, true);
+    }
+    ~EnLaCuadriculaDe96() { m_p->restore(); }
+
+private:
+    QPainter* m_p;
+};
+
+}  // namespace
+
 void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem& opcion,
                                         const QModelIndex& indice) const {
     const auto* modelo = qobject_cast<const ModeloResultados*>(indice.model());
@@ -224,8 +255,13 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
     // Explorador ni del navegador, se dibujan aquí.
     const bool destinoDeFabrica =
         r.esDestino() && r.destino.clase != ClaseDestino::Aplicacion;
+    // Una macro, una peticion y una consulta tampoco tienen archivo detras.
+    // Pedirle a Windows el icono de una ruta vacia devuelve el del papel en
+    // blanco, y con el puesto no llegaba a pintarse el suyo: se veian los tres
+    // igual que un archivo cualquiera.
     const bool sinArchivo = r.esCuenta() || r.esActividad() || r.esHerramienta()
-                            || destinoDeFabrica
+                            || destinoDeFabrica || r.esMacro() || r.esApi()
+                            || r.esConsultaSql() || r.esTabla() || r.esFlujo()
                             || (r.esCopiado() && !r.copiado.esCaptura());
     if (m_iconos && r.esCopiado() && r.copiado.esCaptura()) {
         icono = m_iconos->paraFoto(r.copiado.captura, kLadoIcono, densidad);
@@ -246,6 +282,110 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
         const QSize destino = icono.deviceIndependentSize().toSize();
         p->drawPixmap(cajaIcono.center().x() - destino.width() / 2,
                       cajaIcono.center().y() - destino.height() / 2, icono);
+    } else if (r.esMacro()) {
+        // ── la macro: un engranaje que da la vuelta ─────────────────────
+        //
+        // Antes caia en el cuadrado con la inicial, que es lo que se pinta
+        // mientras no hay icono. Una macro llamada «Limpiar» y un archivo
+        // llamado «Limpiar» se veian **igual**, y lo que hace Enter encima de
+        // cada uno no se parece en nada: uno abre, la otra ejecuta.
+        EnLaCuadriculaDe96 cuadricula(p, cajaIcono);
+        p->fillRect(QRectF(0, 0, 96, 96), m_tema.corteza);
+
+        // Las dos flechas que dan la vuelta, primero: el engranaje va encima.
+        p->setPen(Qt::NoPen);
+        p->setBrush(m_tema.brote);
+        p->drawPolygon(QPolygonF({QPointF(13.9, 44.8), QPointF(21.4, 52.7),
+                                  QPointF(9.6, 54.7)}));
+        p->drawPolygon(QPolygonF({QPointF(82.1, 51.2), QPointF(74.6, 43.3),
+                                  QPointF(86.4, 41.3)}));
+        p->setBrush(Qt::NoBrush);
+        p->setPen(QPen(m_tema.brote, 5, Qt::SolidLine, Qt::RoundCap));
+        p->drawArc(QRectF(15, 15, 66, 66), 170 * 16, -160 * 16);
+        p->drawArc(QRectF(15, 15, 66, 66), 350 * 16, -160 * 16);
+
+        // Y el engranaje: seis dientes, la rueda y el agujero.
+        p->setPen(Qt::NoPen);
+        p->setBrush(m_tema.brote);
+        for (int diente = 0; diente < 6; ++diente) {
+            p->save();
+            p->translate(48, 48);
+            p->rotate(diente * 60);
+            p->translate(-48, -48);
+            p->drawRoundedRect(QRectF(43, 22, 10, 12), 2, 2);
+            p->restore();
+        }
+        p->drawEllipse(QPointF(48, 48), 19, 19);
+        p->setBrush(m_tema.corteza);
+        p->drawEllipse(QPointF(48, 48), 7, 7);
+    } else if (r.esFlujo()) {
+        // ── el flujo: tres pasos, uno detras de otro ────────────────────
+        //
+        // Lo que distingue un flujo de todo lo demas de esta lista es que **hace
+        // varias cosas**, y en un orden. El dibujo dice eso y nada mas: tres
+        // cajas y las flechas que las unen.
+        EnLaCuadriculaDe96 cuadricula(p, cajaIcono);
+        p->fillRect(QRectF(0, 0, 96, 96), m_tema.corteza);
+
+        p->setPen(QPen(m_tema.brote, 5, Qt::SolidLine, Qt::RoundCap));
+        p->setBrush(Qt::NoBrush);
+        p->drawLine(QPointF(30, 30), QPointF(52, 30));
+        p->drawLine(QPointF(44, 66), QPointF(66, 66));
+
+        p->setPen(Qt::NoPen);
+        p->setBrush(m_tema.brote);
+        p->drawRoundedRect(QRectF(12, 16, 28, 28), 6, 6);
+        p->drawRoundedRect(QRectF(56, 16, 28, 28), 6, 6);
+        p->setBrush(m_tema.pulpa);
+        p->drawRoundedRect(QRectF(56, 52, 28, 28), 6, 6);
+        // La flecha que baja de la segunda a la tercera, que es lo que hace que
+        // se lea como un orden y no como tres cosas sueltas.
+        p->setPen(QPen(m_tema.brote, 5, Qt::SolidLine, Qt::RoundCap));
+        p->setBrush(Qt::NoBrush);
+        p->drawLine(QPointF(26, 44), QPointF(26, 66));
+        p->setPen(Qt::NoPen);
+        p->setBrush(m_tema.brote);
+        p->drawPolygon(QPolygonF({QPointF(20, 62), QPointF(32, 62), QPointF(26, 72)}));
+    } else if (r.esApi()) {
+        // ── la peticion: la arroba, que es su prefijo ───────────────────
+        //
+        // El mismo simbolo que se escribe para lanzarla. Un icono que no es el
+        // simbolo con el que se llama a la cosa obliga a aprender dos.
+        EnLaCuadriculaDe96 cuadricula(p, cajaIcono);
+        p->fillRect(QRectF(0, 0, 96, 96), m_tema.corteza);
+        p->setPen(m_tema.brote);
+        p->setFont(Fuentes::datos(66));
+        p->drawText(QRectF(0, 0, 96, 96), Qt::AlignCenter, QStringLiteral("@"));
+    } else if (r.esConsultaSql() || r.esTabla()) {
+        // ── la consulta: el cilindro, con la marca de que se pregunta ───
+        //
+        // El cilindro solo diria «una base de datos». Lo que hay en la fila no
+        // es una base: es **una pregunta a una base**, y eso es lo que dice la
+        // insignia con el signo de intercalar.
+        EnLaCuadriculaDe96 cuadricula(p, cajaIcono);
+        p->fillRect(QRectF(0, 0, 96, 96), m_tema.corteza);
+
+        p->setPen(Qt::NoPen);
+        p->setBrush(m_tema.brote);
+        p->drawRect(QRectF(22, 26, 52, 36));
+        p->drawEllipse(QPointF(48, 62), 26, 8.5);
+        p->setBrush(m_tema.brote.lighter(115));
+        p->drawEllipse(QPointF(48, 26), 26, 8.5);
+
+        // Los dos aros: solo la mitad de abajo, que es la que se ve.
+        p->setBrush(Qt::NoBrush);
+        p->setPen(QPen(m_tema.corteza, 2.5));
+        p->drawArc(QRectF(22, 31.5, 52, 17), 180 * 16, -180 * 16);
+        p->drawArc(QRectF(22, 43.5, 52, 17), 180 * 16, -180 * 16);
+
+        p->setPen(Qt::NoPen);
+        p->setBrush(m_tema.pulpa);
+        p->drawEllipse(QPointF(76, 74), 15, 15);
+        p->setBrush(Qt::NoBrush);
+        p->setPen(QPen(m_tema.corteza, 3.5, Qt::SolidLine, Qt::RoundCap,
+                       Qt::RoundJoin));
+        p->drawPolyline(QPolygonF(
+            {QPointF(71, 68), QPointF(77, 74), QPointF(71, 80)}));
     } else if (r.esCuenta()) {
         // El signo de igual: lo que se ve es el resultado de una cuenta.
         QColor fondo = m_tema.pulpa;
@@ -350,6 +490,11 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
         arriba = r.conexion;
         abajo = r.conexion.isEmpty() ? T(Txt::db_ningunaGuardada)
                                      : T(Txt::resultado_consulta);
+    } else if (r.esFlujo()) {
+        // Cuantos pasos, **antes de tocar nada**: enterarse de que eran siete
+        // despues de que hayan pasado cuatro no le sirve a nadie.
+        arriba = QString::number(r.cuantosPasos);
+        abajo = r.noDisponible ? T(Txt::flujo_noVale) : T(Txt::resultado_flujo);
     } else if (r.esApi()) {
         // Enter aqui **sale a internet**, que no es abrir un archivo. El verbo
         // va donde va el tamano porque es lo que cambia lo que va a pasar: un
@@ -509,6 +654,16 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
 // La sangria es lo que hace que se lea como un arbol; la flecha dice que hay
 // algo debajo. Sin ninguna de las dos serian lineas sueltas sin jerarquia, que
 // es lo que pasa cuando se pinta un JSON como si fuera texto.
+// Donde esta el triangulito de una fila del arbol.
+//
+// Lo sabe el delegado porque es quien lo pinta: si la sangria cambia, la zona
+// que se puede pulsar cambia con ella. Repetir la cuenta en la lista es firmar
+// que un dia dejen de estar en el mismo sitio.
+QRect DelegadoResultado::areaDelPliegue(const QRect& fila, int nivel) {
+    const int x = fila.left() + kSangriaTexto + nivel * 14;
+    return QRect(x - 3, fila.center().y() - 11, 22, 22);
+}
+
 void DelegadoResultado::pintarNodo(QPainter* p, const QStyleOptionViewItem& opcion,
                                    const QModelIndex& indice) const {
     const auto* modelo = qobject_cast<const ModeloResultados*>(indice.model());
@@ -538,8 +693,19 @@ void DelegadoResultado::pintarNodo(QPainter* p, const QStyleOptionViewItem& opci
 
     p->setFont(Fuentes::interfaz(tipo::nombreResultado, QFont::Medium));
     const QFontMetrics fmClave(p->font());
-    const int anchoClave = qMin(fmClave.horizontalAdvance(f.titulo),
-                                qMax(60, area.width() / 3));
+
+    // ── la columna de la clave: un ancho de verdad, no el justo ──────────
+    //
+    // Antes se pedia `qMin(lo que mide el texto, un tope)` y luego se recortaba
+    // a esa misma cifra. Recortar un texto **al ancho exacto que mide** es
+    // pedirle a Qt que lo meta ahi con los puntos suspensivos dentro, asi que
+    // quitaba letras para hacerles sitio: «cedula» salia «ced…» y «nombre»
+    // «nomb…», con medio panel vacio al lado.
+    //
+    // Y ademas hacia que cada fila empezara el valor en un sitio distinto, que
+    // es justo lo que no se puede hacer con una tabla: lo que se mira de una
+    // respuesta es la columna de valores de arriba abajo.
+    const int anchoClave = qBound(90, area.width() / 3, 320);
     p->setPen(m_tema.texto);
     p->drawText(QRect(x, area.top(), anchoClave, area.height()),
                 Qt::AlignLeading | Qt::AlignVCenter,

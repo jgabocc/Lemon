@@ -61,7 +61,7 @@ public:
     qint64 id() const { return m_id; }
 
     void aplicarTema(const Tema& t);
-    void anadirLinea(Flujo flujo, const QString& texto);
+    void anadirLinea(Corriente flujo, const QString& texto);
     void actualizarProgreso(const Barra& barra, bool fin);
     void acabar(int codigo, qint64 ms, bool cancelado);
     bool acabado() const { return m_acabado; }
@@ -80,7 +80,7 @@ protected:
 
 private:
     struct Linea {
-        Flujo flujo = Flujo::Salida;
+        Corriente flujo = Corriente::Salida;
         QString texto;
     };
 
@@ -88,7 +88,7 @@ private:
     int altoDelTexto(int ancho) const;
     static int altoDeUnaLinea(const QString& texto, int util);
     static int anchoUtil(int ancho);
-    QColor colorDe(Flujo f) const;
+    QColor colorDe(Corriente f) const;
 
     Tema m_tema = Tema::oscuro();
     qint64 m_id = 0;

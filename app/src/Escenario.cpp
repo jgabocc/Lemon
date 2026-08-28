@@ -721,36 +721,56 @@ QPixmap Escenario::retrato() const {
 
 // Esperar a que la ventana **este del todo puesta** antes de retratarla.
 //
-// Lemon se abre con una animacion: la barra crece, el panel baja y el contenido
-// entra con su opacidad. Retratarla en medio de eso da una foto de la cascara
-// vacia -el marco dibujado y ni una letra dentro-, que es exactamente lo que
-// salio en las primeras capturas de la ayuda.
+// Lemon se mueve por dentro: la barra crece, el panel baja, el contenido entra
+// con su opacidad y el panel de detalles se abre por un lado. Retratarla en
+// medio de cualquiera de esas cosas da una foto a medias -la cascara vacia, o
+// un panel entrando cortado por el borde-, que es lo que salio en las primeras
+// capturas de la ayuda.
 //
-// **La espera va aqui y no en cada caso.** Una captura a medias no la quiere
-// nadie nunca, asi que no tiene sentido que cada caso se acuerde de pedir una
-// pausa: el verbo espera solo. Y espera por **lo que dice la ventana** -su
-// apertura y su opacidad- y no por un numero de milisegundos, que en un equipo
-// cargado se queda corto y en uno rapido sobra.
+// **No se espera a unos valores concretos, se espera a que dejen de cambiar.**
+// Enumerar cual importa en cada momento es adivinar: el ancho de los detalles
+// vale cero cuando no hay nada elegido y uno cuando si, y las dos cosas son
+// «puesto». Lo que significa «quieta» es que nada se mueve entre dos vueltas.
+//
+// Y la espera vive aqui y no en cada caso: una captura a medias no la quiere
+// nadie nunca, asi que no tiene sentido que cada caso se acuerde de pedirla.
 bool Escenario::esperarAQueSeAsiente(int topeMs) {
     if (!m_ventana) return false;
 
+    auto comoEsta = [this] {
+        return QList<qreal>{m_ventana->apertura(), m_ventana->anchoBarra(),
+                            m_ventana->altoPanel(), m_ventana->opacidadContenido(),
+                            m_ventana->anchoDetalles()};
+    };
+    auto igual = [](const QList<qreal>& a, const QList<qreal>& b) {
+        if (a.size() != b.size()) return false;
+        for (int n = 0; n < a.size(); ++n)
+            if (qAbs(a.at(n) - b.at(n)) > 0.0005) return false;
+        return true;
+    };
+
     QElapsedTimer reloj;
     reloj.start();
+    QList<qreal> antes = comoEsta();
+    int quietas = 0;
+
     while (reloj.elapsed() < topeMs) {
-        const bool abierta = m_ventana->apertura() > 0.999
-                             && m_ventana->opacidadContenido() > 0.999;
-        if (abierta) break;
-        QApplication::processEvents(QEventLoop::AllEvents, 10);
+        QApplication::processEvents(QEventLoop::AllEvents, 16);
+        const QList<qreal> ahora = comoEsta();
+        quietas = igual(antes, ahora) ? quietas + 1 : 0;
+        antes = ahora;
+        // Tres vueltas sin moverse: una sola se cumple entre dos fotogramas de
+        // una animacion lenta, que es justo lo que hay que no creerse.
+        if (quietas >= 3 && m_ventana->apertura() > 0.999) break;
     }
 
-    // Y un par de vueltas mas: la ultima animacion deja el estado puesto, pero
-    // lo pintado es de la vuelta anterior. Sin esto la foto sale con el ultimo
-    // fotograma de la animacion, no con el primero de la ventana quieta.
+    // Y un par de repintados: la ultima vuelta deja el estado puesto, pero lo
+    // pintado es de la anterior.
     for (int n = 0; n < 3; ++n) {
         m_ventana->repaint();
         QApplication::processEvents(QEventLoop::AllEvents, 10);
     }
-    return m_ventana->apertura() > 0.999;
+    return m_ventana->apertura() > 0.999 && quietas >= 3;
 }
 
 bool Escenario::captura(const QString& archivo, QString* porque) {
@@ -759,15 +779,17 @@ bool Escenario::captura(const QString& archivo, QString* porque) {
         return false;
     }
 
-    if (!esperarAQueSeAsiente(3000)) {
-        // **Se dice, no se retrata.** Una captura de una ventana a medio abrir
-        // es peor que ninguna: se cuela en la ayuda y ensena un Lemon vacio.
+    if (!esperarAQueSeAsiente(5000)) {
+        // **Se dice, no se retrata.** Una captura de una ventana a medio poner
+        // es peor que ninguna: se cuela en la ayuda y ensena un Lemon vacio o
+        // un panel cortado, y quien lee se cree lo que ve.
         if (porque)
             *porque = QStringLiteral(
-                          "la ventana no acabo de abrirse: apertura %1, "
-                          "opacidad %2")
+                          "la ventana no acabo de ponerse: apertura %1, "
+                          "opacidad %2, detalles %3")
                           .arg(m_ventana->apertura())
-                          .arg(m_ventana->opacidadContenido());
+                          .arg(m_ventana->opacidadContenido())
+                          .arg(m_ventana->anchoDetalles());
         return false;
     }
 

@@ -14,6 +14,8 @@
 #include "ArbolDeDatos.h"
 #include "MenuDeAcciones.h"
 #include "lemon/Buscador.h"
+#include "lemon/Flujo.h"
+#include "lemon/Respuestas.h"
 #include "lemon/Escaner.h"
 #include "lemon/Theme.h"
 
@@ -66,6 +68,27 @@ public:
     void mostrar();
     // Oculta y descarta la sesión: la próxima vez abre limpia.
     void ocultar();
+
+    // Lemon está esperando a algo que se le pidió: una consulta, una petición o
+    // una macro. La ruedita del pie gira y el texto dice a qué.
+    //
+    // **Se pinta antes de empezar, no después.** Lo que tarda corre dando
+    // vueltas al bucle de eventos, así que la ventana puede seguir pintando
+    // mientras; lo que faltaba era decir que estaba en ello.
+    void esperando(bool si, const QString& que = QString());
+
+    // Decir algo **sin tapar nada**: en el pie, un momento, y se va.
+    //
+    // Un aviso de los de siempre cambia el modo de la ventana y se lleva por
+    // delante lo que hubiera puesto. Para «copiado» eso es justo lo que no se
+    // puede hacer: quien copia un valor de una respuesta sigue mirando la
+    // respuesta, y perderla para que le digan que copio seria un mal trato.
+    void decirEnElPie(const QString& texto, int cuantoMs = 2000);
+
+    // Si hay algo puesto delante que lo puso alguien a proposito -un aviso,
+    // la respuesta de una consulta-, una lista de resultados que llegue por
+    // su cuenta no lo sustituye.
+    bool hayAlgoPuestoDelante() const;
     void alternar();
 
     // Le da a la ventana con qué preferencias trabajar. Con esto aparece el
@@ -175,8 +198,15 @@ public:
     // La barra ya es el campo de Lemon: para escribir una respuesta no hace
     // falta inventar otro, ni levantar un cuadro del sistema con su propia caja
     // de texto. Enter acepta, Escape cancela. Devuelve si se aceptó.
-    bool preguntarPorTexto(const QString& pregunta, QString* respuesta,
-                           const QString& valorInicial = QString());
+    // Pedir algo escrito. `clase` dice de qué tiene que ser: si lo escrito no
+    // vale, **no se cierra**; se dice qué hacía falta y se sigue esperando.
+    //
+    // Cerrarse devolviendo lo que sea sería peor que no preguntar: la macro se
+    // encuentra un texto donde esperaba un número y hace la cuenta con basura.
+    bool preguntarPorTexto(
+        const QString& pregunta, QString* respuesta,
+        const QString& valorInicial = QString(),
+        ClaseDeRespuesta clase = ClaseDeRespuesta::Texto);
     bool estaPreguntando() const { return m_preguntando; }
     MensajeConAcciones* elMensaje() const { return m_mensaje; }
 
@@ -299,6 +329,7 @@ signals:
     // Probar una macro sin guardarla, desde el editor de la configuración.
     void macroDePruebaPedida(const QString& fuente);
     void peticionDePruebaPedida(const QString& nombre);
+    void flujoDePruebaPedido(const lemon::Flujo& cual);
     // Enter con la sesión abierta o con el prefijo escrito.
     void comandoPedido(const QString& texto);
     // Escape dentro de la sesión: cortar lo que corre, o cerrarla.
@@ -325,6 +356,9 @@ private:
     void irseComoVino();
     void recolocarContenido();
     void actualizarPie();
+    // Lo que haria Enter ahora mismo, o nada. Una sola cuenta para
+    // quien lo hace y para quien lo cuenta en el pie.
+    const Resultado* loQueHariaEnter() const;
     void trasMostrarResultados(const Resultados& resultados);
 
     void prepararAnimaciones();
@@ -373,6 +407,7 @@ private:
 
     QString m_aviso;            // lo que dice la barra en el modo aviso
     QTimer* m_relojDelAviso = nullptr;
+    QTimer* m_relojDelPie = nullptr;
     // ¿Fue el aviso el que abrió la ventana?
     //
     // De eso depende adónde se vuelve al descartarlo: si la ventana ya estaba

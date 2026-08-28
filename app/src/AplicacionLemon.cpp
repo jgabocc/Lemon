@@ -1,5 +1,8 @@
 #include "AplicacionLemon.h"
 
+#include "lemon/EjecutorDeFlujo.h"
+#include "lemon/FlujosGuardados.h"
+
 #include "EsquemaGuardado.h"
 #include "LoQueSePuedeHacer.h"
 #include "Preguntar.h"
@@ -212,6 +215,44 @@ bool AplicacionLemon::arrancar() {
     // nombre**: por ahi dentro esta la confirmacion de lo que escribe y la de
     // produccion, y dos caminos a lo mismo es uno de los dos quedandose corto.
     // Si todavia no se ha guardado, se dice en vez de lanzar algo a medias.
+    // Probar un flujo **sin guardarlo**: se corre el que hay escrito ahora
+    // mismo en el editor. Es lo mismo que hacen las macros y las peticiones, y
+    // aqui hace mas falta que en ninguna: un flujo son varias cosas encadenadas
+    // y lo que se equivoca casi siempre es el nombre de dentro de las llaves.
+    connect(m_ventana.get(), &VentanaLemon::flujoDePruebaPedido, this,
+            [this](const Flujo& cual) {
+                QString porque = FlujosGuardados::queLeFalta(cual);
+                if (!porque.isEmpty()) {
+                    decirEnLaVentana(porque);
+                    return;
+                }
+                m_ventana->esperando(
+                    true,
+                    F(Txt::flujo_corriendo).con(QStringLiteral("cual"), cual.nombre));
+                const LoQuePasoEnElFlujo hecho = EjecutorDeFlujo::correr(
+                    cual,
+                    [this](const PasoDelFlujo& paso, LoQueDioUnPaso* dio,
+                           QString* mal, QString* resumen) {
+                        return hacerUnPasoDelFlujo(paso, dio, mal, resumen);
+                    },
+                    [this](const PasoDelFlujo&, const QString& resumen) {
+                        return preguntarAntesDeDisparar(resumen);
+                    });
+                m_ventana->esperando(false);
+
+                QString texto;
+                for (const LoQuePasoEnUnPaso& p : hecho.pasos) {
+                    const QString marca = !p.hecho ? QStringLiteral("·")
+                                          : p.bien ? QStringLiteral("✓")
+                                                   : QStringLiteral("✗");
+                    texto += QStringLiteral("%1 %2").arg(marca, p.nombre);
+                    if (!p.porque.isEmpty()) texto += QStringLiteral("  ") + p.porque;
+                    texto += QLatin1Char('\n');
+                }
+                if (!hecho.porque.isEmpty()) texto += hecho.porque;
+                decirEnLaVentana(texto.trimmed());
+            });
+
     connect(m_ventana.get(), &VentanaLemon::peticionDePruebaPedida, this,
             [this](const QString& nombre) {
                 if (nombre.trimmed().isEmpty()
@@ -913,12 +954,12 @@ void AplicacionLemon::asegurarElPuente() {
     m_puente->establecerGuardarHistorial(m_ajustes.activo(QStringLiteral("ps.history")));
 
     connect(m_puente.get(), &PuentePowerShell::linea, this,
-            [this](qint64 id, Flujo f, const QString& t) {
+            [this](qint64 id, Corriente f, const QString& t) {
                 if (!m_ventana) return;
 
                 // Lo que una herramienta reescribe encima de su linea anterior
                 // puede ser una barra de progreso disfrazada de texto.
-                if (f == Flujo::Reescrito) {
+                if (f == Corriente::Reescrito) {
                     const ProgresoLeido leido = leerProgreso(t, m_herramientaEnCurso);
                     if (leido) {
                         Barra b;
@@ -1449,6 +1490,17 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
     // lista se llenaba de resultados de busqueda a los dos segundos de abrirla.
     if (estoyEnElPortapapeles()) return;
 
+    // ── y sobre una respuesta puesta, tampoco ───────────────────────────
+    //
+    // Aqui se llega **sin que nadie escriba**: cada vez que el vigilante ve
+    // moverse un archivo, y mientras se indexa. Con el arbol de una consulta
+    // delante, la barra esta vacia, asi que esa busqueda que no pidio nadie
+    // traia los favoritos y se los ponia encima a la respuesta.
+    //
+    // Se veia exactamente como un reinicio: la respuesta aparecia un instante y
+    // la ventana se quedaba en favoritos.
+    if (m_ventana->modo() == VentanaLemon::Modo::Respuesta) return;
+
     Consulta c;
     c.texto = m_ventana->consulta();
     c.limite = 40;
@@ -1492,6 +1544,8 @@ void AplicacionLemon::volverABuscar(bool sinPerderLoElegido) {
             meterLasMacrosMarcadas(&suyos, loBuscado, /*loPidioUnPrefijo=*/true);
         else if (cual == Prefijo::Api)
             meterLasPeticiones(&suyos, loBuscado, /*loPidioUnPrefijo=*/true);
+        else if (cual == Prefijo::Flujo)
+            meterLosFlujos(&suyos, loBuscado);
         else
             meterLaConsulta(&suyos, loBuscado);
 
@@ -1723,12 +1777,47 @@ AplicacionLemon::Prefijo AplicacionLemon::queSePidio(const QString& texto,
     if (limpio.at(0) == QLatin1Char('/')) cual = Prefijo::Macro;
     else if (limpio.at(0) == QLatin1Char('@')) cual = Prefijo::Api;
     else if (limpio.at(0) == QLatin1Char('#')) cual = Prefijo::Base;
+    else if (limpio.at(0) == QLatin1Char('&')) cual = Prefijo::Flujo;
     if (cual == Prefijo::Ninguno) return cual;
 
     QString resto = limpio.mid(1);
     if (resto.startsWith(QLatin1Char(' '))) resto.remove(0, 1);
     if (restoFuera) *restoFuera = resto;
     return cual;
+}
+
+// Los flujos guardados, al escribir `&`.
+//
+// Un flujo es lo unico de la barra que **hace varias cosas de un Enter**, asi
+// que la fila dice cuantos pasos son antes de tocar nada: enterarse de que eran
+// siete despues de que hayan pasado cuatro no le sirve a nadie.
+//
+// Y como con las peticiones, aqui solo van el nombre y la cuenta. Lo que hace
+// cada paso —contra que base, a que direccion— vive en la configuracion: una
+// lista de resultados se ve de lejos y se copia entera.
+void AplicacionLemon::meterLosFlujos(Resultados* r, const QString& texto) const {
+    if (!r) return;
+
+    const QString aguja = texto.trimmed();
+    Grupo suyo;
+    suyo.clase = ClaseGrupo::Flujos;
+
+    for (const Flujo& f : FlujosGuardados::todos()) {
+        if (!aguja.isEmpty() && !f.nombre.contains(aguja, Qt::CaseInsensitive))
+            continue;
+        Resultado x;
+        x.clase = ClaseGrupo::Flujos;
+        x.flujo = f.nombre;
+        x.cuantosPasos = int(f.pasos.size());
+        // Un flujo que no vale se enseña **y se dice**: esconderlo obligaria a
+        // ir a la configuracion a averiguar por que no aparece el que se acaba
+        // de escribir.
+        x.noDisponible = !f.vale();
+        suyo.filas.append(x);
+    }
+
+    if (suyo.filas.isEmpty()) return;
+    r->grupos.append(suyo);
 }
 
 // Lo que se escribe detras de `#`: **una fila que dice lo que va a preguntar**.
@@ -1875,12 +1964,42 @@ void AplicacionLemon::alAbrirUnaMacro(const MacroEnLaLista& cual) {
             return;
     }
 
+    // Va con su nombre **y** con su fuente. La fuente es lo que corre —es la
+    // que esta guardada ahora mismo, no la de hace un rato— y el nombre es lo
+    // que se ensena al pedir permisos y lo que queda en el registro. Sin el,
+    // la pantalla que concede preguntaba por una huella: «6dffdc67ece8abba
+    // quiere copiar al portapapeles», que no es una pregunta que nadie pueda
+    // contestar.
     Peticion p;
     p.nombre = QStringLiteral("macro");
-    p.argumentos = {QStringLiteral("run")};
+    p.argumentos = {QStringLiteral("run"), m.nombre.isEmpty() ? cual.id : m.nombre};
     p.opciones.insert(QStringLiteral("source"), m.fuente);
+    if (m_ventana)
+        m_ventana->esperando(
+            true, F(Txt::pie_corriendoMacro).con(QStringLiteral("cual"), m.nombre));
     const Respuesta res = atenderMacros(p);
-    decirEnLaVentana(res.texto);
+    if (m_ventana) m_ventana->esperando(false);
+
+    // ── lo que una macro devuelve **hay que leerlo** ─────────────────────
+    //
+    // Iba al pie: la linea pequeña de la derecha, la de «copiado». Ahi cabe un
+    // acuse, no un resultado. Una macro que devolvia una frase entera la dejaba
+    // recortada en un rincon, y lo que se veia era una macro que **no hacia
+    // nada**: se pulsaba, no pasaba nada visible, y a otra cosa.
+    //
+    // Asi que lo que devuelve algo se dice como mensaje de Lemon, y se queda
+    // hasta que lo cierren. Lo que solo termina —«hecha en 12 ms»— sigue yendo
+    // al pie: eso no es un resultado, es un acuse de recibo, y un mensaje que
+    // hay que cerrar para cada macro que acaba seria un estorbo.
+    //
+    // Y lo que falla, tambien como mensaje: enterarse de por que no funciono es
+    // mas importante todavia que enterarse de que si.
+    const QJsonObject dijo = res.datos.toObject();
+    const bool devolvioAlgo = dijo.contains(QStringLiteral("value"));
+    if (m_ventana && (!res.bien() || devolvioAlgo))
+        m_ventana->avisarYDesaparecer(res.texto, 0);
+    else
+        decirEnLaVentana(res.texto);
 }
 
 // ── el menú del clic derecho ────────────────────────────────
@@ -2072,8 +2191,62 @@ void AplicacionLemon::alAbrir(const Resultado& r) {
         Peticion p;
         p.nombre = QStringLiteral("db");
         p.argumentos = {QStringLiteral("query"), r.conexion, r.consulta};
+        m_ventana->esperando(
+            true, F(Txt::pie_preguntando).con(QStringLiteral("donde"), r.conexion));
         const Respuesta res = atenderOrden(p);
+        m_ventana->esperando(false);
         if (!res.bien()) decirEnLaVentana(res.texto);
+        return;
+    }
+
+    // Un flujo **hace varias cosas**, y por eso se pregunta antes de cada una
+    // con lo que de verdad va a salir. La pregunta la pone el ejecutor; aqui
+    // solo se abre la puerta.
+    if (r.esFlujo()) {
+        Peticion p;
+        p.nombre = QStringLiteral("flow");
+        p.argumentos = {QStringLiteral("run"), r.flujo};
+        m_ventana->esperando(
+            true, F(Txt::flujo_corriendo).con(QStringLiteral("cual"), r.flujo));
+        const Respuesta res = atenderOrden(p);
+        m_ventana->esperando(false);
+        // ── lo que dejo el flujo, como mensaje ──────────────────────────
+        //
+        // Antes salia como arbol, con un nodo por paso y sus milisegundos
+        // dentro. Eso es **el parte de la carrera**, no el resultado: quien
+        // lanza un flujo que pasa dolares a bolivares quiere ver los bolivares,
+        // no que el primer paso tardo 352 ms.
+        //
+        // Asi que se dice lo que dejo el ultimo paso, que es lo que se fue a
+        // buscar. Si algo fallo, se dice **donde**: ahi si hace falta la lista,
+        // porque lo primero que se pregunta es hasta donde llego.
+        const QJsonObject dijo = res.datos.toObject();
+        const QJsonArray pasos = dijo.value(QStringLiteral("steps")).toArray();
+
+        QString queDecir;
+        if (dijo.value(QStringLiteral("ok")).toBool() && !pasos.isEmpty()) {
+            queDecir = pasos.last().toObject().value(QStringLiteral("what")).toString();
+        } else {
+            QStringList lineas;
+            for (const QJsonValue& v : pasos) {
+                const QJsonObject uno = v.toObject();
+                const bool hecho = uno.value(QStringLiteral("run")).toBool();
+                const bool bien = uno.value(QStringLiteral("ok")).toBool();
+                QString linea = QStringLiteral("%1 %2")
+                                    .arg(!hecho  ? QStringLiteral("·")
+                                         : bien  ? QStringLiteral("✓")
+                                                 : QStringLiteral("✗"),
+                                         uno.value(QStringLiteral("name")).toString());
+                const QString porque = uno.value(QStringLiteral("why")).toString();
+                if (!porque.isEmpty()) linea += QStringLiteral("  ") + porque;
+                lineas.append(linea);
+            }
+            if (!res.texto.isEmpty() && lineas.isEmpty()) lineas.append(res.texto);
+            queDecir = lineas.join(QLatin1Char('\n'));
+        }
+
+        if (queDecir.trimmed().isEmpty()) return;
+        m_ventana->avisarYDesaparecer(queDecir, 0);
         return;
     }
 
@@ -2081,7 +2254,10 @@ void AplicacionLemon::alAbrir(const Resultado& r) {
         Peticion p;
         p.nombre = QStringLiteral("api");
         p.argumentos = {QStringLiteral("run"), r.peticion};
+        m_ventana->esperando(
+            true, F(Txt::pie_llamando).con(QStringLiteral("cual"), r.peticion));
         const Respuesta res = atenderOrden(p);
+        m_ventana->esperando(false);
         if (!res.bien()) decirEnLaVentana(res.texto);
         return;
     }
@@ -2092,7 +2268,10 @@ void AplicacionLemon::alAbrir(const Resultado& r) {
         Peticion p;
         p.nombre = QStringLiteral("db");
         p.argumentos = {QStringLiteral("schema"), r.conexion, r.tabla};
+        m_ventana->esperando(
+            true, F(Txt::pie_preguntando).con(QStringLiteral("donde"), r.conexion));
         const Respuesta res = atenderOrden(p);
+        m_ventana->esperando(false);
         if (!res.bien()) decirEnLaVentana(res.texto);
         return;
     }

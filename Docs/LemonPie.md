@@ -1,8 +1,25 @@
 # Lemon Pie — automatización web y evidencia
 
 Documento de arquitectura. Describe **qué se va a construir y por qué**.
-Todavía no hay código. Vale la misma regla que en Lemon: si algo no está
-aquí, se pregunta antes de inventarlo.
+Vale la misma regla que en Lemon: si algo no está aquí, se pregunta antes de
+inventarlo.
+
+**Las nueve entregas están hechas.** Un caso se escribe en Lua, corre contra un
+navegador de verdad y sale su informe:
+
+    lemon-web --pie caso.lua --informe salida.html --proyecto Peajes
+
+**Y va en el paquete.** El navegador está embutido: Chromium 154, revisión
+1687425, con su procedencia y su suma comprobada contra la que publica el
+origen (`third_party/chromium/PROCEDENCIA.md`). El instalador pasa de 67 MB a
+**232 MB**, y `build.ps1 -Msi` **se para** si el navegador no está — un paquete
+sin él depende de lo que tenga la máquina de quien lo abra, que es justo lo que
+§9 decide que no.
+
+Las decisiones de §13 están tomadas y escritas: el cliente WebSocket se escribe
+aquí (§9), la grabación queda fuera de la primera versión con el ayudante de
+P.9 en su lugar (§10), y **el navegador va embutido** (§9, decisión cambiada).
+El reparto de §11 lleva al día qué está y qué no.
 
 Va **después de la fase G**, en su propia línea. No entra en Lemon Pro.
 
@@ -545,25 +562,78 @@ entero —dos implementaciones para una función— y `geckodriver` es un binari
 aparte, versionado contra Firefox, que hay que descargar: choca con la octava
 regla. Firefox se reconsidera cuando un cliente lo pida y pague.
 
-> **Parar y preguntar:** CDP necesita **WebSockets**, que es una dependencia
-> nueva — y justamente lo que se sacó de `lemon-core` a propósito para que
-> nadie metiera una petición sin que se notara. Versión, procedencia y
-> licencia se deciden antes, como se hizo con Lua.
+> **Decidido: se escribe aquí, y no hay dependencia nueva.**
+>
+> CDP necesita WebSockets, que era la dependencia que había que decidir antes
+> de escribir nada. Las tres opciones eran Qt WebSockets, una biblioteca de
+> terceros vendorizada, o escribirlo.
+>
+> Se escribe, sobre `QTcpSocket`, que **ya está**: la ventana enlaza
+> `Qt6::Network` por la tubería con nombre. Las razones, en orden:
+>
+> - **El caso es el más estrecho posible.** `ws://` a `localhost`, un solo
+>   par, sin TLS, sin proxy, sin compresión negociada. Las partes difíciles de
+>   RFC 6455 son exactamente las que no hacen falta.
+> - **Qt WebSockets no está instalado** en el Qt 6.8.3 de aquí: es un módulo
+>   aparte del instalador. Sería añadirlo en cada equipo y una DLL más en el
+>   MSI, para algo que cabe en un archivo.
+> - **La octava regla queda intacta y literal.** No se descarga nada.
+> - **Y se puede probar sin navegador.** El troceador de tramas come y suelta
+>   arrays de bytes, así que las tramas raras —una fragmentada, una de control
+>   en medio, una que declara ocho exabytes— se prueban con una tabla, que es
+>   como se prueba lo que decide algo.
+>
+> Lo que queda del lado del navegador es el enchufe y arrancar Chromium, y eso
+> sí necesita un Chromium delante para probarse.
 
 **En su proceso** (`lemon-web`), como todo lo que puede tardar. Un navegador
 que no responde no congela la ventana. Se le mata al terminar la macro, pase
 lo que pase — un Chromium huérfano con un perfil de pruebas es basura que se
 acumula.
 
-**El navegador no se empaqueta.** Se usa el Chrome o el Edge que la máquina
-ya tenga; Edge está en todos los Windows. Empaquetar Chromium son 150 MB y un
-problema de actualizaciones que no queremos.
+**El navegador va embutido.** Decisión cambiada: antes decía usar el Chrome o
+el Edge que la máquina ya tuviera. Lo que la cambia es que **una herramienta
+de automatización que depende de lo que el equipo tenga instalado no está
+completa**.
+
+Lo que se rompe si no va embutido no es un detalle: una suite que pasa en el
+equipo de quien la escribió y falla en el agente de integración porque allí el
+Edge es tres versiones más viejo. El navegador es parte del sistema bajo
+prueba, así que **qué navegador y qué versión** es parte de la evidencia (§6),
+y eso solo se puede prometer si lo pone Lemon.
+
+Se sigue buscando el del sistema si el embutido no está —un desarrollador que
+clona el repositorio no tiene por qué bajarse 150 MB para correr una prueba—
+pero lo que se entrega lleva el suyo.
+
+**Y esto no rompe la octava regla, la refuerza.** Embutir es lo contrario de
+descargar: no se baja nada en tiempo de ejecución. Lo que sí hay que apagar es
+lo que Chromium hace por su cuenta —el actualizador de componentes, la
+telemetría, la navegación segura— y de eso van la mitad de los argumentos de
+arranque. Sin apagarlos, quien mirase el proxy vería tráfico que Lemon no
+pidió, y la regla seguiría siendo verdad sin parecerlo.
+
+Lo que se paga, con las cifras de verdad: el instalador pasa de **67 MB a
+232 MB**, y en disco son 393 MB. Es más de lo que se estimó al decidirlo (150
+MB) por una razón concreta: una compilación de instantánea del proyecto
+Chromium **no está optimizada para tamaño** —sin optimización guiada por
+perfiles, sin las banderas de una entrega oficial— y `chrome.dll` pesa 314 MB
+donde el de Google pesa unos setenta. La alternativa que pesa la mitad es
+Chrome for Testing, y esa no se puede redistribuir.
+
+Y se paga también que un Chromium embutido envejece: hay que subirlo cuando
+salga un fallo de seguridad que importe, y eso es una tarea de mantenimiento
+que antes no existía.
+
+Lo que **no** se paga, y es la mitad del motivo: ya no hace falta que la
+máquina tenga nada. Una suite corre igual en el equipo de quien la escribió que
+en el agente de integración.
 
 ---
 
 ## 10. Grabar recorridos
 
-> **Decisión pendiente.** Recomendación: **no en la primera versión.**
+> **Decidido: fuera de la primera versión, y en su lugar el ayudante de P.9.**
 
 La grabación produce selectores frágiles —el `div` séptimo de la tercera
 tabla— y la gente los deja tal cual, así que la suite se rompe con el primer
@@ -584,15 +654,15 @@ lo generado se pueda leer y arreglar.
 
 | | qué | acepta cuando |
 |---|---|---|
-| **P.1** | El proceso del navegador y CDP. Arrancar, ir a una dirección, cerrar. Perfil limpio. | Una macro abre una página y la cierra, sin que Lemon se entere de nada. |
-| **P.2** | El permiso de navegador: pedirlo, enseñarlo, hacerlo cumplir, y los dominios interceptados. | Una macro que intenta un dominio no declarado se corta con un mensaje que se entiende. |
-| **P.3** | El lenguaje de selectores: detección por forma, prefijos explícitos, `>>`, `nth`, con nombre. | El mismo elemento se alcanza por XPath, por CSS, por texto y por nombre, y los cuatro fallan igual de claro cuando no está. |
-| **P.4** | `case`, `step`, `expected`, `actual`. Tiempo, captura y continuación tras un fallo. | Una macro de cinco pasos con el tercero roto ejecuta los cinco y los reporta, con los no ejecutados visibles. |
-| **P.5** | Los verbos de navegador y las aserciones. | Un recorrido de login completo, con verificación contra la base. |
-| **P.6** | La evidencia: inyección a mano, adjuntado automático, enmascarado y topes. | Una consulta y su resultado salen en el paso donde se hicieron, y una credencial no sale en ningún sitio. |
-| **P.7** | El reporte: HTML, PDF, JSON, logo, configuración de qué se captura. | Un cierre de sprint de verdad sale del reporte, sin retocar nada a mano. |
-| **P.8** | `lemon pie` en la consola, funcionando sin la ventana. | La suite corre desde un agente de integración continua y devuelve el código de salida correcto. |
-| **P.9** | El ayudante de selectores. | Alguien que no escribe Lua señala un botón y pega el paso. |
+| **P.1** | **Hecho, y empaquetado.** `lemon/Tramas.h` (18 casos) y `web/` —`lemon-web-core` y `lemon-web`— con 12 casos en `tst_navegador.cpp`, dos contra un navegador de verdad. El Chromium que se entrega está en `third_party/chromium`, lo copia CMake y lo recoge el instalador. El proceso del navegador y CDP. Arrancar, ir a una dirección, cerrar. Perfil limpio. | Una macro abre una página y la cierra, sin que Lemon se entere de nada. |
+| **P.2** | **Hecho.** `web/Guardia.h` y el enganche automático a cada pestaña, con 14 casos en `tst_guardia.cpp` y dos contra un navegador. La lista se cumple **interceptando cada petición**, no solo la navegación. El permiso de navegador: pedirlo, enseñarlo, hacerlo cumplir, y los dominios interceptados. | Una macro que intenta un dominio no declarado se corta con un mensaje que se entiende. |
+| **P.3** | **Hecho.** `lemon/Selectores.h`, 13 casos en `tst_selectores.cpp`. El lenguaje de selectores: detección por forma, prefijos explícitos, `>>`, `nth`, con nombre. | El mismo elemento se alcanza por XPath, por CSS, por texto y por nombre, y los cuatro fallan igual de claro cuando no está. |
+| **P.4** | **Hecho.** `lemon/CasoDePrueba.h` (10 casos) y `step` en el intérprete, que envuelve la función y por eso puede seguir tras un fallo. La captura al terminar cada paso la pone `web/CorredorDePie.cpp`. `case`, `step`, `expected`, `actual`. Tiempo, captura y continuación tras un fallo. | Una macro de cinco pasos con el tercero roto ejecuta los cinco y los reporta, con los no ejecutados visibles. |
+| **P.5** | **Hecho.** `web/Pagina.h` con los verbos de §8, `web/GuionDeBusqueda.h` que ejecuta el plan dentro de la página, y `lemon/Afirmaciones.h`. 20 casos contra un navegador en `tst_pagina.cpp` y 9 sin él en `tst_afirmaciones.cpp`. Los verbos de navegador y las aserciones. | Un recorrido de login completo, con verificación contra la base. |
+| **P.6** | **Hecho.** `lemon/Evidencia.h`, con el enmascarado y el tope de filas probados en `tst_informe.cpp`. La evidencia: inyección a mano, adjuntado automático, enmascarado y topes. | Una consulta y su resultado salen en el paso donde se hicieron, y una credencial no sale en ningún sitio. |
+| **P.7** | **Hecho** en HTML y JSON; el PDF sale imprimiendo el HTML con el navegador que ya está. `lemon/Informe.h`, 18 casos. El reporte: HTML, PDF, JSON, logo, configuración de qué se captura. | Un cierre de sprint de verdad sale del reporte, sin retocar nada a mano. |
+| **P.8** | **Hecho.** `web/CorredorDePie.h` y `lemon-web --pie`. El intérprete sigue en su proceso: `lemon-macro` corre el Lua y esto atiende lo que pide. `lemon pie` en la consola, funcionando sin la ventana. | La suite corre desde un agente de integración continua y devuelve el código de salida correcto. |
+| **P.9** | **Hecho.** `web/Sugerencia.h` decide qué selector proponer —14 casos— y `lemon-web --ayudante` lo enseña señalando en el navegador. El ayudante de selectores. | Alguien que no escribe Lua señala un botón y pega el paso. |
 
 ---
 
@@ -613,13 +683,41 @@ lo generado se pueda leer y arreglar.
 
 ---
 
+## 12.bis Lo que se aprendió construyéndolo
+
+Cuatro cosas que el diseño no decía y que solo aparecen con el navegador
+delante. Están escritas porque la siguiente persona las va a encontrar igual.
+
+**Una pestaña creada con su dirección ya viene navegando.** `Target.createTarget`
+con una URL arranca la carga antes de que la guardia exista en esa sesión, así
+que la primera petición —justo la de la dirección a la que iba— se escapa. Y no
+se ve: la guardia decía «cero peticiones» y eso se lee **exactamente igual** que
+«todo permitido». Se abre en blanco, se pone la guardia, y después se navega.
+
+**`waitForDebuggerOnStart` no es un detalle.** Sin él, una pestaña nueva carga
+antes de que `Fetch` esté encendido en su sesión. Es la misma fuga por otra
+puerta.
+
+**Un Edge recién arrancado habla con seis servicios sin que nadie se lo pida.**
+La primera corrida de la guardia paró dieciséis peticiones a `msn.com` que no
+las había pedido nadie. Por eso van los argumentos que apagan el actualizador de
+componentes, la telemetría y la navegación segura: sin ellos «compruébalo con un
+proxy» seguiría siendo verdad y **dejaría de parecerlo**.
+
+**Una página `data:` no tiene origen**, y sin origen el navegador apaga
+`localStorage` y las cookies. Una prueba montada sobre `data:` no está probando
+una página de verdad.
+
+---
+
 ## 13. Antes de empezar
 
-1. **La fase G cerrada**, porque `db` es la mitad del valor.
-2. **La dependencia de WebSockets decidida**, con versión, procedencia y
-   licencia.
-3. **La decisión de grabar**, aunque sea para dejarla fuera por escrito.
-4. Y el formato del reporte, que es tuyo y ya está probado en producción con
-   un cliente real: escríbelo como especificación **desde el diseño**, no
-   portando código escrito dentro de otro contrato. Es higiene, y ahorra una
-   conversación incómoda si alguna vez la hay.
+1. ~~**La fase G cerrada**~~ — estaba: `db.query` y `db.schema` existen.
+2. ~~**La dependencia de WebSockets decidida**~~ — hecho: se escribe aquí,
+   sobre `QTcpSocket`, sin dependencia nueva (§9).
+3. ~~**La decisión de grabar**~~ — hecho: fuera de la primera versión, con el
+   ayudante de selectores en su lugar (§10).
+4. ~~Y el formato del reporte~~ — hecho, y **escrito desde el diseño**: la
+   estructura de §7 llevada a `lemon/Informe.h`, sin portar una línea de código
+   escrito dentro de otro contrato. Es higiene, y ahorra una conversación
+   incómoda si alguna vez la hay.

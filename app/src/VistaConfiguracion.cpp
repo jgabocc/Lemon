@@ -15,6 +15,8 @@
 #include <QVBoxLayout>
 
 #include "OrdenesDeApi.h"
+#include "lemon/FlujosGuardados.h"
+#include "lemon/EjecutorDeFlujo.h"
 #include "lemon/PeticionesGuardadas.h"
 #include "OrdenesDeBase.h"
 #include "Preguntar.h"
@@ -25,6 +27,7 @@
 #include <QLayout>
 #include <QPushButton>
 #include <QTimer>
+#include "EditorDeFlujo.h"
 #include "EditorDePeticion.h"
 #include "Fuentes.h"
 #include "PanelDeMacros.h"
@@ -475,6 +478,38 @@ void VistaConfiguracion::construir() {
 
     rehacerLasPeticiones();
 
+    // ── los flujos ──────────────────────────────────────────
+    //
+    // Van los ultimos de la pestaña a proposito: un flujo encadena lo de
+    // arriba —una consulta, una peticion, una macro—, asi que se arma cuando ya
+    // existen las piezas. Ponerlo antes seria enseñar a encadenar cosas que
+    // todavia no hay.
+    filaPastilla(T(Txt::config_flujos), T(Txt::config_flujos_detalle),
+                 &m_anadirFlujo);
+    m_anadirFlujo->setObjectName(QStringLiteral("flow-add"));
+    m_anadirFlujo->establecerTexto(T(Txt::config_anadirFlujo));
+    connect(m_anadirFlujo, &Pastilla::pulsada, this,
+            &VistaConfiguracion::anadirUnFlujo);
+
+    m_dondeVanLosFlujos = new QWidget(m_cuerpo);
+    m_dondeVanLosFlujos->setObjectName(QStringLiteral("flow-list"));
+    auto* columnaDeFlujos = new QVBoxLayout(m_dondeVanLosFlujos);
+    columnaDeFlujos->setContentsMargins(0, 0, 0, 0);
+    columnaDeFlujos->setSpacing(0);
+    anadir(m_dondeVanLosFlujos);
+
+    m_editorDeFlujo = new EditorDeFlujo(m_cuerpo);
+    m_editorDeFlujo->hide();
+    anadir(m_editorDeFlujo);
+    connect(m_editorDeFlujo, &EditorDeFlujo::cancelado, this,
+            [this] { cerrarElEditorDeFlujo(); });
+    connect(m_editorDeFlujo, &EditorDeFlujo::guardarPedido, this,
+            &VistaConfiguracion::guardarElFlujo);
+    connect(m_editorDeFlujo, &EditorDeFlujo::probarPedido, this,
+            [this](const Flujo& cual) { emit flujoDePruebaPedido(cual); });
+
+    rehacerLosFlujos();
+
     empezarPestana(QStringLiteral("busqueda"));
     grupo(T(Txt::config_contenidoIndexado));
     m_cifras = new RecuadroCifras(m_cuerpo);
@@ -848,6 +883,126 @@ void VistaConfiguracion::rehacerLasPeticiones() {
     rehacerLosEntornos();
 }
 
+void VistaConfiguracion::rehacerLosFlujos() {
+    if (!m_dondeVanLosFlujos) return;
+
+    const QList<QWidget*> viejos = m_dondeVanLosFlujos->findChildren<QWidget*>(
+        QString(), Qt::FindDirectChildrenOnly);
+    for (QWidget* w : viejos) {
+        w->setObjectName(QString());
+        w->hide();
+        w->deleteLater();
+    }
+
+    auto* columna = qobject_cast<QVBoxLayout*>(m_dondeVanLosFlujos->layout());
+    if (!columna) return;
+
+    bool primero = true;
+    for (const Flujo& f : FlujosGuardados::todos()) {
+        auto* mandos = new QWidget(m_dondeVanLosFlujos);
+        auto* h = new QHBoxLayout(mandos);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->setSpacing(6);
+
+        const QString nombre = f.nombre;
+        auto* editar = new QPushButton(T(Txt::editor_editar), mandos);
+        editar->setObjectName(QStringLiteral("flow-editar-") + nombre);
+        editar->setCursor(Qt::PointingHandCursor);
+        editar->setStyleSheet(hojaDeBoton(m_tema, false, false));
+        editar->setFont(Fuentes::interfaz(11.5));
+        connect(editar, &QPushButton::clicked, this, [this, nombre] {
+            abrirElEditorDeFlujo(FlujosGuardados::porNombre(nombre));
+        });
+        h->addWidget(editar);
+
+        auto* quitar = new QPushButton(T(Txt::editor_quitar), mandos);
+        quitar->setObjectName(QStringLiteral("flow-quitar-") + nombre);
+        quitar->setCursor(Qt::PointingHandCursor);
+        quitar->setStyleSheet(hojaDeBoton(m_tema, false, false));
+        quitar->setFont(Fuentes::interfaz(11.5));
+        connect(quitar, &QPushButton::clicked, this, [this, nombre, quitar] {
+            if (quitar->property("seguro").toBool()) {
+                FlujosGuardados::quitar(nombre);
+                rehacerLosFlujos();
+                emit ajusteCambiado(QStringLiteral("flow.workflows"), QVariant());
+                return;
+            }
+            quitar->setProperty("seguro", true);
+            quitar->setText(T(Txt::editor_quitarSeguro));
+            quitar->setStyleSheet(hojaDeBoton(m_tema, false, true));
+            QTimer::singleShot(4000, quitar, [this, quitar] {
+                if (!quitar->property("seguro").toBool()) return;
+                quitar->setProperty("seguro", false);
+                quitar->setText(T(Txt::editor_quitar));
+                quitar->setStyleSheet(hojaDeBoton(m_tema, false, false));
+            });
+        });
+        h->addWidget(quitar);
+
+        // El subtitulo es **el orden en que va a pasar**, no la lista de pasos
+        // tal como se escribio: es lo unico que no se puede deducir mirando.
+        const QString mal = FlujosGuardados::queLeFalta(f);
+        auto* fila = new FilaAjuste(
+            f.nombre,
+            mal.isEmpty() ? EjecutorDeFlujo::plan(f).join(QStringLiteral("  →  "))
+                          : mal,
+            mandos, m_dondeVanLosFlujos);
+        fila->setObjectName(QStringLiteral("flow-fila-") + f.nombre);
+        fila->establecerConLinea(!primero);
+        primero = false;
+        fila->aplicarTema(m_tema);
+        columna->addWidget(fila);
+    }
+}
+
+void VistaConfiguracion::anadirUnFlujo() { abrirElEditorDeFlujo(Flujo{}); }
+
+void VistaConfiguracion::abrirElEditorDeFlujo(const Flujo& cual) {
+    if (!m_editorDeFlujo) return;
+    m_editorDeFlujo->aplicarTema(m_tema);
+    m_editorDeFlujo->establecer(cual);
+
+    m_escondidosPorElEditor.clear();
+    for (const auto& par : m_dePestana) {
+        if (par.first != m_pestanaActual) continue;
+        if (par.second == m_editorDeFlujo) continue;
+        if (!par.second->isVisible()) continue;
+        par.second->hide();
+        m_escondidosPorElEditor.append(par.second);
+    }
+    m_editorDeFlujo->show();
+
+    if (m_area) {
+        if (QLayout* suya = m_cuerpo ? m_cuerpo->layout() : nullptr) {
+            suya->invalidate();
+            suya->activate();
+        }
+        if (auto* barra = m_area->verticalScrollBar()) barra->setValue(0);
+        m_editorDeFlujo->setFocus(Qt::OtherFocusReason);
+    }
+}
+
+void VistaConfiguracion::cerrarElEditorDeFlujo() {
+    if (m_editorDeFlujo) m_editorDeFlujo->hide();
+    for (QWidget* w : m_escondidosPorElEditor)
+        if (w) w->show();
+    m_escondidosPorElEditor.clear();
+}
+
+void VistaConfiguracion::guardarElFlujo(const Flujo& cual) {
+    // **Lo que no vale no se guarda, y se dice por que.** Es la regla de
+    // `Flujo`: un flujo roto que se guarda es un error que aparece a mitad de
+    // una vuelta, cuando ya se han hecho la mitad de las llamadas.
+    QString porque;
+    if (!FlujosGuardados::poner(cual, &porque)) {
+        emit avisoPedido(porque);
+        return;
+    }
+    cerrarElEditorDeFlujo();
+    rehacerLosFlujos();
+    emit ajusteCambiado(QStringLiteral("flow.workflows"), QVariant());
+}
+
 void VistaConfiguracion::abrirElEditorDePeticion(const Peticion_API& cual) {
     if (!m_editorDePeticion) return;
     m_editorDePeticion->aplicarTema(m_tema);
@@ -1063,8 +1218,9 @@ QString VistaConfiguracion::textoDeNavegador() const {
         // Se dice cuál es, que es lo que hace la maqueta: "Predeterminado (Edge)".
         const QList<Navegador> hay = integracion::navegadoresInstalados();
         if (hay.size() > 1)
-            return QStringLiteral("Predeterminado (%1)").arg(hay.at(1).nombre);
-        return QStringLiteral("Predeterminado");
+            return F(Txt::config_navegadorPorDefectoCual)
+                      .con(QStringLiteral("cual"), hay.at(1).nombre);
+        return T(Txt::config_navegadorPorDefecto);
     }
     return elegido;
 }
@@ -1106,7 +1262,8 @@ void VistaConfiguracion::elegirNavegador() {
     for (const Navegador& n : hay) {
         const QString texto =
             n.nombre.isEmpty()
-                ? (hay.size() > 1 ? QStringLiteral("Predeterminado (%1)").arg(hay.at(1).nombre)
+                ? (hay.size() > 1 ? F(Txt::config_navegadorPorDefectoCual)
+                      .con(QStringLiteral("cual"), hay.at(1).nombre)
                                   : QStringLiteral("Predeterminado"))
                 : n.nombre;
         acciones.append(menu.addAction(texto));

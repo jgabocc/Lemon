@@ -43,6 +43,7 @@ private slots:
     void unaOrdenNuevaApareceSinTocarLaWiki();
     void lasDosLenguasTienenLasMismasPaginas();
     void ningunaPaginaEnseniaElOtroIdioma();
+    void lasCapturasDeLaAyudaCuadranConSuCaso();
 };
 
 void PruebaWiki::elMarkdownSeConvierteEnteroYBien() {
@@ -335,6 +336,87 @@ void PruebaWiki::ningunaPaginaEnseniaElOtroIdioma() {
     QVERIFY2(sinIngles.isEmpty(),
              qPrintable(QStringLiteral("sin cabecera en inglés: %1")
                             .arg(sinIngles.join(QStringLiteral(", ")))));
+}
+
+// Las capturas de la ayuda: que existan, que las haga alguien, y que no sobre
+// ninguna.
+//
+// Hay tres piezas y tienen que cuadrar las tres. El caso `ayuda.lemontest` las
+// **hace**, `AYUDA.md` y `AYUDA.en.md` las **ensenan**, y en `wiki/capturas`
+// **estan**. Cada pareja que se descuadra rompe la ayuda de una manera
+// distinta, y ninguna de las tres se rompe con un error:
+//
+//   - una captura que el caso hace y nadie ensena se queda ahi, vieja, sin que
+//     se note;
+//   - una que la ayuda ensena y el caso no hace sale como un hueco;
+//   - y una que la ayuda ensena con otro nombre —renombrar «favoritos.png» sin
+//     tocar el texto— ensena otra cosa, que es lo peor de los tres: quien lee
+//     se cree lo que ve.
+//
+// De ahi que se comprueben las tres a la vez. Lo que se protege es el orden:
+// **primero las capturas, despues la wiki**. Si alguien publica sin rehacerlas,
+// los nombres siguen cuadrando y esto no lo caza; pero si alguien cambia el
+// caso, la ayuda o los archivos por separado, se entera en la misma vuelta.
+void PruebaWiki::lasCapturasDeLaAyudaCuadranConSuCaso() {
+    const QDir raiz(raizDelProyecto());
+
+    // ── lo que hace el caso ──────────────────────────────────────────────
+    const QString guion =
+        leer(raiz.filePath(QStringLiteral("pruebas/capturas/ayuda.lemontest")));
+    QVERIFY2(!guion.isEmpty(), "no esta el caso de las capturas");
+
+    static const QRegularExpression queRetrata(
+        QStringLiteral("screenshot:\\s*wiki/capturas/([A-Za-z0-9_.-]+\\.png)"));
+    QStringList lasQueHaceElCaso;
+    auto i = queRetrata.globalMatch(guion);
+    while (i.hasNext()) lasQueHaceElCaso.append(i.next().captured(1));
+    QVERIFY2(!lasQueHaceElCaso.isEmpty(), "el caso no retrata nada");
+
+    // ── lo que ensena la ayuda, en los dos idiomas ───────────────────────
+    static const QRegularExpression queEnsena(
+        QStringLiteral("!\\[[^\\]]*\\]\\(capturas/([A-Za-z0-9_.-]+\\.png)\\)"));
+    const auto ensenadasPor = [&](const QString& doc) {
+        QStringList v;
+        auto m = queEnsena.globalMatch(leer(raiz.filePath(doc)));
+        while (m.hasNext()) v.append(m.next().captured(1));
+        return v;
+    };
+    const QStringList enEspanol = ensenadasPor(QStringLiteral("AYUDA.md"));
+    const QStringList enIngles = ensenadasPor(QStringLiteral("AYUDA.en.md"));
+    QVERIFY2(!enEspanol.isEmpty(), "la ayuda no ensena ninguna captura");
+
+    // Las dos ayudas ensenan las mismas, en el mismo orden: si una seccion se
+    // traduce y se le olvida la imagen, la inglesa se queda coja.
+    QCOMPARE(enIngles, enEspanol);
+
+    // ── y lo que hay en el disco ─────────────────────────────────────────
+    const QDir carpeta(raiz.filePath(QStringLiteral("wiki/capturas")));
+    const QStringList enElDisco =
+        carpeta.entryList({QStringLiteral("*.png")}, QDir::Files, QDir::Name);
+
+    QStringList quejas;
+    for (const QString& c : lasQueHaceElCaso) {
+        if (!enElDisco.contains(c))
+            quejas.append(QStringLiteral("el caso hace «%1» y no esta en wiki/capturas")
+                              .arg(c));
+        if (!enEspanol.contains(c))
+            quejas.append(QStringLiteral("el caso hace «%1» y la ayuda no la ensena")
+                              .arg(c));
+    }
+    for (const QString& c : enEspanol) {
+        if (!enElDisco.contains(c))
+            quejas.append(QStringLiteral("la ayuda ensena «%1» y no existe").arg(c));
+        if (!lasQueHaceElCaso.contains(c))
+            quejas.append(
+                QStringLiteral("la ayuda ensena «%1» y nadie la hace: se quedara vieja")
+                    .arg(c));
+    }
+    for (const QString& c : enElDisco)
+        if (!lasQueHaceElCaso.contains(c))
+            quejas.append(QStringLiteral("«%1» esta en wiki/capturas y ya no la hace nadie")
+                              .arg(c));
+
+    QVERIFY2(quejas.isEmpty(), qPrintable(quejas.join(QStringLiteral("\n"))));
 }
 
 LEMON_PRUEBA(PruebaWiki);

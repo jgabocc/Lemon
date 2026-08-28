@@ -17,6 +17,7 @@ const Par kPermisos[] = {
     {Permiso::Portapapeles, "clipboard"}, {Permiso::Ejecutar, "run"},
     {Permiso::Red, "net"},
     {Permiso::Base, "db"},
+    {Permiso::Navegador, "browser"},
 };
 
 }  // namespace
@@ -119,10 +120,141 @@ const QList<DefinicionVerbo>& catalogoDeVerbos() {
         {"db_query", "db_consulta", Permiso::Base, 1, 3},
         {"db_schema", "db_esquema", Permiso::Base, 1, 2},
 
+        // ── el caso y el paso — sin permiso ──────────────────────────────
+        //
+        // Estos no tocan nada de fuera: llevan la cuenta de lo que la macro
+        // dice de si misma. Pedir permiso para declarar un caso de prueba
+        // seria pedir permiso para escribir un comentario.
+        //
+        // `step_start` y `step_end` **no se escriben a mano**: los pone el
+        // intérprete alrededor de la función que envuelve `step`, que es de
+        // donde salen el tiempo, la captura y que un paso que falla no tumbe
+        // el resto (`Docs/LemonPie.md` §4).
+        {"case", "caso", Permiso::Ninguno, 1, 1},
+        {"step_start", "paso_empieza", Permiso::Ninguno, 1, 2},
+        {"step_end", "paso_acaba", Permiso::Ninguno, 0, 1},
+        {"expected", "esperado", Permiso::Ninguno, 1, 1},
+        {"actual", "real", Permiso::Ninguno, 1, 1},
+        {"selectors", "selectores", Permiso::Ninguno, 1, 1},
+
+        // ── las aserciones — sin permiso ─────────────────────────────────
+        //
+        // Comparar no toca nada. Lo que dejan escrito al fallar es lo que hace
+        // que un reporte se pueda leer sin reproducir a mano.
+        {"assert_equal", "afirmar_igual", Permiso::Ninguno, 2, 3},
+        {"assert_true", "afirmar_cierto", Permiso::Ninguno, 1, 2},
+        {"assert_contains", "afirmar_contiene", Permiso::Ninguno, 2, 3},
+        {"assert_match", "afirmar_casa", Permiso::Ninguno, 2, 3},
+        {"assert_rows", "afirmar_filas", Permiso::Ninguno, 2, 3},
+        {"assert_visible", "afirmar_se_ve", Permiso::Navegador, 1, 2},
+        {"assert_options", "afirmar_opciones", Permiso::Navegador, 2, 3},
+        {"assert_selected", "afirmar_elegido", Permiso::Navegador, 2, 3},
+
+        // ── la evidencia ─────────────────────────────────────────────────
+        //
+        // Cada una lleva **el permiso de lo que hace**, no el de adjuntar.
+        // `evidence.query` consulta una base y por eso pide `db`; `evidence.shot`
+        // mira la pantalla del navegador y por eso pide `browser`. Darles a
+        // todas el mismo permiso convertiria adjuntar una nota en una puerta a
+        // la base de datos.
+        {"evidence_note", "evidencia_nota", Permiso::Ninguno, 1, 1},
+        {"evidence_table", "evidencia_tabla", Permiso::Ninguno, 1, 2},
+        {"evidence_json", "evidencia_json", Permiso::Ninguno, 1, 2},
+        {"evidence_file", "evidencia_archivo", Permiso::Leer, 1, 2},
+        {"evidence_query", "evidencia_consulta", Permiso::Base, 2, 3},
+        {"evidence_shot", "evidencia_captura", Permiso::Navegador, 0, 1},
+
+        // ── el navegador — permiso: browser ──────────────────────────────
+        //
+        // Los verbos de `Docs/LemonPie.md` §8. Todos con el mismo permiso, y
+        // ese permiso lleva ademas su lista de sitios: tenerlo no basta para
+        // llegar a ningun lado.
+
+        // Navegar
+        {"web_go", "web_ir", Permiso::Navegador, 1, 1},
+        {"web_back", "web_atras", Permiso::Navegador, 0, 0},
+        {"web_forward", "web_adelante", Permiso::Navegador, 0, 0},
+        {"web_reload", "web_recargar", Permiso::Navegador, 0, 0},
+        {"web_url", "web_direccion", Permiso::Navegador, 0, 0},
+        {"web_title", "web_titulo", Permiso::Navegador, 0, 0},
+
+        // Esperar. **A una condicion, nunca durmiendo**: una suite con esperas
+        // fijas falla en la maquina de otro.
+        {"web_wait", "web_esperar", Permiso::Navegador, 1, 2},
+        {"web_wait_gone", "web_esperar_que_se_vaya", Permiso::Navegador, 1, 2},
+        {"web_wait_url", "web_esperar_direccion", Permiso::Navegador, 1, 2},
+        {"web_wait_idle", "web_esperar_quieta", Permiso::Navegador, 0, 1},
+
+        // Actuar
+        {"web_click", "web_clic", Permiso::Navegador, 1, 2},
+        {"web_double_click", "web_clic_doble", Permiso::Navegador, 1, 2},
+        {"web_right_click", "web_clic_derecho", Permiso::Navegador, 1, 2},
+        {"web_hover", "web_encima", Permiso::Navegador, 1, 2},
+        {"web_type", "web_escribir", Permiso::Navegador, 2, 3},
+        {"web_clear", "web_limpiar", Permiso::Navegador, 1, 2},
+        {"web_key", "web_tecla", Permiso::Navegador, 1, 1},
+        {"web_check", "web_marcar", Permiso::Navegador, 1, 3},
+
+        // Desplegables. Las tres formas de elegir no son intercambiables y por
+        // eso son tres verbos y no uno con una opcion.
+        {"web_select", "web_elegir", Permiso::Navegador, 2, 3},
+        {"web_select_text", "web_elegir_texto", Permiso::Navegador, 2, 3},
+        {"web_select_index", "web_elegir_posicion", Permiso::Navegador, 2, 3},
+        {"web_select_many", "web_elegir_varios", Permiso::Navegador, 2, 3},
+        {"web_deselect", "web_desElegir", Permiso::Navegador, 2, 3},
+        {"web_options", "web_opciones", Permiso::Navegador, 1, 2},
+        {"web_selected", "web_elegido", Permiso::Navegador, 1, 2},
+
+        // Desplazar
+        {"web_scroll_to", "web_desplazar_a", Permiso::Navegador, 1, 2},
+        {"web_scroll_by", "web_desplazar", Permiso::Navegador, 2, 2},
+        {"web_scroll_end", "web_desplazar_al_final", Permiso::Navegador, 0, 0},
+
+        // Leer
+        {"web_text", "web_texto", Permiso::Navegador, 1, 2},
+        {"web_value", "web_valor", Permiso::Navegador, 1, 2},
+        {"web_attr", "web_atributo", Permiso::Navegador, 2, 3},
+        {"web_count", "web_cuantos", Permiso::Navegador, 1, 2},
+        {"web_exists", "web_existe", Permiso::Navegador, 1, 2},
+        {"web_visible", "web_se_ve", Permiso::Navegador, 1, 2},
+        {"web_all_text", "web_todos_los_textos", Permiso::Navegador, 1, 2},
+
+        // La salida de emergencia, como `run` en las macros. No lleva permiso
+        // aparte —ya se esta dentro del navegador— pero lo que hace **queda en
+        // el reporte**, para que se vea que se hizo fuera del vocabulario.
+        {"web_eval", "web_evaluar", Permiso::Navegador, 1, 1},
+
+        // Estado del navegador. Inyectar una cookie de sesion es lo que permite
+        // saltarse el login en los otros veinte casos.
+        {"web_cookie_set", "web_cookie_poner", Permiso::Navegador, 2, 3},
+        {"web_cookie_get", "web_cookie_leer", Permiso::Navegador, 1, 1},
+        {"web_cookie_clear", "web_cookie_borrar", Permiso::Navegador, 0, 0},
+        {"web_storage_set", "web_guardar", Permiso::Navegador, 2, 2},
+        {"web_storage_get", "web_leer_guardado", Permiso::Navegador, 1, 1},
+        {"web_storage_clear", "web_borrar_guardado", Permiso::Navegador, 0, 0},
+        {"web_header", "web_cabecera", Permiso::Navegador, 2, 2},
+        {"web_viewport", "web_ventana", Permiso::Navegador, 2, 2},
+
+        // Marcos y dialogos
+        {"web_frame", "web_marco", Permiso::Navegador, 1, 1},
+        {"web_frame_main", "web_marco_principal", Permiso::Navegador, 0, 0},
+        {"web_dialog", "web_dialogo", Permiso::Navegador, 1, 2},
+
+        // Capturar
+        {"web_shot", "web_captura", Permiso::Navegador, 0, 1},
+        {"web_shot_full", "web_captura_entera", Permiso::Navegador, 0, 1},
+        {"web_shot_element", "web_captura_de", Permiso::Navegador, 1, 2},
+        {"web_pdf", "web_pdf_de_la_pagina", Permiso::Navegador, 0, 1},
+
         {"add_favorite", "anadir_favorito", Permiso::Favoritos, 1, 2},
         {"remove_favorite", "quitar_favorito", Permiso::Favoritos, 1, 1},
     };
     return c;
+}
+
+const QList<QByteArray>& familiasDeVerbos() {
+    static const QList<QByteArray> f = {"api", "db", "web", "evidence"};
+    return f;
 }
 
 const DefinicionVerbo* buscarVerbo(const QString& nombre) {

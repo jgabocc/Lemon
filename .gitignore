@@ -16,3 +16,9 @@ pruebas/ui/casos/*.json
 pruebas/ui/casos/*.lemonapi
 pruebas/ui/casos/para-mover.lemontxt
 pruebas/ui/casos/llevado/
+
+# El navegador embutido de Lemon Pie: 150 MB que cambian con cada version.
+# Va la procedencia (third_party/chromium/PROCEDENCIA.md), no los binarios.
+third_party/chromium/*
+!third_party/chromium/PROCEDENCIA.md
+!third_party/chromium/traer.ps1

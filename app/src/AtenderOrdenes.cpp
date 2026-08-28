@@ -3,6 +3,7 @@
 // Cada orden del catálogo se atiende aquí, sobre las mismas piezas que usa la
 // ventana: el mismo índice, el mismo buscador, las mismas preferencias. Por eso
 // `lemon search` y escribir en la ventana dan exactamente lo mismo.
+#include <QApplication>
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QContextMenuEvent>
@@ -29,6 +30,9 @@
 #include "Acciones.h"
 #include "AplicacionLemon.h"
 
+#include "lemon/FlujosGuardados.h"
+#include "lemon/Respuestas.h"
+#include "lemon/EjecutorDeFlujo.h"
 #include "OrdenesDeApi.h"
 #include "OrdenesDelBanco.h"
 #include "Preguntar.h"
@@ -146,6 +150,8 @@ Respuesta AplicacionLemon::atenderOrden(const Peticion& orden) {
         ensenarLoDeLaApi(orden, r);
         return r;
     }
+
+    if (que == QLatin1String("flow")) return atenderFlujos(orden);
 
     // El banco: los modulos que no piden ventana valen igual desde aqui, y
     // los que la piden **solo** desde aqui.
@@ -704,8 +710,9 @@ Respuesta AplicacionLemon::atenderPortapapeles(const Peticion& orden) {
     }
     if (que == QLatin1String("pin") || que == QLatin1String("unpin")) {
         m_portapapeles.fijar(c->id, que == QLatin1String("pin"));
-        return Respuesta::ok(que == QLatin1String("pin") ? QStringLiteral("Fijado.")
-                                                         : QStringLiteral("Suelto."));
+        // Del catalogo: escritas aqui, el Lemon en ingles las decia en espanol.
+        return Respuesta::ok(que == QLatin1String("pin") ? T(Txt::clip_fijado)
+                                                         : T(Txt::clip_suelto));
     }
     if (que == QLatin1String("remove")) {
         m_portapapeles.quitar(c->id);
@@ -1578,9 +1585,25 @@ Respuesta AplicacionLemon::atenderPruebas(const Peticion& orden) {
                 return true;
             }
             if (verbo == QLatin1String("clipboard")) {
-                // El portapapeles se abre con un atajo global, y un atajo global
-                // no se puede inyectar en un widget: lo atiende Windows. Sin
-                // este verbo el quinto modo de la ventana no se podria probar.
+                // ── con texto detras, **se copia** ───────────────────
+                //
+                // El valor se ignoraba, asi que no habia forma de meter nada en
+                // la cola desde un caso: el quinto modo solo se podia abrir
+                // vacio, y una captura suya salia diciendo «no has copiado nada
+                // todavia».
+                //
+                // Se copia por el portapapeles del sistema a proposito, que es
+                // por donde llega de verdad: el vigilante lo recoge por el mismo
+                // camino, con sus patrones y sus reglas, y no por una puerta de
+                // atras que se saltaria justo lo que hay que probar.
+                if (!valor.trimmed().isEmpty()) {
+                    QApplication::clipboard()->setText(valor);
+                    return true;
+                }
+
+                // Sin texto, se abre. Un atajo global no se puede inyectar en un
+                // widget —lo atiende Windows—, y sin este verbo el quinto modo de
+                // la ventana no se podria probar.
                 abrirElPortapapeles();
                 return true;
             }
@@ -1756,6 +1779,249 @@ Respuesta AplicacionLemon::atenderUnPaso(const Peticion& orden) {
     return Respuesta::ok(porque, datos);
 }
 
+
+// ── los flujos ──────────────────────────────────────────────────────────────
+//
+// Encadenar una consulta, una peticion y una macro. Quien decide el orden y
+// quien sustituye los `{{paso.campo}}` es `EjecutorDeFlujo`, que no tiene
+// manos; aqui se le dan: **las mismas puertas que usa todo lo demas**.
+//
+// Eso no es una preferencia de estilo. Dentro de `OrdenesDeBase` estan lo de
+// solo lectura, lo del `DELETE` sin `WHERE` y lo de tener que escribir el
+// nombre del entorno contra produccion; dentro de `OrdenesDeApi`, la credencial
+// que se resuelve fuera y la pregunta antes de lo que cambia cosas. Un flujo
+// que llamara por su cuenta seria un camino que se salta todo eso, y un camino
+// que se salta las reglas es la puerta por la que un dia sale un `DELETE`
+// contra el sitio donde estan los clientes.
+Respuesta AplicacionLemon::atenderFlujos(const Peticion& orden) {
+    const QString que = orden.argumentos.value(0);
+    const QString cual = orden.argumentos.value(1);
+
+    if (que == QLatin1String("list")) {
+        const QList<Flujo> todos = FlujosGuardados::todos();
+        if (todos.isEmpty())
+            return Respuesta::ok(T(Txt::flujo_ningunoGuardado), QJsonArray());
+
+        QJsonArray lista;
+        QString texto;
+        for (const Flujo& f : todos) {
+            QJsonObject o;
+            o.insert(QStringLiteral("name"), f.nombre);
+            o.insert(QStringLiteral("steps"), int(f.pasos.size()));
+            lista.append(o);
+            texto += QStringLiteral("%1  %2\n")
+                         .arg(f.nombre)
+                         .arg(F(Txt::flujo_cuantosPasos, int(f.pasos.size()))
+                                  .con(QStringLiteral("n"), int(f.pasos.size())));
+        }
+        return Respuesta::ok(texto.trimmed(), lista);
+    }
+
+    if (cual.isEmpty())
+        return Respuesta::error(
+            F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                                  QStringLiteral("lemon flow run <name>")),
+            salida::malEscrito);
+
+    const Flujo suyo = FlujosGuardados::porNombre(cual);
+    if (suyo.nombre.isEmpty())
+        return Respuesta::error(
+            F(Txt::flujo_noHayEse).con(QStringLiteral("cual"), cual),
+            salida::noEsta);
+
+    // ── enseñarlo sin tocar nada ────────────────────────────────────────
+    //
+    // **El plan se puede mirar antes.** Es lo primero que quiere ver quien
+    // hereda un flujo de otro: en que orden va a pasar todo, y contra que.
+    if (que == QLatin1String("show")) {
+        const QString mal = FlujosGuardados::queLeFalta(suyo);
+        QJsonArray pasos;
+        QString texto;
+        int n = 0;
+        for (const QString& nombre : EjecutorDeFlujo::plan(suyo)) {
+            for (const PasoDelFlujo& p : suyo.pasos) {
+                if (p.nombre != nombre) continue;
+                QJsonObject o;
+                o.insert(QStringLiteral("name"), p.nombre);
+                o.insert(QStringLiteral("what"), EjecutorDeFlujo::resumirElPaso(p));
+                pasos.append(o);
+                texto += QStringLiteral("%1. %2  %3\n")
+                             .arg(++n)
+                             .arg(p.nombre, EjecutorDeFlujo::resumirElPaso(p));
+                break;
+            }
+        }
+        QJsonObject datos;
+        datos.insert(QStringLiteral("name"), suyo.nombre);
+        datos.insert(QStringLiteral("steps"), pasos);
+        if (!mal.isEmpty()) {
+            datos.insert(QStringLiteral("why"), mal);
+            return Respuesta::error(mal, salida::fallo);
+        }
+        return Respuesta::ok(texto.trimmed(), datos);
+    }
+
+    if (que != QLatin1String("run"))
+        return Respuesta::error(
+            F(Txt::cli_seUsa).con(QStringLiteral("como"),
+                                  QStringLiteral("lemon flow list | show | run")),
+            salida::malEscrito);
+
+    // ── correrlo ────────────────────────────────────────────────────────
+    //
+    // La pregunta se hace **una vez por paso y con los valores ya puestos**:
+    // enseñar `{{auth.token}}` y preguntar si se manda es no preguntar nada.
+    //
+    // Sin ventana no hay a quien preguntarle, asi que hace falta `--yes` por
+    // escrito. Callar y disparar seria lo peor de los dos mundos.
+    const bool hayVentana = m_ventana && m_ventana->isVisible();
+    const bool dijoQueSi = orden.tiene(QStringLiteral("yes"));
+
+    EjecutorDeFlujo::Preguntar preguntar;
+    if (!dijoQueSi) {
+        if (!hayVentana)
+            return Respuesta::error(
+                F(Txt::flujo_hayQueDecirQueSi).con(QStringLiteral("cual"), suyo.nombre),
+                salida::fallo);
+        preguntar = [this](const PasoDelFlujo&, const QString& resumen) {
+            return preguntarAntesDeDisparar(resumen);
+        };
+    }
+
+    const LoQuePasoEnElFlujo hecho = EjecutorDeFlujo::correr(
+        suyo,
+        [this](const PasoDelFlujo& paso, LoQueDioUnPaso* dio, QString* porque,
+               QString* resumen) { return hacerUnPasoDelFlujo(paso, dio, porque, resumen); },
+        preguntar);
+
+    QJsonArray pasos;
+    QString texto;
+    for (const LoQuePasoEnUnPaso& p : hecho.pasos) {
+        QJsonObject o;
+        o.insert(QStringLiteral("name"), p.nombre);
+        o.insert(QStringLiteral("run"), p.hecho);
+        o.insert(QStringLiteral("ok"), p.bien);
+        o.insert(QStringLiteral("ms"), p.ms);
+        if (!p.porque.isEmpty()) o.insert(QStringLiteral("why"), p.porque);
+        if (!p.resumen.isEmpty()) o.insert(QStringLiteral("what"), p.resumen);
+        pasos.append(o);
+
+        // Y en texto, uno por linea con su marca: lo que se lee de un vistazo es
+        // hasta donde llego, no cuantos fallaron.
+        const QString marca = !p.hecho ? QStringLiteral("\u00b7")
+                              : p.bien ? QStringLiteral("\u2713")
+                                       : QStringLiteral("\u2717");
+        texto += QStringLiteral("%1 %2").arg(marca, p.nombre);
+        if (p.hecho && p.bien && !p.resumen.isEmpty())
+            texto += QStringLiteral("  ") + p.resumen;
+        if (!p.porque.isEmpty()) texto += QStringLiteral("  ") + p.porque;
+        texto += QStringLiteral("\n");
+    }
+
+    QJsonObject datos;
+    datos.insert(QStringLiteral("name"), suyo.nombre);
+    datos.insert(QStringLiteral("ok"), hecho.bien);
+    datos.insert(QStringLiteral("steps"), pasos);
+    if (!hecho.porque.isEmpty()) datos.insert(QStringLiteral("why"), hecho.porque);
+
+    if (!hecho.bien) {
+        if (!hecho.porque.isEmpty()) texto += hecho.porque;
+        return Respuesta{salida::fallo, texto.trimmed(), datos};
+    }
+    return Respuesta::ok(texto.trimmed(), datos);
+}
+
+// Un paso, por la puerta que le toca.
+bool AplicacionLemon::hacerUnPasoDelFlujo(const PasoDelFlujo& paso,
+                                          LoQueDioUnPaso* dio, QString* porque,
+                                          QString* resumen) {
+    dio->clase = paso.clase;
+
+    if (paso.clase == ClaseDePaso::Consulta) {
+        Peticion p;
+        p.nombre = QStringLiteral("db");
+        p.argumentos = {QStringLiteral("query"), paso.conexion, paso.cual};
+        m_cortarLaConsulta = false;
+        const Respuesta r =
+            OrdenesDeBase::atender(p, [this] { return m_cortarLaConsulta; });
+        m_cortarLaConsulta = false;
+        if (!r.bien()) {
+            *porque = r.texto;
+            return false;
+        }
+
+        const QJsonObject datos = r.datos.toObject();
+        for (const QJsonValue& v : datos.value(QStringLiteral("columns")).toArray())
+            dio->columnas.append(v.toString());
+        for (const QJsonValue& v : datos.value(QStringLiteral("rows")).toArray()) {
+            QStringList fila;
+            for (const QJsonValue& celda : v.toArray())
+                fila.append(celda.isString() ? celda.toString()
+                                             : QString::fromUtf8(QJsonDocument::
+                                                   fromVariant(celda.toVariant())
+                                                       .toJson(QJsonDocument::Compact))
+                                                   .trimmed());
+            dio->filas.append(fila);
+        }
+        *resumen = F(Txt::flujo_cuantasFilas, int(dio->filas.size()))
+                       .con(QStringLiteral("n"), int(dio->filas.size()));
+        return true;
+    }
+
+    if (paso.clase == ClaseDePaso::Peticion) {
+        Peticion p;
+        p.nombre = QStringLiteral("api");
+        p.argumentos = {QStringLiteral("run"), paso.cual};
+        // Lo que el paso mete va como opciones de la orden: `--env`, `--timeout`.
+        for (auto it = paso.valores.constBegin(); it != paso.valores.constEnd(); ++it)
+            p.opciones.insert(it.key(), it.value());
+        // Dentro de un flujo ya se pregunto una vez, arriba, con el resumen
+        // entero. Volver a preguntar aqui seria el mismo gesto dos veces.
+        p.opciones.insert(QStringLiteral("yes"), QString());
+
+        m_cortarLaConsulta = false;
+        const Respuesta r =
+            OrdenesDeApi::atender(p, [this] { return m_cortarLaConsulta; });
+        m_cortarLaConsulta = false;
+        if (!r.bien()) {
+            *porque = r.texto;
+            return false;
+        }
+        const QJsonObject datos = r.datos.toObject();
+        dio->json = datos.contains(QStringLiteral("json"))
+                        ? datos.value(QStringLiteral("json"))
+                        : QJsonValue(datos);
+        *resumen = r.texto;
+        return true;
+    }
+
+    // Y una macro, por la puerta de las macros.
+    //
+    // Lo que el paso mete le llega **como argumentos**, en `lemon.input`. Sin
+    // esto una macro no podia ser un paso de verdad: podia correr, pero no
+    // recibir lo que traia el paso de antes, que es justo lo que encadena.
+    Peticion p;
+    p.nombre = QStringLiteral("macro");
+    p.argumentos = {QStringLiteral("run"), paso.cual};
+    if (!paso.valores.isEmpty()) {
+        QJsonObject entrada;
+        for (auto it = paso.valores.constBegin(); it != paso.valores.constEnd(); ++it)
+            entrada.insert(it.key(), it.value());
+        p.opciones.insert(
+            QStringLiteral("input"),
+            QString::fromUtf8(QJsonDocument(entrada).toJson(QJsonDocument::Compact)));
+    }
+    const Respuesta r = atenderMacros(p);
+    if (!r.bien()) {
+        *porque = r.texto;
+        return false;
+    }
+    dio->json = r.datos.isNull() || r.datos.isUndefined() ? QJsonValue(r.texto)
+                                                          : r.datos;
+    *resumen = r.texto;
+    return true;
+}
+
 // Lo que trae una consulta, en la lista de siempre.
 //
 // **El arbol es la lista.** Una fila por fila, columnas dentro, y Enter abre el
@@ -1763,7 +2029,13 @@ Respuesta AplicacionLemon::atenderUnPaso(const Peticion& orden) {
 // cierra y corta lo que estuviera corriendo.
 void AplicacionLemon::ensenarLoDeLaBase(const Peticion& orden,
                                         const Respuesta& r) {
-    if (!m_ventana || !m_ventana->isVisible()) return;
+    // **Con la ventana cerrada tambien se ensena.**
+    //
+    // Antes se salia por aqui, y la respuesta se perdia en silencio: quien
+    // lanzo la consulta y cerro la ventana mientras corria no la veia nunca,
+    // y tenia que volver a preguntar sin saber por que. El arbol abre la
+    // ventana el solo, que es lo que ya hace un mensaje de una macro.
+    if (!m_ventana) return;
     if (!r.bien()) return;
 
     const QString que = orden.argumentos.value(0);
@@ -1827,9 +2099,15 @@ void AplicacionLemon::ensenarLoDeLaBase(const Peticion& orden,
         filas.append(fila);
     }
 
-    QJsonObject raiz;
-    raiz.insert(QStringLiteral("rows"), filas);
-    m_ventana->ensenarElArbol(raiz, r.texto.section(QLatin1Char('\n'), -1));
+    // ── las filas, sin envoltorio ───────────────────
+    //
+    // Antes esto iba dentro de un objeto con una clave `rows`, y el arbol lo
+    // enseñaba tal cual: para ver un valor habia que abrir «1 field», luego
+    // «rows», luego «[0] 3 fields», y solo entonces salian las columnas. Tres
+    // niveles de nada delante de lo unico que se venia a mirar.
+    //
+    // Las filas **son** la respuesta: van en la raiz.
+    m_ventana->ensenarElArbol(filas, r.texto.section(QLatin1Char('\n'), -1));
 }
 
 // La pregunta antes de disparar algo que cambia cosas.
@@ -1858,7 +2136,13 @@ bool AplicacionLemon::preguntarAntesDeDisparar(const QString& resumen) {
 
 // Lo que contesto una peticion, en la lista de siempre.
 void AplicacionLemon::ensenarLoDeLaApi(const Peticion& orden, const Respuesta& r) {
-    if (!m_ventana || !m_ventana->isVisible()) return;
+    // **Con la ventana cerrada tambien se ensena.**
+    //
+    // Antes se salia por aqui, y la respuesta se perdia en silencio: quien
+    // lanzo la consulta y cerro la ventana mientras corria no la veia nunca,
+    // y tenia que volver a preguntar sin saber por que. El arbol abre la
+    // ventana el solo, que es lo que ya hace un mensaje de una macro.
+    if (!m_ventana) return;
     if (orden.argumentos.value(0) != QLatin1String("run")) return;
 
     const QJsonObject datos = r.datos.toObject();
@@ -1958,10 +2242,12 @@ Respuesta AplicacionLemon::atenderIndice(const Peticion& orden) {
             datos.insert(QStringLiteral("seconds"),
                          static_cast<double>(m_ultimoProgreso.msTranscurridos / 1000));
             return Respuesta::ok(
-                QStringLiteral("Revisando %1 · %2 elementos hasta ahora")
-                    .arg(m_ultimoProgreso.volumen.isEmpty()
-                             ? QStringLiteral("el equipo")
-                             : m_ultimoProgreso.volumen,
+                F(Txt::indice_revisando)
+                    .con(QStringLiteral("donde"),
+                         m_ultimoProgreso.volumen.isEmpty()
+                             ? T(Txt::indice_elEquipo)
+                             : m_ultimoProgreso.volumen)
+                    .con(QStringLiteral("n"),
                          comoNumero(m_ultimoProgreso.guardados)),
                 datos);
         }
@@ -2146,8 +2432,8 @@ Respuesta AplicacionLemon::atenderComandos(const Peticion& orden) {
 
     QEventLoop espera;
     const auto c1 = connect(m_puente.get(), &PuentePowerShell::linea, &espera,
-                            [&](qint64, Flujo f, const QString& t) {
-                                if (f == Flujo::Depuracion) return;
+                            [&](qint64, Corriente f, const QString& t) {
+                                if (f == Corriente::Depuracion) return;
                                 lineas.append(t);
                             });
     const auto c2 = connect(m_puente.get(), &PuentePowerShell::termino, &espera,
@@ -2248,7 +2534,8 @@ void AplicacionLemon::establecerPermisosDeLaMacro(const QSet<Permiso>& cuales) {
     m_permisosDeLaMacro = cuales;
 }
 
-bool AplicacionLemon::asegurarLosPermisos(const QString& fuente, QString* porque) {
+bool AplicacionLemon::asegurarLosPermisos(const QString& fuente, QString* porque,
+                                          const QString& comoSeLlama) {
     const LoQuePide pide = loQuePideLaMacro(fuente);
 
     // **Un permiso mal escrito no pasa por «no lo tiene».** Eso convertiria una
@@ -2291,7 +2578,14 @@ bool AplicacionLemon::asegurarLosPermisos(const QString& fuente, QString* porque
 
     // `run` y `net` **nunca se conceden en silencio**, ni siquiera al reeditar
     // (§6). Hoy no hay verbo que los use, pero la pantalla ya los trata aparte.
-    if (!preguntarPorLosPermisos(cual, pide.permisos)) {
+    // **Se pregunta por su nombre, se guarda por su huella.**
+    //
+    // La huella es lo que hace que editar la macro vuelva a preguntar: es su
+    // identidad de verdad. Pero enseñarla en la pantalla que concede convierte
+    // la pregunta en un formulario sin sentido —«6dffdc67ece8abba quiere copiar
+    // al portapapeles»—, y quien no sabe qué le están preguntando dice que no.
+    if (!preguntarPorLosPermisos(comoSeLlama.isEmpty() ? cual : comoSeLlama,
+                                 pide.permisos)) {
         *porque = T(Txt::macro_sinPermisos);
         m_permisosDeLaMacro.clear();
         return false;
@@ -2372,6 +2666,51 @@ bool AplicacionLemon::preguntarDesdeLaMacro(const QString& verbo,
     // parecidos en la superficie se pagan cada vez que alguien la lee.
     const QString pregunta = args.value(QStringLiteral("1")).toString();
     const QJsonValue opciones = args.value(QStringLiteral("2"));
+
+    // ── y de qué clase se pide ──────────────────────────────────────────
+    //
+    // `lemon.ask("Cuantos dolares?", { type = "number" })`. Sin esto, todo lo
+    // que se preguntaba volvia como texto y cada macro tenia que comprobarlo:
+    // la primera lo hace, la segunda se olvida, y la cuenta se hace con basura
+    // sin que nadie se entere.
+    //
+    // Las opciones tambien pueden venir dentro —`{ options = {...} }`— porque
+    // es lo que uno escribe cuando ya ha escrito `type` una vez.
+    if (opciones.isObject()) {
+        const QJsonObject como = opciones.toObject();
+        const ClaseDeRespuesta clase =
+            claseDesdeNombre(como.value(QStringLiteral("type")).toString());
+
+        const QJsonArray suyas = como.value(QStringLiteral("options")).toArray();
+        if (!suyas.isEmpty()) {
+            QStringList cuales;
+            for (const QJsonValue& v : suyas) cuales.append(v.toString());
+            const QString r =
+                m_ventana->preguntarConAcciones(pregunta, cuales, cuales.last());
+            if (r.isEmpty()) return false;
+            *elegido = r;
+            return true;
+        }
+
+        // Un si o un no **no se escribe**: se elige. Pedirle a alguien que
+        // teclee «true» es pedirle que escriba bien una palabra que no es suya.
+        if (clase == ClaseDeRespuesta::SiONo) {
+            const QString r = m_ventana->preguntarConAcciones(
+                pregunta, {T(Txt::pedir_si), T(Txt::pedir_no)}, T(Txt::pedir_no));
+            if (r.isEmpty()) return false;
+            *elegido = r == T(Txt::pedir_si) ? QStringLiteral("true")
+                                             : QStringLiteral("false");
+            return true;
+        }
+
+        QString escrito;
+        if (!m_ventana->preguntarPorTexto(
+                pregunta, &escrito,
+                como.value(QStringLiteral("default")).toVariant().toString(), clase))
+            return false;
+        *elegido = escrito;
+        return true;
+    }
 
     if (opciones.isArray() && !opciones.toArray().isEmpty()) {
         QStringList cuales;
@@ -2571,7 +2910,7 @@ Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
     // Si se preguntara despues, la macro ya estaria corriendo cuando se le dice
     // que no, y habria hecho lo que hiciera antes del primer verbo.
     QString sinPermisos;
-    if (!asegurarLosPermisos(fuente, &sinPermisos)) {
+    if (!asegurarLosPermisos(fuente, &sinPermisos, orden.argumentos.value(1))) {
         decirEnLaVentana(sinPermisos);
         return Respuesta::error(sinPermisos, salida::fallo);
     }
@@ -2625,7 +2964,12 @@ Respuesta AplicacionLemon::atenderMacros(const Peticion& orden) {
                                 porque = t; acabo = true; espera.quit();
                             });
 
-    if (!m_macro->correr(fuente)) {
+    // Lo que le den de fuera. Lo llena un flujo: el paso de antes deja un
+    // valor, se sustituye, y la macro se lo encuentra en `lemon.input`.
+    const QJsonObject entrada =
+        QJsonDocument::fromJson(orden.valor(QStringLiteral("input")).toUtf8()).object();
+
+    if (!m_macro->correr(fuente, entrada)) {
         disconnect(c1); disconnect(c2); disconnect(c3); disconnect(c4); disconnect(c5);
         return Respuesta::error(T(Txt::macro_noArranco), salida::fallo);
     }
@@ -2734,7 +3078,7 @@ Respuesta AplicacionLemon::atenderConfiguracion(const Peticion& orden) {
             texto += QStringLiteral("%1  %2\n")
                          .arg(c, -masLargo)
                          .arg(v.typeId() == QMetaType::Bool
-                                  ? (v.toBool() ? QStringLiteral("sí") : QStringLiteral("no"))
+                                  ? (v.toBool() ? T(Txt::cli_si) : T(Txt::cli_no))
                                   : v.toString());
         }
         return Respuesta::ok(texto.trimmed(), datos);
@@ -2751,7 +3095,7 @@ Respuesta AplicacionLemon::atenderConfiguracion(const Peticion& orden) {
             return Respuesta::error(F(Txt::cli_noEsPreferencia).con(QStringLiteral("que"), clave),
                                     salida::noEsta);
         return Respuesta::ok(v.typeId() == QMetaType::Bool
-                                 ? (v.toBool() ? QStringLiteral("sí") : QStringLiteral("no"))
+                                 ? (v.toBool() ? T(Txt::cli_si) : T(Txt::cli_no))
                                  : v.toString(),
                              QJsonValue::fromVariant(v));
     }

@@ -13,6 +13,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QTimer>
 
 #include "lemon/PatronesReservados.h"
 
@@ -44,7 +45,9 @@ public:
     //
     // Solo para pruebas: en la ventana nadie espera, que es de lo que va esto.
     bool esperarAQueAcabe(int topeMs = 5000);
-    bool mirando() const { return m_mirando > 0; }
+    bool mirando() const {
+        return m_mirando > 0 || (m_espera && m_espera->isActive());
+    }
 
     // Los patrones que no deben entrar a la cola. **Se evalúan en memoria y
     // antes de encolar**: lo que se bloquea no llega a ninguna estructura de
@@ -89,6 +92,26 @@ private slots:
     void alCambiarElPortapapeles();
 
 private:
+    // Lo que se hace de verdad cuando el portapapeles cambió, un rato después.
+    void mirarLoCopiado();
+
+    // ── por qué un rato después ─────────────────────────────────────────
+    //
+    // **El portapapeles de Windows es de uno a la vez.** Quien lo lee lo abre, y
+    // mientras lo tiene abierto nadie más puede escribir en él: al que lo
+    // intenta le falla y no le dice nada. Eso es lo que rompía el «Copiar ruta»
+    // del menú del botón derecho de otros programas mientras Lemon estaba
+    // abierto.
+    //
+    // Y el aviso de que cambió llega **en el peor momento**: cuando quien acaba
+    // de copiar todavía puede estar terminando. Abrirlo justo ahí es pelearse
+    // con él por algo que se puede mirar medio segundo después igual de bien.
+    //
+    // Así que se espera un poco y se mira una sola vez. Si en ese rato llegan
+    // tres copias más —lo normal al arrastrar con el ratón— la espera se reinicia
+    // y se mira solo la última, que es la que está puesta.
+    QTimer* m_espera = nullptr;
+
     Portapapeles& m_donde;
     QString m_loNuestro;
     bool m_enMarcha = false;

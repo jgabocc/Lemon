@@ -197,4 +197,104 @@ QString ArbolDeDatos::comoTexto(int n) const {
     return fuera;
 }
 
+// ── dónde están las filas ───────────────────────────────────────────────────
+//
+// El árbol siempre lleva un nodo de más arriba del todo: el arreglo, o el
+// objeto, del que cuelga lo demás. Así que las filas no están siempre en el
+// nivel cero, y buscarlas ahí a pelo sale mal en cuanto cambia el envoltorio.
+//
+// Se buscan por lo que son: **el primer nodo cuyos hijos son todos hojas**. Eso
+// es una fila —columnas con su valor y nada más colgando— venga envuelta en lo
+// que venga.
+int ArbolDeDatos::nivelDeLasFilas() const {
+    for (int i = 0; i < m_todos.size(); ++i) {
+        const Nodo& n = m_todos.at(i);
+        if (!n.tieneHijos) continue;
+
+        int cuantos = 0;
+        bool todosHojas = true;
+        for (int j = i + 1; j < m_todos.size() && m_todos.at(j).nivel > n.nivel; ++j) {
+            if (m_todos.at(j).nivel != n.nivel + 1 || m_todos.at(j).tieneHijos) {
+                todosHojas = false;
+                break;
+            }
+            ++cuantos;
+        }
+        if (todosHojas && cuantos > 0) return n.nivel;
+    }
+    return -1;
+}
+
+// Las columnas de la fila que empieza en `i`, en orden.
+QStringList ArbolDeDatos::columnasDe(int i) const {
+    QStringList suyas;
+    const int nivel = m_todos.at(i).nivel;
+    for (int j = i + 1; j < m_todos.size() && m_todos.at(j).nivel > nivel; ++j)
+        suyas.append(m_todos.at(j).clave);
+    return suyas;
+}
+
+// ── una tabla es un arreglo de filas con las mismas columnas ────────────────
+//
+// Se mira de verdad, no se supone: lo que trae una consulta lo es y lo que trae
+// una API casi nunca. Hace falta que todas las filas lleven los mismos nombres
+// dentro y que no haya nada colgando más hondo.
+bool ArbolDeDatos::esUnaTabla() const {
+    const int nivel = nivelDeLasFilas();
+    if (nivel < 0) return false;
+
+    QStringList columnas;
+    int filas = 0;
+    for (int i = 0; i < m_todos.size(); ++i) {
+        const Nodo& n = m_todos.at(i);
+        if (n.nivel > nivel + 1) return false;   // hay mas hondura
+        if (n.nivel != nivel) continue;
+        if (!n.tieneHijos) return false;         // una fila que no lo es
+
+        // Y las filas son **filas de un arreglo**, no campos de un objeto.
+        //
+        // Sin esto, un objeto con otro objeto dentro —la respuesta de una API,
+        // por ejemplo— pasaba por tabla de una fila y se copiaba con columnas y
+        // tabuladores. Una tabla de una fila que nadie pidio es peor que el
+        // texto de siempre: quien la pega en una hoja se encuentra una cabecera
+        // inventada.
+        if (!n.clave.startsWith(QLatin1Char('['))) return false;
+
+        ++filas;
+        const QStringList suyas = columnasDe(i);
+        if (columnas.isEmpty()) columnas = suyas;
+        else if (columnas != suyas) return false;
+    }
+    return filas > 0 && !columnas.isEmpty();
+}
+
+QString ArbolDeDatos::todoComoTexto() const {
+    if (m_todos.isEmpty()) return {};
+
+    if (esUnaTabla()) {
+        const int nivel = nivelDeLasFilas();
+        QStringList lineas;
+        for (int i = 0; i < m_todos.size(); ++i) {
+            if (m_todos.at(i).nivel != nivel) continue;
+            if (lineas.isEmpty())
+                lineas.append(columnasDe(i).join(QLatin1Char('\t')));
+
+            QStringList valores;
+            for (int j = i + 1; j < m_todos.size() && m_todos.at(j).nivel > nivel; ++j)
+                valores.append(m_todos.at(j).valor);
+            lineas.append(valores.join(QLatin1Char('\t')));
+        }
+        return lineas.join(QLatin1Char('\n')) + QStringLiteral("\n");
+    }
+
+    QString fuera;
+    for (const Nodo& n : m_todos) {
+        if (n.clave.isEmpty() && n.nivel == 0) continue;  // el envoltorio sin nombre
+        fuera += QString(n.nivel * 2, QLatin1Char(' ')) + n.clave;
+        if (!n.tieneHijos) fuera += QStringLiteral(": ") + n.valor;
+        fuera += QLatin1Char('\n');
+    }
+    return fuera;
+}
+
 }  // namespace lemon

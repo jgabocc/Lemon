@@ -5,64 +5,100 @@
 # existe. Estas las hace el mismo arnes que prueba la ventana, asi que si una
 # pieza cambia de nombre este caso se pone rojo y la captura se rehace.
 #
-# **Y la ventana se abre como se abre de verdad, con el atajo.** Lemon aparece
-# con una animacion -la barra crece, el panel baja y el contenido entra con su
-# opacidad- y retratarla en medio da una foto de la cascara vacia. El verbo de
-# captura espera a que este puesta; lo que hace falta aqui es que este abierta.
+# **Cada captura tiene que ensenar lo que dice su parrafo.** Una que ensena otra
+# cosa es peor que ninguna: quien lee se cree lo que ve, no lo que pone. Por eso
+# el nombre de cada archivo va pegado a la seccion de la ayuda que ilustra, y no
+# a lo que hubo que escribir para llegar hasta alli.
+#
+# Y la ventana se retrata quieta: Lemon aparece con una animacion y el verbo de
+# captura espera a que acabe. Lo que hace falta aqui es que este abierta.
 #
 # Corre en la pantalla que diga LEMON_MONITOR, para no aparecer encima de lo que
 # alguien este haciendo.
 
 name: Las capturas de la ayuda
 steps:
-  - state
   - assert: window visible
+  - pause: 1000
   - screenshot: wiki/capturas/barra.png
 
-  # ── buscando ────────────────────────────────────────────────────────────
+  # ── la base de mentira, para lo de SQL ──────────────────────────────────
   - order: db add ventas "sqlite:///%CASOS%/ayuda.db" --writable
   - order: db default ventas
   - order: db query ventas "CREATE TABLE IF NOT EXISTS clientes (id INTEGER PRIMARY KEY, nombre TEXT)"
   - order: db query ventas "DELETE FROM clientes WHERE id > 0"
   - order: db query ventas "INSERT INTO clientes (nombre) VALUES ('Ana'),('Beto')"
 
+  # ── buscando ────────────────────────────────────────────────────────────
   - seed: casos
   - type: "prueba"
   - wait: list/row[name="prueba.lemontxt"]
+  - pause: 1000
   - screenshot: wiki/capturas/buscando.png
 
   # ── comodines ───────────────────────────────────────────────────────────
   - type: "*.lemontxt"
-  - wait: list
+  - wait: list/row[name="prueba.lemontxt"]
+  - pause: 1000
   - screenshot: wiki/capturas/comodines.png
 
   # ── los prefijos, en el mensaje de nada encontrado ──────────────────────
   - type: "zzzzznohaynada"
   - wait: list
+  - pause: 1000
   - screenshot: wiki/capturas/prefijos.png
+
+  # ── los favoritos, con la barra vacia ───────────────────────────────────
+  #
+  # Marcado y con su nombre corto, que es de lo que habla esa parte de la ayuda.
+  # Antes ahi habia una captura de las macros con «/»: la seccion decia una cosa
+  # y la imagen ensenaba otra.
+  - order: fav add %CASOS%\casos\prueba.lemontxt
+  - order: fav alias %CASOS%\casos\prueba.lemontxt pru
+  - type: ""
+  - wait: list/row[name="prueba.lemontxt"]
+  - pause: 1000
+  - screenshot: wiki/capturas/favoritos.png
 
   # ── las macros, con su prefijo ──────────────────────────────────────────
   - permissions: allow
   - macro-save: saludo|hola|-- Decir hola\n-- requires: read, clipboard\nreturn "hola"
+  # Y la del ejemplo de la ayuda, **la misma que sale escrita alli**: la captura
+  # del editor tiene que ensenar lo que el parrafo acaba de pedir que escribas,
+  # no otra macro cualquiera.
+  - macro-save: fecha|fe|-- Copiar la fecha de hoy\n-- requires: clipboard\n\nlemon.copy(os.date("%Y-%m-%d"))\nlemon.say("Fecha copiada")
   - type: "/"
   - wait: list/row[name="Decir hola"]
-  - screenshot: wiki/capturas/favoritos.png
+  - pause: 1000
+  - screenshot: wiki/capturas/macros-prefijo.png
 
   # ── una consulta desde la barra ─────────────────────────────────────────
   - type: "#SELECT id, nombre FROM clientes ORDER BY id"
   - wait: list/row[name="SELECT id, nombre FROM clientes ORDER BY id"]
+  - pause: 1000
   - screenshot: wiki/capturas/consulta.png
 
   # ── y su respuesta, como arbol ──────────────────────────────────────────
   - click: list/row[name="SELECT id, nombre FROM clientes ORDER BY id"]
   - key: Enter
   - wait: list/row[name="nombre"] exists
+  - pause: 1000
   - screenshot: wiki/capturas/arbol.png
   - key: Escape
 
-  # ── una sesion de comandos ──────────────────────────────────────────────
-  - type: ">"
+  # ── la vista previa de un comando ───────────────────────
+  - type: ">Get-Date"
   - wait: commands
+  - pause: 1000
+  - screenshot: wiki/capturas/comando-previa.png
+
+  # ── y la sesion de verdad, con algo corrido ───────────────
+  #
+  # La captura anterior ensenaba la vista previa mientras el parrafo hablaba
+  # de la sesion: la seccion decia una cosa y la imagen otra.
+  - key: Enter
+  - wait: mode is "command-session"
+  - pause: 1000
   - screenshot: wiki/capturas/sesion.png
   - key: Escape
 
@@ -70,10 +106,18 @@ steps:
   #
   # `clipboard` cambia de modo **sin cerrar la ventana**: el atajo la cerraria y
   # la volveria a abrir, y ahi la captura pillaria la animacion.
+  #
+  # Y con una pausa entre copia y copia: mirar lo copiado pasa **fuera del hilo
+  # de la ventana** —desde la fase R—, asi que entre copiar y que aparezca en la
+  # lista hay un rato. Sin la pausa se retrata la lista de antes, que esta
+  # vacia.
   - clipboard: lo primero que copiaste
-  - clipboard: y lo segundo
+  - pause: 1000
+  - clipboard: y lo segundo, que es lo que sale arriba
+  - pause: 1000
   - clipboard
   - assert: mode is "clipboard"
+  - pause: 1000
   - screenshot: wiki/capturas/portapapeles.png
   - key: Escape
 
@@ -84,6 +128,7 @@ steps:
   - wait: details visible
   - menu:
   - assert: action-menu visible
+  - pause: 1000
   - screenshot: wiki/capturas/menu.png
   - key: Escape
 
@@ -91,20 +136,30 @@ steps:
   - click: settings-button
   - wait: settings
   - tab: general
+  - pause: 1000
   - screenshot: wiki/capturas/general.png
   - tab: busqueda
+  - pause: 1000
   - screenshot: wiki/capturas/busqueda.png
   - tab: comandos
+  - pause: 1000
   - screenshot: wiki/capturas/comandos.png
+  - tab: favoritos
+  - pause: 1000
+  - screenshot: wiki/capturas/config-favoritos.png
   - tab: windows
+  - pause: 1000
   - screenshot: wiki/capturas/windows.png
   - tab: macros
   - wait: macro-fila-saludo
+  - pause: 1000
   - screenshot: wiki/capturas/macros.png
   - tab: datos
+  - pause: 1000
   - screenshot: wiki/capturas/datos.png
   - tab: ayuda
   - wait: help-open
+  - pause: 1000
   - screenshot: wiki/capturas/ayuda.png
 
   # ── el editor de peticiones ─────────────────────────────────────────────
@@ -117,4 +172,12 @@ steps:
   - click: api-secciones[value="headers"]
   - type-in: api-header-0-name|Content-Type
   - type-in: api-header-0-value|application/json
+  - pause: 1000
   - screenshot: wiki/capturas/peticion.png
+
+  # ── y su parte de autenticacion, que es la que hay que explicar ─────────
+  - click: api-secciones[value="auth"]
+  - click: api-auth-tipo[value="jwt"]
+  - type-in: api-credencial|api-de-ventas
+  - pause: 1000
+  - screenshot: wiki/capturas/peticion-auth.png

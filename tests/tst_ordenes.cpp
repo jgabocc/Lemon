@@ -62,6 +62,11 @@ void PruebaOrdenes::estanTodasLasDeLaEspecificacion() {
         // donde mas hace falta que valga: en un agente de integracion continua
         // una regresion se caza el dia que entra—.
         QStringLiteral("bench"),
+        // Los flujos: encadenar consulta, peticion y macro. En la consola
+        // porque es **donde mas valen**: un flujo es lo que se deja corriendo
+        // por la noche desde el planificador de tareas de la empresa, que es
+        // quien programa. Lemon obedece; no es un cron.
+        QStringLiteral("flow"),
     };
     for (const QString& e : esperadas)
         QVERIFY2(buscarOrden(e) != nullptr,

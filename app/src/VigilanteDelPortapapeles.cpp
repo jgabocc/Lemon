@@ -127,7 +127,27 @@ void VigilanteDelPortapapeles::loPusimosNosotros(const QString& texto) {
     m_loNuestro = texto;
 }
 
+// Cambió algo. **No se mira ahora.**
+//
+// Ver `VigilanteDelPortapapeles.h`: abrir el portapapeles en el mismo instante
+// en que otro programa lo está escribiendo es lo que le hace fallar a él. Se
+// espera un respiro y se mira una vez.
 void VigilanteDelPortapapeles::alCambiarElPortapapeles() {
+    if (!m_espera) {
+        m_espera = new QTimer(this);
+        m_espera->setSingleShot(true);
+        // Suficiente para que el que copió haya soltado, y poco para que la
+        // lista de Lemon no parezca que va con retraso.
+        m_espera->setInterval(150);
+        connect(m_espera, &QTimer::timeout, this,
+                &VigilanteDelPortapapeles::mirarLoCopiado);
+    }
+    // Reiniciar: si llegan tres copias seguidas, se mira **la última**, que es
+    // la que se quedó puesta.
+    m_espera->start();
+}
+
+void VigilanteDelPortapapeles::mirarLoCopiado() {
     QClipboard* p = QApplication::clipboard();
     if (!p) return;
 
@@ -257,7 +277,14 @@ bool VigilanteDelPortapapeles::esperarAQueAcabe(int topeMs) {
     // respiro, esperar «a que acabe» volvia enseguida porque todavia no habia
     // empezado nada, y la prueba miraba la cola vacia y se lo creia.
     const quint64 elDeAntes = m_cual;
-    while (m_cual == elDeAntes && m_mirando == 0 && reloj.elapsed() < 500)
+    // Y ahora hay dos esperas: la del aviso y **el respiro que se le da al que
+    // copió** antes de abrir el portapapeles. Sin contar la segunda, esto
+    // volvia mientras el reloj todavia estaba corriendo.
+    while (m_cual == elDeAntes && m_mirando == 0
+           && (!m_espera || !m_espera->isActive()) && reloj.elapsed() < 500)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+
+    while (m_espera && m_espera->isActive() && reloj.elapsed() < topeMs)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
 
     while (m_mirando > 0 && reloj.elapsed() < topeMs)

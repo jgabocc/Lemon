@@ -117,7 +117,10 @@ void PruebaConfiguracion::estanTodasLasOpciones() {
                                   // nombre de la credencial.
                                   QStringLiteral("api.requests"),
                                   QStringLiteral("api.environments"),
-                                  QStringLiteral("api.headerSets")};
+                                  QStringLiteral("api.headerSets"),
+                                  // Y los flujos: lo guardado es la forma del
+                                  // flujo, no un valor de credencial.
+                                  QStringLiteral("flow.workflows")};
     for (const QString& c : esperadas)
         QVERIFY2(claves.contains(c), qPrintable(QStringLiteral("falta %1").arg(c)));
     for (const QString& c : anadidas)
@@ -182,6 +185,10 @@ void PruebaConfiguracion::cadaOpcionSeGuardaYSeRelee() {
                     "[{\"name\":\"staging\",\"base\":\"https://x\"}]");
             } else if (clave == QStringLiteral("api.headerSets")) {
                 nuevo = QStringLiteral("[{\"name\":\"json\",\"headers\":{}}]");
+            } else if (clave == QStringLiteral("flow.workflows")) {
+                nuevo = QStringLiteral(
+                    "[{\"name\":\"alta\",\"steps\":[{\"name\":\"auth\","
+                    "\"kind\":\"request\",\"what\":\"login\"}]}]");
             } else if (clave == QStringLiteral("db.default")) {
                 nuevo = QStringLiteral("ventas");
             } else if (clave == QStringLiteral("network.folders")) {

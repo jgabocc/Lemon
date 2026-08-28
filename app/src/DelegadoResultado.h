@@ -28,6 +28,9 @@ public:
     // Dónde cae la estrella dentro de una fila, para saber si el clic fue ahí.
     static QRect areaDeLaEstrella(const QRect& fila);
 
+    // La zona del triangulito de una fila del arbol, para poder pulsarlo.
+    static QRect areaDelPliegue(const QRect& fila, int nivel);
+
 signals:
     // La fila necesita repintarse porque llegó su icono.
     void necesitaRepintar();

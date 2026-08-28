@@ -227,6 +227,10 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    // Lo que le dan de fuera, si le dieron algo. Va antes de arrancar: una
+    // macro no puede recibir argumentos a mitad.
+    interprete.establecerEntrada(orden.value(QStringLiteral("input")).toObject());
+
     decir({{QStringLiteral("ready"), true}});
 
     Escucha escucha(&interprete);

@@ -61,12 +61,26 @@ QStringList carpetasDelProyecto() {
         // deliberado: quien la añada tiene que venir a tocar esta lista.
         // Y `sql` tampoco, **por lo mismo**: una conexión a una base de datos
         // sale del equipo igual que una petición, y es igual de tuya —la
-        // configuraste tú y la disparas tú—. Son las dos únicas salidas
-        // previstas, y están las dos escritas aquí con nombre propio.
+        // configuraste tú y la disparas tú—.
+        //
+        // Y `web` tampoco, que es la tercera y última. Es el proceso del
+        // navegador de Lemon Pie, y su enchufe es TCP a `127.0.0.1` contra un
+        // puerto que elige el sistema: por ahí no sale nada del equipo. **Quien
+        // sale es el navegador**, y eso la octava regla lo dice enmendado y no
+        // roto (`Docs/LemonPie.md` §3.5): una macro con permiso de navegador
+        // habla con los dominios que declaró, se hacen cumplir interceptando la
+        // navegación, y se sigue comprobando con un proxy. Lo que el navegador
+        // hace por su cuenta —buscar actualizaciones, mandar métricas— va
+        // apagado en los argumentos de arranque, precisamente para que lo que
+        // se vea en ese proxy sea solo lo que la macro pidió.
+        //
+        // Son las tres únicas salidas previstas, y están las tres escritas aquí
+        // con nombre propio.
         if (carpeta.startsWith(QLatin1String("third_party")) ||
             carpeta == QLatin1String("tests") ||
             carpeta == QLatin1String("http") ||
-            carpeta == QLatin1String("sql")) {
+            carpeta == QLatin1String("sql") ||
+            carpeta == QLatin1String("web")) {
             continue;
         }
 

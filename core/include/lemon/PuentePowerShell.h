@@ -30,7 +30,7 @@
 namespace lemon {
 
 // Los flujos por los que puede llegar una línea. Cada uno se pinta distinto.
-enum class Flujo {
+enum class Corriente {
     Salida,
     Error,
     Aviso,
@@ -40,8 +40,8 @@ enum class Flujo {
     Reescrito,  // el programa está reescribiendo encima de su línea anterior
 };
 
-QString nombreDeFlujo(Flujo f);
-bool flujoDesdeNombre(const QString& nombre, Flujo* fuera);
+QString nombreDeCorriente(Corriente f);
+bool corrienteDesdeNombre(const QString& nombre, Corriente* fuera);
 
 // Una barra de progreso viva.
 struct Barra {
@@ -110,7 +110,7 @@ public:
 
 signals:
     void listoCambio(bool listo);
-    void linea(qint64 id, lemon::Flujo flujo, const QString& texto);
+    void linea(qint64 id, lemon::Corriente flujo, const QString& texto);
     void progreso(qint64 id, const lemon::Barra& barra, bool fin);
     void termino(qint64 id, int codigo, qint64 ms, bool cancelado);
     void carpetaCambio(const QString& ruta);
@@ -142,4 +142,4 @@ private:
 }  // namespace lemon
 
 Q_DECLARE_METATYPE(lemon::Barra)
-Q_DECLARE_METATYPE(lemon::Flujo)
+Q_DECLARE_METATYPE(lemon::Corriente)

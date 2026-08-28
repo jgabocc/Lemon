@@ -9,6 +9,7 @@
 
 #include <QWidget>
 
+#include "lemon/Flujo.h"
 #include "lemon/Peticiones.h"
 #include "lemon/Theme.h"
 
@@ -26,6 +27,7 @@ class ListaFavoritos;
 class PanelDeMacros;
 class Chapas;
 class EditorDePeticion;
+class EditorDeFlujo;
 class Pastilla;
 class ProveedorIconos;
 class RecuadroCifras;
@@ -70,6 +72,7 @@ signals:
     void macroDePruebaPedida(const QString& fuente);
     // Probar una peticion sin guardarla: quien sabe salir a la red la lanza.
     void peticionDePruebaPedida(const lemon::Peticion_API& cual);
+    void flujoDePruebaPedido(const Flujo& cual);
 
 protected:
     void paintEvent(QPaintEvent* e) override;
@@ -101,6 +104,11 @@ private:
     // Y lo de la fase F: entornos y peticiones guardadas.
     void rehacerLosEntornos();
     void rehacerLasPeticiones();
+    void rehacerLosFlujos();
+    void anadirUnFlujo();
+    void abrirElEditorDeFlujo(const Flujo& cual);
+    void cerrarElEditorDeFlujo();
+    void guardarElFlujo(const Flujo& cual);
     void abrirElEditorDePeticion(const Peticion_API& cual);
     void cerrarElEditorDePeticion();
     void guardarLaPeticion(const Peticion_API& cual);
@@ -169,6 +177,9 @@ private:
     Pastilla* m_abrirAyuda = nullptr;
     QWidget* m_dondeVanLasPeticiones = nullptr;
     EditorDePeticion* m_editorDePeticion = nullptr;
+    EditorDeFlujo* m_editorDeFlujo = nullptr;
+    QWidget* m_dondeVanLosFlujos = nullptr;
+    Pastilla* m_anadirFlujo = nullptr;
     // Lo que el editor tapo al abrirse, para devolverlo al cerrarse.
     QList<QWidget*> m_escondidosPorElEditor;
     Chapas* m_chapasDeRed = nullptr;

@@ -29,6 +29,12 @@ public:
     // Dispara y espera. `que` lleva `verb`, `url`, `headers`, `body`, `cred` y
     // `timeout`; `fuera` vuelve con `code`, `ms`, `bytes`, `file` y `headers`.
     //
+    // Y con `body` —y `json`, si lo que volvió lo era— cuando la respuesta cabe
+    // en memoria. El archivo sigue estando: es lo que hace que una respuesta
+    // enorme no la tumbe. Pero encadenar dos llamadas necesita el valor, no la
+    // ruta de un archivo, y sacar el campo de una respuesta de dos kilobytes no
+    // puede obligar a abrir un archivo temporal.
+    //
     // **El valor de la credencial no pasa por aquí**: se manda su nombre, y
     // quien la resuelve es el proceso que sale.
     //

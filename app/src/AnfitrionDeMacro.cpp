@@ -442,37 +442,56 @@ bool AnfitrionDeMacro::atender(const QString& verbo, const QJsonObject& args,
         return true;
     }
 
-    // ── las peticiones a APIs ───────────────────────────────────────────
+    // ── una petición guardada ───────────────────────────────────────────
     //
-    // Aqui esta la unica salida a la red, y por eso la comprobacion de a donde
-    // puede ir la macro esta **de este lado**: el proceso de la macro puede
-    // pedir lo que quiera -escribir la peticion a mano por la tuberia- y rebota
-    // igual. El interprete pide; Lemon mira si le corresponde.
-    if (nombre == QLatin1String("api_run")
-        || nombre == QLatin1String("api_request")) {
+    // **Por la misma puerta que la consola**, no por una suya. Ahí dentro están
+    // el entorno, la credencial y la pregunta antes de lo que cambia cosas, y
+    // dos caminos a lo mismo es uno de los dos quedándose corto.
+    //
+    // Y a dónde va **no lo dice la macro**: lo dice lo guardado, después de
+    // resolver el entorno. Por eso el permiso no se puede comprobar aquí, con el
+    // nombre en la mano; se manda como pregunta y se contesta cuando ya se sabe
+    // la dirección. Comprobarlo antes sería no comprobarlo: la misma petición
+    // apunta a un sitio en pruebas y a otro en producción.
+    if (nombre == QLatin1String("api_run")) {
+        if (!m_voces.dispararGuardada) {
+            *porque = T(Txt::macro_sinRed);
+            return false;
+        }
+        QJsonObject resultado;
+        if (!m_voces.dispararGuardada(
+                comoTexto(args, 1), comoEsta(args, 2).toObject(),
+                [this](const QString& anfitrion) { return alcanzaA(anfitrion); },
+                &resultado, porque))
+            return false;
+        *valor = resultado;
+        return true;
+    }
+
+    // ── una petición escrita en la propia macro ─────────────────────────
+    //
+    // Aquí sí la escribe la macro entera, así que la dirección se sabe ya y la
+    // comprobación es **de este lado**: el proceso de la macro puede pedir lo
+    // que quiera —escribirla a mano por la tubería— y rebota igual. El
+    // intérprete pide; Lemon mira si le corresponde.
+    if (nombre == QLatin1String("api_request")) {
         if (!m_voces.pedirALaRed) {
             *porque = T(Txt::macro_sinRed);
             return false;
         }
 
-        QJsonObject que;
-        if (nombre == QLatin1String("api_run")) {
-            que.insert(QStringLiteral("saved"), comoTexto(args, 1));
-            que.insert(QStringLiteral("options"), comoEsta(args, 2).toObject());
-        } else {
-            que = comoEsta(args, 1).toObject();
-        }
+        const QJsonObject que = comoEsta(args, 1).toObject();
 
-        // **A donde va, comprobado aqui.** Sin lista de dominios no va a
-        // ninguna parte; con lista, solo a lo que este en ella.
+        // **Sin dirección no va a ninguna parte.** Antes se dejaba pasar lo que
+        // no traía `url`, y lo que no trae dirección tampoco trae anfitrión que
+        // comprobar: era un hueco por donde se colaba una petición sin permiso.
         const QString direccion = que.value(QStringLiteral("url")).toString();
-        if (!direccion.isEmpty()) {
-            const QString anfitrion = QUrl(direccion).host();
-            if (!alcanzaA(anfitrion)) {
-                *porque = F(Txt::macro_dominioNoDeclarado)
-                              .con(QStringLiteral("donde"), anfitrion);
-                return false;
-            }
+        const QString anfitrion = QUrl(direccion).host();
+        if (!alcanzaA(anfitrion)) {
+            *porque = F(Txt::macro_dominioNoDeclarado)
+                          .con(QStringLiteral("donde"),
+                               anfitrion.isEmpty() ? QStringLiteral("?") : anfitrion);
+            return false;
         }
 
         QJsonObject resultado;

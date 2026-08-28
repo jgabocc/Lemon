@@ -400,6 +400,7 @@ QString nombreDeGrupo(ClaseGrupo g) {
         case ClaseGrupo::Tablas:       return T(Txt::grupo_tablas);
         case ClaseGrupo::Api:          return T(Txt::grupo_api);
         case ClaseGrupo::Consulta_SQL: return T(Txt::grupo_consulta);
+        case ClaseGrupo::Flujos:       return T(Txt::grupo_flujos);
     }
     return {};
 }
@@ -1226,6 +1227,22 @@ Resultados Buscador::buscar(const Consulta& c) const {
             recortar(&hecho.filas);
             res.grupos.append(hecho);
         }
+
+        // ── y se cuenta lo que hay ────────────────────────────
+        //
+        // Esta rama añadía los grupos y no tocaba los totales, así que el pie
+        // decía «0 resultados» con los favoritos delante y las pestañas sin
+        // número. Lo cazó una captura de la ayuda: en la imagen se veía un
+        // favorito y debajo un cero.
+        for (const Grupo& g : res.grupos)
+            for (const Resultado& r : g.filas) {
+                if (r.esAplicacion)
+                    ++res.totalAplicaciones;
+                else if (r.entrada.esCarpeta())
+                    ++res.totalCarpetas;
+                else
+                    ++res.totalArchivos;
+            }
 
         res.msTardados = reloj.elapsed();
         return res;

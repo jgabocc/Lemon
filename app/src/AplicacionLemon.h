@@ -14,6 +14,7 @@
 #include "lemon/Escaner.h"
 #include "lemon/Destinos.h"
 #include "lemon/Indice.h"
+#include "lemon/Flujo.h"
 #include "lemon/Ordenes.h"
 #include "lemon/Portapapeles.h"
 #include "lemon/PuentePowerShell.h"
@@ -143,6 +144,11 @@ private:
     Respuesta atenderPortapapeles(const Peticion& orden);
     Respuesta atenderComandos(const Peticion& orden);
     Respuesta atenderMacros(const Peticion& orden);
+    Respuesta atenderFlujos(const Peticion& orden);
+    // Un paso de un flujo, por la puerta que le toca. Lo llama el
+    // ejecutor, que no tiene manos.
+    bool hacerUnPasoDelFlujo(const PasoDelFlujo& paso, LoQueDioUnPaso* dio,
+                             QString* porque, QString* resumen);
     // El registro de la empresa: verlo, sacarlo o borrar lo de alguien.
     Respuesta atenderRegistro(const Peticion& orden);
     Respuesta atenderConfiguracion(const Peticion& orden);
@@ -305,11 +311,16 @@ public:
     // archivos, y algo que **hace** cosas solo sale ahí si tú lo pusiste
     // (`MACROS.md` §8).
     // Los prefijos de la barra: `/` macros, `@` peticiones.
-    enum class Prefijo { Ninguno, Macro, Api, Base };
+    enum class Prefijo { Ninguno, Macro, Api, Base, Flujo };
     // Lo que se escribe detras de `#`: una consulta contra la conexion de
     // siempre. Se ensena, no se lanza.
     void meterLaConsulta(Resultados* r, const QString& sql) const;
     Prefijo queSePidio(const QString& texto, QString* restoFuera) const;
+
+    // Los flujos guardados, al escribir `&`. Como las peticiones: **solo el
+    // nombre y cuantos pasos**, que lo que hace cada paso vive en la
+    // configuracion y una lista de resultados se ve de lejos.
+    void meterLosFlujos(Resultados* r, const QString& texto) const;
 
     void meterLasPeticiones(Resultados* r, const QString& texto,
                             bool loPidioUnPrefijo = false) const;
@@ -364,7 +375,12 @@ private:
     void establecerPermisosDeLaMacro(const QSet<Permiso>& cuales);
     // Pide lo que falte, si hace falta preguntar. Devuelve false si no se
     // concedió: entonces la macro no arranca.
-    bool asegurarLosPermisos(const QString& fuente, QString* porque);
+    // `comoSeLlama` es lo que se le enseña a quien concede. Lo que se guarda
+    // sigue siendo la huella de la fuente: cambiar la macro tiene que volver a
+    // preguntar. Pero **preguntar por una huella no es preguntar**: nadie sabe
+    // si concederle el portapapeles a «6dffdc67ece8abba» es buena idea.
+    bool asegurarLosPermisos(const QString& fuente, QString* porque,
+                             const QString& comoSeLlama = QString());
     QSet<Permiso> permisosConcedidos() const { return m_permisosDeLaMacro; }
     // La pantalla que los concede. Devuelve si se concedieron.
     bool preguntarPorLosPermisos(const QString& cual,

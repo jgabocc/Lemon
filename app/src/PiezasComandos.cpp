@@ -164,20 +164,20 @@ void BloqueComando::aplicarTema(const Tema& t) {
     update();
 }
 
-QColor BloqueComando::colorDe(Flujo f) const {
+QColor BloqueComando::colorDe(Corriente f) const {
     switch (f) {
-        case Flujo::Error:       return m_tema.peligro;
-        case Flujo::Aviso:       return m_tema.pulpa;
-        case Flujo::Detalle:
-        case Flujo::Depuracion:  return m_tema.textoTenue;
-        case Flujo::Informacion: return m_tema.textoSuave;
-        case Flujo::Salida:
-        case Flujo::Reescrito:   return m_tema.textoSuave;
+        case Corriente::Error:       return m_tema.peligro;
+        case Corriente::Aviso:       return m_tema.pulpa;
+        case Corriente::Detalle:
+        case Corriente::Depuracion:  return m_tema.textoTenue;
+        case Corriente::Informacion: return m_tema.textoSuave;
+        case Corriente::Salida:
+        case Corriente::Reescrito:   return m_tema.textoSuave;
     }
     return m_tema.textoSuave;
 }
 
-void BloqueComando::anadirLinea(Flujo flujo, const QString& texto) {
+void BloqueComando::anadirLinea(Corriente flujo, const QString& texto) {
     // Los saltos de línea de Windows se normalizan: si no, cada uno dejaría
     // una línea en blanco de más.
     QString limpio = texto;
@@ -185,7 +185,7 @@ void BloqueComando::anadirLinea(Flujo flujo, const QString& texto) {
 
     const QStringList trozos = limpio.split(QLatin1Char('\n'));
     for (const QString& t : trozos) {
-        if (flujo == Flujo::Reescrito) {
+        if (flujo == Corriente::Reescrito) {
             // Un programa reescribiendo encima de su línea anterior: se
             // sustituye, no se acumula. Si no, una descarga dejaría miles de
             // líneas casi iguales.

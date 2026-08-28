@@ -58,13 +58,28 @@ QStringList loQueDebeHaber() {
         // nombre en la tabla de arriba. Salen del catalogo y no de una lista
         // escrita aqui: si manana hay una familia mas, esta prueba se entera
         // sola en vez de quedarse corta en silencio.
-        for (const char* familia : {"api", "db"}) {
+        for (const QByteArray& familia : familiasDeVerbos()) {
             const QString prefijo = QString::fromLatin1(familia) + QLatin1Char('_');
-            if (nombre.startsWith(prefijo) && !familias.contains(familia))
-                familias.append(QString::fromLatin1(familia));
+            const QString comoSeLlama = QString::fromLatin1(familia);
+            if (nombre.startsWith(prefijo) && !familias.contains(comoSeLlama))
+                familias.append(comoSeLlama);
         }
     }
     l.append(familias);
+
+    // Y lo que le dan de fuera, que no es un verbo: `lemon.input` —y su nombre
+    // de siempre, `lemon.entrada`— es **una tabla con datos**, no una puerta.
+    // No pide nada, no sale a ningun sitio y no hace falta permiso para leerla:
+    // es lo que hace que una macro pueda ser un paso de un flujo y recibir lo
+    // que trajo el paso de antes.
+    //
+    // Va aqui, en la lista de lo que debe haber, para que siga siendo verdad
+    // que la tabla es **exactamente** lo que alguien decidio poner: dejarla
+    // fuera obligaria a relajar la comprobacion, y ese es justo el agujero por
+    // el que un dia entra un verbo que nadie puso.
+    l.append(QStringLiteral("input"));
+    l.append(QStringLiteral("entrada"));
+
     l.sort();
     return l;
 }
@@ -98,9 +113,56 @@ private slots:
     void unVerboConMalosArgumentosNiSiquieraSale();
     void ningunVerboHaceNadaPorSuCuenta();
     void cadaVerboDeclaraSuPermiso();
+    void loQueLeDanDeFueraLlegaALaMacro();
+    void sinEntradaEsUnaTablaVacia();
 };
 
 // Sin cartero no hay verbos: es exactamente lo que era la subfase 2.1.
+// Lo que le dan de fuera **llega de verdad a la macro**.
+//
+// Y se pide desde Lua, no se mira la tabla de C++: la tabla `lemon` se arma al
+// poner el cartero, que pasa **antes** de que llegue la orden con la entrada,
+// asi que la primera version se armaba vacia y ya no se volvia a tocar.
+// `lemon.input` estaba siempre vacio por mucho que se le pasara algo.
+//
+// Se veia como un flujo que corria entero y en verde, con una macro dentro
+// diciendo que no le habia llegado nada.
+void PruebaVerbos::loQueLeDanDeFueraLlegaALaMacro() {
+    Interprete i;
+    CarteroDeMentira cartero;
+    i.establecerCartero(cartero.comoFuncion());
+
+    // Puesto **despues** del cartero, que es el orden real: la entrada no se
+    // conoce hasta que llega la orden de correr.
+    QJsonObject entrada;
+    entrada.insert(QStringLiteral("tasa"), QStringLiteral("787.5196"));
+    i.establecerEntrada(entrada);
+
+    const Interprete::Resultado r =
+        i.correr(QStringLiteral("return lemon.input.tasa"));
+    QVERIFY2(r.bien, qPrintable(r.porque));
+    QCOMPARE(r.valor, QStringLiteral("787.5196"));
+
+    // Y por su nombre de siempre, como todo lo demas.
+    const Interprete::Resultado b =
+        i.correr(QStringLiteral("return lemon.entrada.tasa"));
+    QVERIFY2(b.bien, qPrintable(b.porque));
+    QCOMPARE(b.valor, QStringLiteral("787.5196"));
+}
+
+// Sin entrada, es una tabla vacia y no un `nil`: `lemon.input.loQueSea` tiene
+// que poder preguntarse sin reventar la macro en la primera linea.
+void PruebaVerbos::sinEntradaEsUnaTablaVacia() {
+    Interprete i;
+    CarteroDeMentira cartero;
+    i.establecerCartero(cartero.comoFuncion());
+
+    const Interprete::Resultado r = i.correr(
+        QStringLiteral("if lemon.input.noHay == nil then return 'vacia' end"));
+    QVERIFY2(r.bien, qPrintable(r.porque));
+    QCOMPARE(r.valor, QStringLiteral("vacia"));
+}
+
 void PruebaVerbos::sinCarteroNoHayTablaLemon() {
     Interprete i;
     QVERIFY(i.vale());
@@ -157,6 +219,14 @@ void PruebaVerbos::laTablaLemonEsExactamenteElCatalogo() {
     // dominios no llega a ninguna parte.
     QVERIFY(hay.contains(QStringLiteral("api")));
     QVERIFY(hay.contains(QStringLiteral("db")));
+
+    // Y las dos de Lemon Pie, tambien como familias. `web` lleva el permiso de
+    // navegador, que no se concede nunca en silencio y que sin lista de sitios
+    // no llega a ninguna parte — igual que `net`.
+    QVERIFY(hay.contains(QStringLiteral("web")));
+    QVERIFY(hay.contains(QStringLiteral("evidence")));
+    QVERIFY(laFamiliaLlevaAlMismoVerbo(i, cartero, "web.click", "web_click"));
+    QVERIFY(laFamiliaLlevaAlMismoVerbo(i, cartero, "evidence.note", "evidence_note"));
 }
 
 // Una prueba de seguridad que nunca se ha visto fallar no es una prueba.
@@ -352,7 +422,24 @@ void PruebaVerbos::cadaVerboDeclaraSuPermiso() {
                                || nombre == QLatin1String("progress")
                                || nombre == QLatin1String("ask")
                                || nombre == QLatin1String("pick_file");
-        if (soloHabla) {
+        // Y los de Lemon Pie que **solo describen el caso**: declarar un caso,
+        // abrir un paso, decir el esperado, comparar dos textos. Ninguno
+        // alcanza nada de fuera, y pedirles permiso seria pedir permiso para
+        // escribir un comentario.
+        //
+        // Los que si tocan algo —`evidence.query` consulta una base,
+        // `evidence.shot` mira el navegador— llevan **el permiso de lo que
+        // hacen**, y por eso no estan en esta lista.
+        static const QStringList kSoloDescriben = {
+            QStringLiteral("case"),           QStringLiteral("step_start"),
+            QStringLiteral("step_end"),       QStringLiteral("expected"),
+            QStringLiteral("actual"),         QStringLiteral("selectors"),
+            QStringLiteral("assert_equal"),   QStringLiteral("assert_true"),
+            QStringLiteral("assert_contains"),QStringLiteral("assert_match"),
+            QStringLiteral("assert_rows"),    QStringLiteral("evidence_note"),
+            QStringLiteral("evidence_table"), QStringLiteral("evidence_json"),
+        };
+        if (soloHabla || kSoloDescriben.contains(nombre)) {
             QCOMPARE(d.permiso, Permiso::Ninguno);
             continue;
         }

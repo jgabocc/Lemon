@@ -68,14 +68,40 @@ struct LoQuePide {
     // mismo que `net` sin lista no llega a ningún sitio.
     QStringList conexiones;
 
+    // Y los sitios que declara `browser`, con la misma forma:
+    // `-- requires: browser(intranet.empresa.com, api.empresa.com)`.
+    //
+    // **`browser` sin lista no llega a ningún sitio**, igual que `net`. Y aquí
+    // pesa más: la lista no se cumple confiando en lo que la macro declaró,
+    // sino **interceptando la navegación** (`Docs/LemonPie.md` §3.3). Si el
+    // permiso dice tres dominios, el navegador no llega a un cuarto — ni
+    // navegando ni cargando una imagen.
+    QStringList sitios;
+
     // ¿Puede esta macro entrar en esta base?
     bool puedeConLaBase(const QString& conexion) const;
+
+    // ¿Puede el navegador de esta macro ir a este sitio?
+    bool elNavegadorAlcanzaA(const QString& anfitrion) const;
 
     // ¿Puede esta macro hablar con este sitio?
     bool alcanzaA(const QString& anfitrion) const;
 
     bool vale() const { return noSeReconocen.isEmpty(); }
 };
+
+// ¿Casa este anfitrión con alguno de estos dominios?
+//
+// **Vive suelta y no dentro de `LoQuePide` a propósito**: la usan el permiso de
+// red y el del navegador, y una regla de seguridad escrita dos veces es una
+// regla de seguridad que un día diverge. Que la guardia del navegador
+// (`web/Guardia.h`) llame a esta misma función es lo que garantiza que un
+// dominio permitido para una petición y para una página signifique lo mismo.
+//
+// Casa por etiquetas enteras: `api.ejemplo.com` casa con `ejemplo.com`, y
+// `malejemplo.com` **no**. Un `endsWith` a pelo diría que sí, y ese es el fallo
+// clásico de una lista de dominios.
+bool elAnfitrionCasa(const QString& anfitrion, const QStringList& dominios);
 
 // Lee la cabecera. Solo mira los comentarios de arriba: una línea `requires:`
 // en mitad del código no declara nada, porque entonces se podría esconder.

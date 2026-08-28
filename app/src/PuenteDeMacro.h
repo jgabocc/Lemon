@@ -48,7 +48,9 @@ public:
     // **Una a la vez, y la segunda se rechaza** (`MACROS.md` §11.3): una cola
     // con la ventana cerrada arrancaría sola más tarde, en un momento que nadie
     // eligió.
-    bool correr(const QString& fuente);
+    // `entrada` es lo que se le da a la macro desde fuera: sale en Lua como
+    // `lemon.input`. Vacia casi siempre; la llena un flujo.
+    bool correr(const QString& fuente, const QJsonObject& entrada = {});
 
     // Corta la que esté corriendo. Es lo que hace Escape, y lo que hará
     // `lemon macro stop`.
@@ -72,6 +74,9 @@ signals:
     void averia(const QString& texto);
 
 private:
+    QJsonObject m_entradaDeAhora;
+
+
     void alLlegarDatos();
     void procesarLinea(const QByteArray& cruda);
     void atenderLoQuePide(const QJsonObject& peticion);

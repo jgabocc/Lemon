@@ -20,6 +20,7 @@
 #include "AplicacionLemon.h"
 #include "VentanaLemon.h"
 #include "OrdenesDeBase.h"
+#include "OrdenesDeApi.h"
 #include "SalidaALaRed.h"
 #include "VistaComandos.h"
 #include "lemon/PuentePowerShell.h"
@@ -76,6 +77,29 @@ AnfitrionDeMacro& AplicacionLemon::anfitrionDeMacros() const {
                                QString* porque) {
             return SalidaALaRed::disparar(que, resultado, porque);
         };
+        // Y una petición guardada, por **la misma puerta que la consola**:
+        // `lemon api run`. Ahí dentro están el entorno, la credencial, la
+        // pregunta antes de lo que cambia cosas y la línea de registro, y que lo
+        // pida una macro no la convierte en otra cosa.
+        voces.dispararGuardada =
+            [](const QString& cual, const QJsonObject& opciones,
+               const std::function<bool(const QString&)>& puedeIr,
+               QJsonObject* resultado, QString* porque) {
+                Peticion orden;
+                orden.nombre = QStringLiteral("api");
+                orden.argumentos = {QStringLiteral("run"), cual};
+                for (auto it = opciones.constBegin(); it != opciones.constEnd(); ++it)
+                    orden.opciones.insert(it.key(), it.value().toVariant().toString());
+
+                const Respuesta r =
+                    OrdenesDeApi::atender(orden, {}, {}, puedeIr);
+                if (!r.bien()) {
+                    *porque = r.texto;
+                    return false;
+                }
+                *resultado = r.datos.toObject();
+                return true;
+            };
         // Y las bases, por **la misma puerta que la consola**: `lemon db`. Las
         // reglas de escritura, la de por defecto y el registro estan ahi
         // dentro, y que lo pida una macro no la convierte en otra cosa.
@@ -190,7 +214,7 @@ bool AplicacionLemon::correrDesdeLaMacro(const QString& comando,
 
     QEventLoop espera;
     const auto c1 = connect(m_puente.get(), &PuentePowerShell::linea, &espera,
-                            [&](qint64 cual, Flujo, const QString& texto) {
+                            [&](qint64 cual, Corriente, const QString& texto) {
                                 if (cual != id) return;
                                 if (!salida.isEmpty()) salida += QLatin1Char('\n');
                                 salida += texto;

@@ -260,6 +260,14 @@ Ajustes::Ajustes(QObject* padre) : QObject(padre) {
     declarar(QStringLiteral("api.environments"), QString(), nullptr);
     declarar(QStringLiteral("api.headerSets"), QString(), nullptr);
     declarar(QStringLiteral("db.default"), QString(), nullptr);
+    // Y los flujos: consultas, peticiones y macros encadenadas. Lo guardado
+    // es **la forma del flujo** —que pasos hay y de donde sale cada valor—;
+    // ni una credencial, igual que en las peticiones.
+    //
+    // Hay que declararlo aqui: lo que no esta declarado **no se guarda y no
+    // se lee**, en silencio. Sin esta linea el editor decia que no se pudo
+    // guardar y `&` no encontraba nunca nada.
+    declarar(QStringLiteral("flow.workflows"), QString(), nullptr);
 
     // Y el contenido por dentro, **apagado en remoto**. Leer doscientos gigas
     // por SMB para buscar dentro no es aceptable; se enciende a sabiendas.

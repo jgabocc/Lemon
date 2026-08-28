@@ -1,4 +1,6 @@
 #include "CampoBusqueda.h"
+#include <QRegularExpression>
+#include <QMimeData>
 
 #include <QAbstractTextDocumentLayout>
 #include <QKeyEvent>
@@ -75,6 +77,67 @@ QPlainTextEdit {
     update();
 }
 
+void CampoBusqueda::establecerQueSeAdmite(ClaseDeRespuesta cual) {
+    m_clase = cual;
+}
+
+// Lo que va a medias también vale.
+//
+// Un número se escribe cifra a cifra: «1», «1,», «1,2». Si solo se admitiera lo
+// que ya es un número completo, la coma no se podría teclear nunca y no habría
+// forma de llegar a un decimal.
+//
+// **El separador decimal es el que quiera quien escribe.** Aquí se escribe con
+// coma y en otros sitios con punto, y obligar a una de las dos formas es hacer
+// que la mitad de la gente teclee algo que su teclado no pone donde espera. Los
+// dos entran, y el que vuelve es siempre el punto: eso lo arregla `Respuestas`,
+// no esta casilla.
+bool CampoBusqueda::podriaLlegarASerlo(const QString& comoQuedaria) const {
+    const QString t = comoQuedaria;
+    if (t.isEmpty()) return true;   // borrarlo todo siempre se puede
+
+    switch (m_clase) {
+        case ClaseDeRespuesta::Texto:
+        case ClaseDeRespuesta::SiONo:
+            return true;
+
+        case ClaseDeRespuesta::Entero: {
+            static const QRegularExpression aMedias(QStringLiteral("^-?[0-9]*$"));
+            return aMedias.match(t).hasMatch();
+        }
+
+        case ClaseDeRespuesta::Numero: {
+            // Un solo separador, y las dos formas de escribirlo. Los miles no
+            // se teclean: quien los quiera que los escriba, pero lo normal al
+            // contestar una pregunta es teclear la cifra a secas.
+            static const QRegularExpression aMedias(
+                QStringLiteral("^-?[0-9]*([.,][0-9]*)?$"));
+            return aMedias.match(t).hasMatch();
+        }
+
+        case ClaseDeRespuesta::Fecha: {
+            static const QRegularExpression aMedias(
+                QStringLiteral("^[0-9]{0,4}([/-][0-9]{0,4}){0,2}$"));
+            return t.size() <= 10 && aMedias.match(t).hasMatch();
+        }
+    }
+    return true;
+}
+
+void CampoBusqueda::insertFromMimeData(const QMimeData* de) {
+    if (m_clase == ClaseDeRespuesta::Texto || !de || !de->hasText()) {
+        QPlainTextEdit::insertFromMimeData(de);
+        return;
+    }
+
+    QString comoQuedaria = text();
+    const QTextCursor c = textCursor();
+    comoQuedaria.replace(c.selectionStart(),
+                         c.selectionEnd() - c.selectionStart(), de->text());
+    if (!podriaLlegarASerlo(comoQuedaria)) return;
+    QPlainTextEdit::insertFromMimeData(de);
+}
+
 void CampoBusqueda::keyPressEvent(QKeyEvent* e) {
     const bool conMayusculas = e->modifiers().testFlag(Qt::ShiftModifier);
 
@@ -123,6 +186,22 @@ void CampoBusqueda::keyPressEvent(QKeyEvent* e) {
 
         default:
             break;
+    }
+
+    // ── y lo que se está escribiendo, si se pide de una clase ───────────
+    //
+    // Va **al final** a propósito: las teclas de navegación y los atajos ya se
+    // han atendido arriba, así que aquí solo queda lo que de verdad escribe.
+    if (m_clase != ClaseDeRespuesta::Texto && !e->text().isEmpty()
+        && e->text().at(0).isPrint() && !(e->modifiers() & Qt::ControlModifier)) {
+        QString comoQuedaria = text();
+        const QTextCursor c = textCursor();
+        comoQuedaria.replace(c.selectionStart(),
+                             c.selectionEnd() - c.selectionStart(), e->text());
+        if (!podriaLlegarASerlo(comoQuedaria)) {
+            e->accept();
+            return;
+        }
     }
 
     QPlainTextEdit::keyPressEvent(e);

@@ -21,7 +21,10 @@ using namespace lemon;
 namespace {
 
 QJsonValue deTexto(const char* json) {
-    return QJsonDocument::fromJson(QByteArray(json)).object();
+    // Un arreglo tambien: lo que trae una consulta **es** un arreglo de filas, y
+    // `.object()` lo convertia en un objeto vacio sin decir nada.
+    const QJsonDocument doc = QJsonDocument::fromJson(QByteArray(json));
+    return doc.isArray() ? QJsonValue(doc.array()) : QJsonValue(doc.object());
 }
 
 QStringList clavesDe(const ArbolDeDatos& a) {
@@ -160,6 +163,54 @@ private slots:
     }
 
     // ── copiar ──────────────────────────────────────────────────────────
+
+    // ── copiar la respuesta entera ───────────────────────────────────────
+    //
+    // Lo que trae una consulta acaba en una hoja de calculo mas veces que en
+    // ningun otro sitio. Copiarla rama por rama, con su sangria, obliga a
+    // rehacerla a mano al otro lado.
+    void unaTablaSeCopiaComoTabla() {
+        ArbolDeDatos a;
+        a.poner(deTexto(R"([{"id": 1, "nombre": "Ana"},
+                            {"id": 2, "nombre": "Beto"}])"));
+
+        QVERIFY(a.esUnaTabla());
+
+        const QString todo = a.todoComoTexto();
+        const QStringList lineas = todo.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        QCOMPARE(lineas.size(), 3);
+
+        // La primera son los nombres de las columnas: sin ellos, al pegarlo no
+        // se sabe que es cada cifra.
+        QCOMPARE(lineas.at(0), QStringLiteral("id\tnombre"));
+        QCOMPARE(lineas.at(1), QStringLiteral("1\tAna"));
+        QCOMPARE(lineas.at(2), QStringLiteral("2\tBeto"));
+    }
+
+    // Y sale entera **aunque este plegada**: lo que se pliega es para poder
+    // mirar, y quien copia la respuesta la quiere completa.
+    void plegarNoRecortaLoQueSeCopia() {
+        ArbolDeDatos a;
+        a.poner(deTexto(R"([{"id": 1, "nombre": "Ana"},
+                            {"id": 2, "nombre": "Beto"}])"));
+
+        const QString abierta = a.todoComoTexto();
+        QVERIFY(a.alternar(0));
+        QCOMPARE(a.todoComoTexto(), abierta);
+    }
+
+    // Lo que no es una tabla no se disfraza de tabla: inventarle columnas a un
+    // objeto con objetos dentro es inventarle una forma que no tiene.
+    void loQueNoEsUnaTablaSaleComoSeVe() {
+        ArbolDeDatos a;
+        a.poner(deTexto(R"({"cliente": {"nombre": "Ana", "vip": true}})"));
+
+        QVERIFY(!a.esUnaTabla());
+        const QString todo = a.todoComoTexto();
+        QVERIFY2(!todo.contains(QLatin1Char('\t')), qPrintable(todo));
+        QVERIFY2(todo.contains(QStringLiteral("nombre: Ana")), qPrintable(todo));
+        QVERIFY2(todo.contains(QStringLiteral("vip: true")), qPrintable(todo));
+    }
 
     void unaHojaSeCopiaPorSuValorYUnaRamaEntera() {
         ArbolDeDatos a;

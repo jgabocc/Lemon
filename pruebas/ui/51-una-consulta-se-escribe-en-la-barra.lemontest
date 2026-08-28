@@ -31,3 +31,39 @@ steps:
   - key: Enter
   - wait: list/row[name="nombre"] exists
   - assert: mode is "response"
+
+  # ── y sin haberla senalado, tambien ─────────────────────────────────────
+  #
+  # **El fallo que esto caza.** La lista no senala nada por defecto, y es a
+  # proposito: Enter sin seleccion busca en la web. Pero con `#` escrito la
+  # unica fila que hay es la consulta, nadie la habia senalado, y Enter caia en
+  # ese «busca en la web»: se abria el navegador con la consulta dentro.
+  #
+  # Lo de arriba no lo veia porque hace clic en la fila primero, que es lo que
+  # nadie hace al escribir una consulta y pulsar Enter.
+  #
+  # Escape primero, para salir del arbol: sobre una respuesta lo que se escribe
+  # **filtra el arbol**, no busca, asi que sin esto la consulta se escribiria
+  # dentro de la respuesta anterior.
+  - key: Escape
+  - assert: mode is "searching"
+  - type: "#SELECT id, nombre FROM clientes ORDER BY id"
+  - wait: list/row[name="SELECT id, nombre FROM clientes ORDER BY id"]
+  - key: Enter
+  - wait: list/row[name="nombre"] exists
+  - assert: window visible
+  - assert: mode is "response"
+
+  # ── y se queda puesta ───────────────────────────────────────────────────
+  #
+  # La respuesta salia y **la ventana volvia a favoritos sola**: cualquier lista
+  # que llegara despues -el vigilante viendo moverse un archivo, la busqueda que
+  # se estaba escribiendo antes de Enter- sustituia el arbol, y con la barra ya
+  # vacia esa lista son los favoritos. Se veia como un reinicio.
+  #
+  # De ahi la espera: preguntar justo despues de Enter no distingue «esta
+  # puesta» de «estuvo puesta un instante».
+  - pause: 1500
+  - assert: mode is "response"
+  - assert: list visible
+  - assert: list/row[name="nombre"] exists

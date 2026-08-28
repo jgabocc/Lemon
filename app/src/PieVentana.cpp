@@ -45,6 +45,25 @@ void PieVentana::establecerResumen(const QString& texto) {
     update();
 }
 
+void PieVentana::establecerCorriendo(bool corriendo, const QString& que) {
+    if (m_corriendo == corriendo) return;
+    m_corriendo = corriendo;
+    if (corriendo && !que.isEmpty()) m_resumen = que;
+    else if (!corriendo) m_resumen.clear();
+    ajustarLaRuedita();
+    update();
+}
+
+void PieVentana::ajustarLaRuedita() {
+    const bool gira = m_mirando || m_corriendo;
+    if (gira && m_reloj == 0) {
+        m_reloj = startTimer(80);  // doce vueltas por segundo, sin gastar nada
+    } else if (!gira && m_reloj != 0) {
+        killTimer(m_reloj);
+        m_reloj = 0;
+    }
+}
+
 void PieVentana::establecerMirandoElDisco(bool mirando, const QString& queCuenta) {
     setToolTip(mirando ? (queCuenta.isEmpty()
                               ? T(Txt::pie_mirandoSinCuenta)
@@ -53,12 +72,7 @@ void PieVentana::establecerMirandoElDisco(bool mirando, const QString& queCuenta
     if (m_mirando == mirando) return;
     m_mirando = mirando;
 
-    if (m_mirando && m_reloj == 0) {
-        m_reloj = startTimer(80);  // doce vueltas por segundo, sin gastar nada
-    } else if (!m_mirando && m_reloj != 0) {
-        killTimer(m_reloj);
-        m_reloj = 0;
-    }
+    ajustarLaRuedita();
     update();
 }
 
@@ -101,7 +115,7 @@ void PieVentana::paintEvent(QPaintEvent*) {
     const int y = height() / 2 + fmQue.ascent() / 2 - 1;
 
     // La ruedita: un arco que da vueltas, del verde de Lemon.
-    if (m_mirando) {
+    if (m_mirando || m_corriendo) {
         constexpr int kLado = 11;
         const QRectF donde(x, (height() - kLado) / 2.0, kLado, kLado);
         p.setBrush(Qt::NoBrush);

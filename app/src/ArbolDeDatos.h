@@ -30,6 +30,7 @@
 
 #include <QJsonValue>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 namespace lemon {
@@ -79,7 +80,32 @@ public:
     // Lo que se copia de un nodo: su valor, o la rama entera si tiene hijos.
     QString comoTexto(int n) const;
 
+    // Y todo lo que hay, de una vez.
+    //
+    // **Si lo que hay es una tabla, sale como tabla**: una linea con los nombres
+    // de las columnas y una linea por fila, separadas por tabuladores. Eso es lo
+    // que entiende una hoja de calculo al pegarlo, y una respuesta de una
+    // consulta acaba en una hoja de calculo mas veces que en ningun otro sitio.
+    //
+    // Lo que no es una tabla —la respuesta de una API, con sus objetos dentro de
+    // objetos— sale como se ve: con su sangria. Fingir columnas donde no las hay
+    // seria inventarse una forma que el dato no tiene.
+    //
+    // Sale **entero**, este plegado o no: lo que se pliega es para poder mirar,
+    // y quien copia la respuesta la quiere completa.
+    QString todoComoTexto() const;
+
+    // Si lo de dentro es una tabla: un arreglo de filas con las mismas columnas.
+    bool esUnaTabla() const;
+
+    // En que nivel estan las filas: el primer nodo cuyos hijos son todos
+    // hojas. -1 si no hay ninguno.
+    int nivelDeLasFilas() const;
+
 private:
+    // Las columnas de la fila que empieza en ese indice de `m_todos`.
+    QStringList columnasDe(int i) const;
+
     void meter(const QJsonValue& que, const QString& clave, const QString& ruta,
                int nivel);
     void rehacerLoVisible();

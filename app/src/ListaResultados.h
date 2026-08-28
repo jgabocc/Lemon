@@ -40,6 +40,14 @@ public:
     // Qué hay elegido, o nada.
     bool haySeleccion() const;
     const Resultado* elegido() const;
+
+    // La primera fila de resultado que haya, esté señalada o no.
+    //
+    // Hace falta porque **una lista sin nada señalado no significa «nada»**:
+    // cuando lo que se escribió es una consulta, una petición o una macro, esa
+    // única fila es la orden entera, y Enter tiene que poder lanzarla sin
+    // obligar a bajar con la flecha primero.
+    const Resultado* primeraFila() const;
     void quitarSeleccion();
 
     // Y todo lo elegido, cuando hay varias cosas marcadas.
@@ -76,6 +84,9 @@ signals:
     void abrirPedido(const lemon::Resultado& r);
     void abrirLaWebPedido();
     void favoritoAlternado(const lemon::Resultado& r);
+    // Se pidió plegar o desplegar esa fila del árbol. Lo hace quien tiene el
+    // árbol —la ventana—: la lista solo enseña filas.
+    void pliegueAlternado(int fila);
     // El menú del clic derecho —y de Shift+F10—, con dónde ponerlo en
     // coordenadas de la lista. Quién lo pinta y qué hace con lo elegido es la
     // ventana: aquí solo se sabe **dónde** y **sobre qué**.
