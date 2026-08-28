@@ -9,6 +9,7 @@
 #include <QTextCursor>
 #include <QPainter>
 #include <QPainterPath>
+#include <QAbstractAnimation>
 #include <QParallelAnimationGroup>
 #include <QPauseAnimation>
 #include <QPropertyAnimation>
@@ -994,6 +995,10 @@ void VentanaLemon::latido() {
 }
 
 void VentanaLemon::establecerApertura(qreal v) { m_apertura = v; }
+
+bool VentanaLemon::abriendo() const {
+    return m_animApertura && m_animApertura->state() == QAbstractAnimation::Running;
+}
 void VentanaLemon::establecerAnchoBarra(qreal v) { m_anchoBarra = v; }
 void VentanaLemon::establecerAltoPanel(qreal v) { m_altoPanel = v; }
 void VentanaLemon::establecerOpacidadContenido(qreal v) { m_opacidadContenido = v; }

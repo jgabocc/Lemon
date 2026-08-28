@@ -173,7 +173,10 @@ void PruebaApertura::pintarUnFotogramaEsBarato() {
 void PruebaApertura::alCerrarSeDescartaElEstado() {
     VentanaLemon v;
     v.mostrar();
-    correr(700);
+    // A la condición, no al reloj. Esto esperaba 700 ms a una animación de 500:
+    // margen, no certeza. Un tirón del sistema de 250 ms se lo comía y la prueba
+    // se ponía roja sin que nada estuviera mal.
+    QVERIFY2(hastaQue([&v] { return !v.abriendo(); }), "no acabó de abrirse");
     QCOMPARE(v.apertura(), 1.0);
 
     QSignalSpy espia(&v, &VentanaLemon::cerrada);

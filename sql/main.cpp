@@ -41,6 +41,23 @@
 //     {"do":"cancel"}
 //     {"do":"bye"}
 //
+// ── y una regla del contrato que hay que escribir ───────────────────────────
+//
+// **La entrada se deja abierta hasta que este proceso se va solo.**
+//
+// Cerrarla significa «quien me lanzó se fue», y entonces se corta lo que se
+// esté haciendo: un proceso huérfano ocupando una sesión de un servidor no le
+// sirve a nadie. Es deliberado, y no se puede distinguir por otro camino —a
+// nivel del sistema, un padre que muere y un padre que cierra educadamente la
+// tubería son la misma cosa—.
+//
+// Así que un cliente que mande su orden y cierre la entrada acto seguido está
+// pidiendo que se cancele. No hace falta: este proceso atiende **una** orden y
+// se va solo al contestarla.
+//
+// No estaba escrito, y costó una prueba que fallaba una de cada tantas y solo
+// decía «esperaba 2 filas y había 0».
+//
 // Lo que sale:
 //     {"ready":true}
 //     {"ok":true,"ms":12}

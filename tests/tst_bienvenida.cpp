@@ -36,8 +36,13 @@ private:
         v->resize(medida::ventanaAncho, medida::ventanaAlto);
         // Se abre de verdad y se espera a que termine de crecer: en reposo el
         // panel no ocupa nada y las piezas no tendrian donde estar.
+        //
+        // **A la condición, no al reloj.** Esto esperaba 800 ms a una animación
+        // de 500. Con la máquina cargada, el panel podía no haber acabado de
+        // crecer, y entonces la comprobación de que tapa la lista fallaba
+        // midiendo un panel a medio hacer — un rojo sin nada roto detrás.
         v->mostrar();
-        QTest::qWait(800);
+        QVERIFY2(hastaQue([v] { return !v->abriendo(); }), "no acabo de abrirse");
         qApp->processEvents();
     }
 };

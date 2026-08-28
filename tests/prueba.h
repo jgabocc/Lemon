@@ -1,9 +1,42 @@
 // Registro de casos: un solo ejecutable que corre todas las clases de prueba.
 #pragma once
 
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QList>
 #include <QObject>
 #include <QString>
+
+#include <functional>
+
+// ── esperar a que algo pase, sin dormir un tiempo fijo ──────────────────────
+//
+// Una espera fija es una apuesta: se elige un número más grande que lo que suele
+// tardar y se confía. Funciona hasta que la máquina está cargada, y entonces la
+// prueba se pone roja **sin que nada esté mal** — que es la peor clase de rojo,
+// porque enseña a ignorarlo.
+//
+// Dos pruebas de la ventana esperaban 700 y 800 ms a una animación de 500. Eso
+// es margen, no certeza: un tirón de 250 ms —una pausa del recolector, el disco,
+// el compositor— se lo come.
+//
+// Es la misma regla que Lemon Pie aplica a los navegadores y la fase T1 a los
+// casos de interfaz, escrita una vez para todas.
+//
+// Devuelve false si se acabó el tope, para que quien espera pueda decirlo en vez
+// de seguir como si nada.
+inline bool hastaQue(const std::function<bool()>& listo, int topeMs = 5000) {
+    QElapsedTimer reloj;
+    reloj.start();
+    while (!listo()) {
+        if (reloj.elapsed() > topeMs) return false;
+        // Cinco milisegundos por vuelta: lo bastante corto para no añadir espera
+        // y lo bastante largo para que el bucle de eventos avance.
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    }
+    return true;
+}
 
 namespace pruebas {
 

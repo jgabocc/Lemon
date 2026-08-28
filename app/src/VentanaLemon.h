@@ -275,6 +275,21 @@ public:
     ListaResultados* lista() const { return m_lista; }
 
     qreal apertura() const { return m_apertura; }
+
+    // Si la animación de apertura sigue corriendo.
+    //
+    // ── para qué hace falta preguntarlo ─────────────────────────────────────
+    //
+    // Para que nadie tenga que esperar un tiempo fijo a que acabe. Las pruebas
+    // esperaban 700 y 800 ms a una animación de 500, y eso es margen, no
+    // certeza: un tirón del sistema de 250 ms —una pausa del recolector, el
+    // disco, el compositor— se lo come y la prueba se pone roja sin que nada
+    // esté mal.
+    //
+    // Es la misma regla que Lemon Pie aplica a los navegadores y la fase T1 a
+    // los casos de interfaz: **se espera a una condición, no al reloj**. Una
+    // suite con esperas fijas falla en la máquina de otro.
+    bool abriendo() const;
     qreal anchoBarra() const { return m_anchoBarra; }
     qreal altoPanel() const { return m_altoPanel; }
     qreal opacidadContenido() const { return m_opacidadContenido; }

@@ -375,7 +375,24 @@ private:
         p.start(m_proceso, {});
         if (!p.waitForStarted(10000)) return {};
         p.write(QJsonDocument(orden).toJson(QJsonDocument::Compact) + "\n");
-        p.closeWriteChannel();
+        // ── y **no se cierra la entrada** ────────────────────────────────
+        //
+        // Aquí había un `closeWriteChannel()`, y era la causa de que esta
+        // prueba fallara de vez en cuando con «esperaba 2 y había 0».
+        //
+        // Para `lemon-sql`, la entrada cerrada significa **«quien me lanzó se
+        // fue»**, y entonces corta lo que esté haciendo: no tiene sentido
+        // seguir ocupando un servidor para nadie. Es una decisión correcta y
+        // está escrita en su protocolo.
+        //
+        // Lo que pasaba es que el cierre y el final de la consulta corrían una
+        // carrera. Con SQLite y dos filas, la consulta tarda 4 ms: a veces
+        // ganaba ella y a veces el cierre, y cuando ganaba el cierre la
+        // respuesta volvía con `cancelled`.
+        //
+        // El puente de verdad —`PuenteSql::hablar`— **no cierra la entrada**:
+        // la deja abierta hasta que el proceso se va solo, que es lo que hace
+        // al contestar. Esta prueba estaba modelando un cliente que no existe.
         if (!p.waitForFinished(20000)) {
             p.kill();
             return {};
