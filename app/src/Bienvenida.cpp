@@ -65,6 +65,7 @@ void Bienvenida::empezar(VentanaLemon* ventana) {
     if (!ventana) return;
     m_ventana = ventana;
     m_donde = 0;
+    m_termino = false;
 
     // Ocupa la pantalla entera donde esté la ventana, no la principal: quien
     // trabaja en dos monitores tiene Lemon en el que esté mirando.
@@ -114,7 +115,17 @@ void Bienvenida::siguiente() {
     update();
 }
 
+// **Se acaba una sola vez.**
+//
+// Al acabar, el velo se esconde pero sigue vivo hasta que el bucle de eventos
+// atienda su borrado. Lo que ya estuviera en la cola (el soltar del raton que
+// vino con la ultima pulsacion, una tecla que se repitio) se le entrega igual,
+// y en el ultimo paso cualquiera de esos vuelve a caer aqui. Quien escucha
+// recibia entonces el aviso dos veces, y la segunda ya no tenia velo que
+// borrar: por ahi se cerraba Lemon sin decir nada, justo al salir del tour.
 void Bienvenida::terminar() {
+    if (m_termino) return;
+    m_termino = true;
     hide();
     m_ventana = nullptr;
     emit terminada();

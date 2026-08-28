@@ -55,6 +55,8 @@ private:
     VentanaLemon* m_ventana = nullptr;
     QList<Paso> m_pasos;
     int m_donde = 0;
+    // Se acaba una sola vez, aunque llegue otra tecla despues.
+    bool m_termino = false;
 };
 
 }  // namespace lemon

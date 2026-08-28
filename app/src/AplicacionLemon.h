@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 #include <QFutureWatcher>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 #include <memory>
@@ -408,7 +409,7 @@ private:
     QList<Resultado> m_ultimaBusqueda;
     std::unique_ptr<ServidorOrdenes> m_servidor;
     // La bienvenida de la primera vez. Nula despues de verse.
-    Bienvenida* m_bienvenida = nullptr;
+    QPointer<Bienvenida> m_bienvenida;
 
     // Para no rehacer la copia en memoria mientras alguien escribe.
     QElapsedTimer m_desdeLaUltimaTecla;

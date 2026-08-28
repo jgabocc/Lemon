@@ -1191,10 +1191,15 @@ void AplicacionLemon::quizaDarLaBienvenida() {
 
     m_bienvenida = new Bienvenida;
     m_bienvenida->aplicarTema(m_tema);
-    connect(m_bienvenida, &Bienvenida::terminada, this, [this] {
+    connect(m_bienvenida.data(), &Bienvenida::terminada, this, [this] {
         m_indice.establecerMeta(QStringLiteral("bienvenida"), QStringLiteral("vista"));
-        m_bienvenida->deleteLater();
-        m_bienvenida = nullptr;
+        // Se coge primero y se suelta despues: si este aviso llegara dos
+        // veces, la segunda no puede quedarse pidiendole nada a un puntero
+        // que la primera ya dejo vacio.
+        if (Bienvenida* velo = m_bienvenida) {
+            m_bienvenida = nullptr;
+            velo->deleteLater();
+        }
         // Y se queda esperando, que es donde vive.
         if (m_ventana) m_ventana->ocultar();
     });

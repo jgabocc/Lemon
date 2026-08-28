@@ -6,6 +6,7 @@
 #include <QAbstractItemView>
 #include <QDir>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -25,6 +26,7 @@ private slots:
     void cadaPasoSenalaSuPieza();
     void seAvanzaConCualquierTeclaYSeSaleConEscape();
     void seDibujaEntera();
+    void seAcabaUnaSolaVezAunqueLleguenMasEventos();
 
     void mientrasPreparaTapaElPanelEntero();
     void loQueDiceElPanelVaConLaFase();
@@ -147,7 +149,7 @@ void PruebaBienvenida::mientrasPreparaNoSeEnsenaNingunaLista() {
     g.clase = ClaseGrupo::Archivos;
     Resultado r;
     r.clase = ClaseGrupo::Archivos;
-    r.entrada.ruta = QStringLiteral("D:\lo\que\sea.txt");
+    r.entrada.ruta = QStringLiteral("D:/lo/que/sea.txt");
     r.entrada.nombre = QStringLiteral("sea.txt");
     g.filas.append(r);
     algo.grupos.append(g);
@@ -273,6 +275,54 @@ void PruebaBienvenida::seDibujaEntera() {
         qApp->processEvents();
         ++paso;
     }
+}
+
+// **Se acaba una sola vez, aunque lleguen más eventos.**
+//
+// Al terminar, el velo se esconde pero sigue vivo hasta que el bucle de
+// eventos atienda su borrado, y lo que ya estuviera en la cola se le entrega
+// igual: el soltar del ratón que vino con la última pulsación, una tecla que
+// se repitió. En el último paso cualquiera de esos vuelve a caer en terminar().
+//
+// Quien escucha recibía entonces el aviso dos veces, y la segunda ya no tenía
+// velo que borrar: por ahí se cerraba Lemon sin decir nada, justo al salir de
+// la bienvenida. Y no se veía en ningún sitio — el tour había funcionado, la
+// ventana ya estaba escondida, y lo que fallaba era el paso de después.
+void PruebaBienvenida::seAcabaUnaSolaVezAunqueLleguenMasEventos() {
+    VentanaLemon ventana;
+    colocar(&ventana);
+
+    Bienvenida b;
+    b.aplicarTema(Tema::oscuro());
+    QSignalSpy fin(&b, &Bienvenida::terminada);
+    b.empezar(&ventana);
+
+    int vueltas = 0;
+    while (b.isVisible() && vueltas < 50) {
+        QKeyEvent tecla(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+        qApp->sendEvent(&b, &tecla);
+        ++vueltas;
+    }
+    QCOMPARE(fin.count(), 1);
+
+    // Y ahora lo que venía detrás en la cola, que es lo que pasa de verdad.
+    QKeyEvent otra(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+    qApp->sendEvent(&b, &otra);
+    QMouseEvent soltar(QEvent::MouseButtonRelease, QPointF(10, 10), QPointF(10, 10),
+                       Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    qApp->sendEvent(&b, &soltar);
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    qApp->sendEvent(&b, &escape);
+
+    QCOMPARE(fin.count(), 1);
+
+    // Pero empezar otra vez sí vuelve a contar: la guarda es de una vuelta, no
+    // deja el velo inservible para siempre.
+    b.empezar(&ventana);
+    QVERIFY(b.isVisible());
+    QKeyEvent salir(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    qApp->sendEvent(&b, &salir);
+    QCOMPARE(fin.count(), 2);
 }
 
 LEMON_PRUEBA(PruebaBienvenida);
