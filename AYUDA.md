@@ -952,6 +952,110 @@ concede una vez; si luego cambias la macro, vuelve a preguntar.
 
 ---
 
+## Lemon Pie: probar una web y llevarse la evidencia
+
+Un caso de prueba es un archivo. Lo escribes, lo lanzas, y sale un informe que
+puedes mandar.
+
+Lo que lo distingue de las herramientas de siempre no es el navegador: es **todo
+lo de alrededor**. Preparar los datos, verificar contra la base, y producir la
+evidencia — eso hoy lo escribe cada equipo a mano y lo tira en el proyecto
+siguiente. Aquí van las cuatro cosas en el mismo archivo y con un solo informe.
+
+```lua
+-- necesita: navegador(intranet.empresa.com), base(ventas)
+
+case({
+  id     = "TC-A07",
+  title  = "El peaje duplicado no se procesa dos veces",
+  ticket = "US759581",
+})
+
+step("Entrar", function()
+  expected("Se abre el panel")
+  web.go("https://intranet.empresa.com/entrar")
+  web.type("@usuario", "qa_automation")
+  web.type("@clave", cred("intranet"))
+  web.click("text:Entrar")
+  web.wait("#panel")
+  actual("Se abrió: " .. web.title())
+end)
+
+step("El peaje aparece una sola vez", function()
+  expected("Una fila, en estado pendiente")
+  local filas = evidence.query("ventas",
+    "SELECT estado FROM peajes WHERE id = ?", { "A-17" })
+  assert_rows(filas, 1)
+  assert_equal("P", filas[1].estado)
+end)
+```
+
+Y se lanza:
+
+```
+lemon pie run casos\peaje.lua --report informe.html
+```
+
+**El navegador va dentro de Lemon.** No hace falta instalar nada, y una suite
+corre igual en tu equipo que en el agente de integración continua — que es
+justamente donde una suite suele empezar a fallar por razones que no son el
+producto.
+
+### Lo que hace falta saber para empezar
+
+**El permiso lleva su lista de sitios**, y sin lista no llega a ninguna parte:
+
+```lua
+-- necesita: navegador(intranet.empresa.com, api.empresa.com)
+```
+
+Y la lista no se cumple confiando en lo que escribiste: **se interceptan las
+peticiones**. Si el permiso dice tres sitios, el navegador no llega a un cuarto
+— ni navegando ni cargando una imagen.
+
+**Los selectores se detectan por su forma**, sin declarar el dialecto:
+`#usuario` es un id, `.fila` una clase, `//div[…]` un XPath, `@guardar` el
+atributo de prueba, y lo demás CSS. `text:Guardar` busca por lo que se lee y
+`label:Correo` por la etiqueta del campo. El que conviene empujar es `@`: es el
+único que no se rompe cuando alguien cambia la maquetación.
+
+**Un paso que falla no tumba el resto.** Parar es lo normal —un login que falla
+hace inútiles los ocho siguientes— y `step.soft` sigue. Los que ya no se
+ejecutan **salen igual en el informe**, marcados: uno con siete pasos donde el
+caso tenía diez miente por omisión.
+
+**Y un paso sin comprobar nada no sale como aprobado**, sale como preparación.
+
+### Lo que sale al final
+
+Un informe **en un solo archivo, sin nada de fuera**: se abre desde un pendrive
+y desde una máquina sin internet. También en JSON, para que lo lea un agente de
+integración sin analizar HTML.
+
+Con el logo y los colores que le pongas, los fallos arriba, un caso por página
+al imprimir, y en la cabecera cuándo corrió, en qué máquina, con qué navegador y
+contra qué entorno.
+
+Y el código de salida, que es lo que lee un agente: **0** todos pasaron, **1**
+alguno falló, **4** ni siquiera se pudo correr, **2** mal escrito. Los cuatro
+son distintos a propósito: quien recibe un 4 tiene que mirar la máquina, no el
+caso.
+
+### Tres promesas que no se negocian
+
+- **El navegador arranca con un perfil desechable**, nunca el tuyo. Si no, el
+  caso heredaría tus sesiones abiertas del banco, del correo y del trabajo.
+- **Se ve que está corriendo.** Ventana visible; sin ventana es una opción que
+  enciendes tú.
+- **No se queda en pie.** Si pasan cinco minutos sin que nadie le pida nada, se
+  cierra solo. Uno olvidado sigue cargando páginas y gastando datos, y no se ve.
+
+> Todo lo demás —los cincuenta verbos, las aserciones, la evidencia, el ayudante
+> que te da el selector señalando en la pantalla— está en la página **Lemon
+> Pie** de esta misma wiki.
+
+---
+
 ## Lo que has copiado
 
 `Ctrl + Alt + V` abre la lista de lo que has copiado. Se busca escribiendo, y
@@ -1067,6 +1171,7 @@ lemon db query ...        una consulta
 lemon api run <nombre>    una petición
 lemon macro run <nombre>  una macro
 lemon flow run <nombre>   un flujo entero
+lemon pie run <archivo>   un caso de prueba web, con su informe
 ```
 
 Con `--json` contesta en JSON, para tratarlo con un programa. Y funciona **sin

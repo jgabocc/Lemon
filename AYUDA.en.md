@@ -952,6 +952,111 @@ That is granted once; if you later change the macro, it asks again.
 
 ---
 
+## Lemon Pie: test a web application and walk away with the evidence
+
+A test case is a file. You write it, you run it, and out comes a report you can
+send.
+
+What sets it apart from the usual tools is not the browser: it is **everything
+around it**. Preparing the data, verifying against the database, and producing
+the evidence — today every team writes that by hand and throws it away on the
+next project. Here all four live in the same file, with one report.
+
+```lua
+-- requires: browser(intranet.company.com), db(sales)
+
+case({
+  id     = "TC-A07",
+  title  = "A duplicated toll is not processed twice",
+  ticket = "US759581",
+})
+
+step("Sign in", function()
+  expected("The panel opens")
+  web.go("https://intranet.company.com/signin")
+  web.type("@user", "qa_automation")
+  web.type("@password", cred("intranet"))
+  web.click("text:Sign in")
+  web.wait("#panel")
+  actual("It opened: " .. web.title())
+end)
+
+step("The toll shows up exactly once", function()
+  expected("One row, in pending state")
+  local rows = evidence.query("sales",
+    "SELECT state FROM tolls WHERE id = ?", { "A-17" })
+  assert_rows(rows, 1)
+  assert_equal("P", rows[1].state)
+end)
+```
+
+And you run it:
+
+```
+lemon pie run cases\toll.lua --report report.html
+```
+
+**The browser comes inside Lemon.** Nothing to install, and a suite runs the
+same on your machine as on the CI agent — which is exactly where suites start
+failing for reasons that are not the product.
+
+### What you need to know to start
+
+**The permission carries its list of sites**, and without a list it goes
+nowhere:
+
+```lua
+-- requires: browser(intranet.company.com, api.company.com)
+```
+
+And the list is not enforced by trusting what you wrote: **requests are
+intercepted**. If the permission names three sites, the browser does not reach a
+fourth — not by navigating and not by loading an image.
+
+**Selectors are detected by shape**, with no dialect to declare: `#user` is an
+id, `.row` a class, `//div[…]` an XPath, `@save` the test attribute, and
+anything else CSS. `text:Save` searches by what is read and `label:Email` by the
+field's label. The one to push for is `@`: it is the only one that does not
+break when somebody changes the layout.
+
+**A step that fails does not bring down the rest.** Stopping is the default — a
+sign-in that fails makes the next eight meaningless — and `step.soft` carries
+on. The steps that no longer run **still show up in the report**, marked: one
+with seven steps where the case had ten lies by omission.
+
+**And a step that checked nothing does not come out as passed**, it comes out as
+setup.
+
+### What comes out at the end
+
+A report **in a single file, with nothing from outside**: it opens from a USB
+stick and from a machine with no internet. Also in JSON, so a CI agent can read
+it without parsing HTML.
+
+With the logo and colours you give it, failures first, one case per page when
+printed, and in the header when it ran, on which machine, with which browser and
+against which environment.
+
+And the exit code, which is what an agent reads: **0** everything passed, **1**
+something failed, **4** it could not run at all, **2** badly written. The four
+are kept apart on purpose: whoever gets a 4 has to look at the machine, not at
+the case.
+
+### Three promises that are not negotiable
+
+- **The browser starts with a throwaway profile**, never yours. Otherwise the
+  case would inherit your open sessions from the bank, your mail and your work.
+- **You can see it running.** Window visible; headless is a switch you turn on.
+- **It does not stay standing.** If five minutes pass with nobody asking it for
+  anything, it closes itself. A forgotten one keeps loading pages and burning
+  data, and it is invisible.
+
+> Everything else — the fifty verbs, the assertions, the evidence, the helper
+> that hands you a selector when you point at the screen — is on the **Lemon
+> Pie** page of this same wiki.
+
+---
+
 ## What you have copied
 
 `Ctrl + Alt + V` opens the list of what you have copied. Search it by typing, and
@@ -1067,6 +1172,7 @@ lemon db query ...        a query
 lemon api run <name>      a request
 lemon macro run <name>    a macro
 lemon flow run <name>     a whole workflow
+lemon pie run <file>      a web test case, with its report
 ```
 
 With `--json` it answers in JSON, for a program to read. And it works **with no
