@@ -323,20 +323,25 @@ ecurso\Trabajo"
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Abrir Lemon ahora" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <!-- Abrir Lemon al terminar.
-         
-         Con una accion que ejecuta el programa directamente, no con la de la
-         extension. Aquella necesitaba una propiedad con la ruta puesta antes de
-         tiempo, y en la secuencia de la interfaz —que es donde corre el boton
-         de Terminar— llegaba vacia: la casilla se marcaba y no pasaba nada.
-         
-         `Impersonate` es lo que hace que Lemon abra como quien esta sentado
-         delante y no como el instalador. Como Lemon pide administrador, puede
-         salir el aviso de Windows; es correcto que salga. -->
+
+         Con la accion de la extension, que por dentro es un ShellExecute. Y eso
+         no es un detalle de estilo: Lemon pide administrador en su manifiesto,
+         y una accion que arranca el programa directamente lo hace con
+         CreateProcess, que **no** sabe pedir permisos. Falla con "se requiere
+         elevacion", y como la accion no espera respuesta el fallo no se ve en
+         ningun sitio: la casilla se marcaba, no pasaba nada, y el instalador
+         decia que todo habia ido bien.
+
+         La ruta se fija en el costeo, que es cuando INSTALLFOLDER ya vale
+         algo, y en las dos secuencias: el boton de Terminar vive en la de la
+         interfaz, no en la de instalar. Fijarla solo en aquella era lo que la
+         dejaba vacia. -->
+    <SetProperty Id="WixShellExecTarget" Value="[INSTALLFOLDER]lemon.exe"
+                 After="CostFinalize" Sequence="both" />
     <CustomAction Id="AbrirLemon"
-                  Directory="INSTALLFOLDER"
-                  ExeCommand="[INSTALLFOLDER]lemon.exe"
-                  Execute="immediate"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixShellExec"
                   Impersonate="yes"
-                  Return="asyncNoWait" />
+                  Return="ignore" />
   </Package>
 </Wix>
