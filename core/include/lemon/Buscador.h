@@ -205,6 +205,34 @@ struct Resultado {
         return esActividad() && claseActividad == ClaseActividad::Comando;
     }
 
+    // Si detrás de esto hay un archivo del disco.
+    //
+    // ── por qué vive aquí y no en quien lo pregunta ─────────────────────────
+    //
+    // Lo preguntan dos sitios por razones distintas: la fila, para no pedirle a
+    // Windows el icono de una ruta vacía —que devuelve el del papel en blanco y
+    // tapa el suyo—; y el panel de detalles, para no enseñar «Tipo: Archivo» con
+    // un «Abrir con» debajo encima de una macro.
+    //
+    // **Estaba escrita en los dos, y la segunda se quedó corta.** Se fueron
+    // añadiendo las consultas, las tablas y los flujos a la de la fila, y nadie
+    // volvió a la del panel: una macro seguía saliendo como archivo, con peso
+    // cero y con el «Abrir con» de lo último que Windows tuviera registrado.
+    //
+    // Una regla que hay que acordarse de copiar es una regla que un día no se
+    // copia.
+    bool hayUnArchivoDetras() const {
+        if (esCuenta() || esActividad() || esHerramienta() || esMacro() || esApi()
+            || esConsultaSql() || esTabla() || esFlujo())
+            return false;
+        // Una captura pegada sí es un archivo; el resto de lo copiado es texto.
+        if (esCopiado()) return copiado.esCaptura();
+        // Y un destino de fábrica —«Descargas», «Escritorio»— tampoco: lo que
+        // señala es una carpeta conocida, no algo que se abre con nada.
+        if (esDestino()) return destino.clase == ClaseDestino::Aplicacion;
+        return clase != ClaseGrupo::Web;
+    }
+
     QString nombre() const {
         if (esFlujo()) return flujo;
         if (esConsultaSql()) return consulta;

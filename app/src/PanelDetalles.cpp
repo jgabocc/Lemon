@@ -360,9 +360,27 @@ void PanelDetalles::mostrar(const Resultado& r) {
     rehacer();
 }
 
+// Y cómo se llama cada una de esas. Se dice lo que es, no lo que no es.
+QString comoSeLlamaEsto(const Resultado& r) {
+    switch (r.clase) {
+        case ClaseGrupo::Macros: return T(Txt::detalle_macro);
+        case ClaseGrupo::Api: return T(Txt::detalle_peticion);
+        case ClaseGrupo::Consulta_SQL: return T(Txt::detalle_consulta);
+        case ClaseGrupo::Flujos: return T(Txt::detalle_flujo);
+        case ClaseGrupo::Tablas: return T(Txt::detalle_tabla);
+        case ClaseGrupo::Cuenta: return T(Txt::detalle_cuenta);
+        case ClaseGrupo::Web: return T(Txt::detalle_web);
+        case ClaseGrupo::Herramientas: return T(Txt::detalle_herramienta);
+        case ClaseGrupo::Portapapeles: return T(Txt::detalle_copiado);
+        default: break;
+    }
+    return QString();
+}
+
 void PanelDetalles::rehacer() {
     const Resultado& r = m_actual;
     const bool esCarpeta = !r.esAplicacion && r.entrada.esCarpeta();
+    const bool hayArchivo = r.hayUnArchivoDetras();
     const QString ruta = r.ruta();
 
     m_nombre->setText(r.nombre());
@@ -377,16 +395,21 @@ void PanelDetalles::rehacer() {
         delete item;
     }
 
+    const QString suyo = comoSeLlamaEsto(r);
     const QString tipo =
-        r.esAplicacion
-            ? T(Txt::detalle_aplicacion)
-            : (esCarpeta ? T(Txt::detalle_carpeta)
-                         : (r.entrada.extension.isEmpty()
-                                ? T(Txt::detalle_archivo)
-                                : r.entrada.extension.toUpper()));
+        !suyo.isEmpty()
+            ? suyo
+            : (r.esAplicacion
+                   ? T(Txt::detalle_aplicacion)
+                   : (esCarpeta ? T(Txt::detalle_carpeta)
+                                : (r.entrada.extension.isEmpty()
+                                       ? T(Txt::detalle_archivo)
+                                       : r.entrada.extension.toUpper())));
     m_datosFilas->addWidget(filaDeDato(T(Txt::detalle_tipo), tipo, m_tema, m_datos));
 
-    if (!r.esAplicacion) {
+    // El peso y la fecha son de un archivo. Sin archivo detrás salían en cero y
+    // con un guion, que es peor que no salir: parece un dato y no lo es.
+    if (!r.esAplicacion && hayArchivo) {
         const QString peso = r.entrada.tamano >= 0 ? comoTamano(r.entrada.tamano)
                                                    : QStringLiteral("—");
         m_datosFilas->addWidget(
@@ -406,7 +429,8 @@ void PanelDetalles::rehacer() {
     }
 
     // El reproductor solo aparece cuando hay algo que oír.
-    const bool esAudio = !r.esAplicacion && !esCarpeta && ReproductorAudio::esAudio(ruta);
+    const bool esAudio =
+        hayArchivo && !r.esAplicacion && !esCarpeta && ReproductorAudio::esAudio(ruta);
     m_reproductor->setVisible(esAudio);
     if (esAudio)
         m_reproductor->cargar(ruta);
@@ -414,7 +438,12 @@ void PanelDetalles::rehacer() {
         m_reproductor->parar();
 
     // "Abrir con" solo tiene sentido en los archivos.
-    const bool tieneAbrirCon = !r.esAplicacion && !esCarpeta;
+    //
+    // Y **solo cuando hay uno**: sin archivo detrás, la ruta va vacía, y
+    // preguntarle a Windows con qué abre una ruta vacía contesta con lo último
+    // que se registró. De ahí salía el «Abrir con: Visual Studio Code» encima de
+    // una macro.
+    const bool tieneAbrirCon = hayArchivo && !r.esAplicacion && !esCarpeta;
     m_abrirCon->setVisible(tieneAbrirCon);
     if (tieneAbrirCon) {
         const QString extension = QFileInfo(ruta).suffix().toLower();
@@ -427,14 +456,17 @@ void PanelDetalles::rehacer() {
     }
 
     m_abrir->establecerQueHace(esCarpeta ? T(Txt::detalle_abrirEnElExplorador) : T(Txt::detalle_abrir));
-    m_verCarpeta->setVisible(!esCarpeta && !r.esAplicacion);
+    m_verCarpeta->setVisible(hayArchivo && !esCarpeta && !r.esAplicacion);
     const bool esFav = m_indice.esFavorito(ruta);
     m_favorito->establecerMarcado(esFav);
     m_favorito->establecerQueHace(esFav ? T(Txt::detalle_quitarFavorito)
                                         : T(Txt::detalle_anadirFavorito));
 
     // Una aplicación instalada no se borra desde aquí: eso es cosa de Windows.
-    const bool sePuedeBorrar = !r.esAplicacion;
+    // Y una macro tampoco: **no hay archivo que mandar a la papelera**, y el
+    // botón habría borrado lo que hubiera en una ruta vacía o no habría hecho
+    // nada. Las dos cosas están mal, y una de ellas mucho.
+    const bool sePuedeBorrar = hayArchivo && !r.esAplicacion;
     if (m_vistaPrevia) static_cast<VistaPrevia*>(m_vistaPrevia)->establecer(r, true);
     m_papelera->setVisible(sePuedeBorrar);
     m_borrar->setVisible(sePuedeBorrar);

@@ -1205,3 +1205,18 @@ ayuda.pieEntorno = Which environment it ran against
 ayuda.pieSinVentana = No window, for a continuous integration agent
 cli.pieSinProceso = lemon-web was not found, and it is what drives the browser.
 cli.pieQueHacer = Write: lemon pie run <file>
+
+# ── what each thing is in the details panel ─────────────────────────────────
+#
+# Everything that was not an application or a folder used to come out as "File",
+# and that stopped being true three phases ago: a macro showed as a file, with
+# zero size and an "Open with" underneath.
+detalle.macro = Macro
+detalle.peticion = Request
+detalle.consulta = Query
+detalle.flujo = Workflow
+detalle.tabla = Table
+detalle.cuenta = Sum
+detalle.web = Web search
+detalle.herramienta = Can be installed
+detalle.copiado = Copied

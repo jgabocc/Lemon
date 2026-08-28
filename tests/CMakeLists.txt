@@ -70,6 +70,7 @@ add_executable(lemon-tests
   tst_afirmaciones.cpp
   tst_informe.cpp
   tst_sugerencia.cpp
+  tst_detalles.cpp
 )
 target_link_libraries(lemon-tests PRIVATE lemon-app lemon-cli-core lemon-wiki-core lemon-macro-core lemon-web-core lemon-banco Qt6::Test Qt6::Network Qt6::Sql lemon-avisos)
 

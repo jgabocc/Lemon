@@ -1193,3 +1193,18 @@ ayuda.pieEntorno = Contra qué entorno se corrió
 ayuda.pieSinVentana = Sin ventana, para un agente de integración continua
 cli.pieSinProceso = No se encontró lemon-web, que es quien maneja el navegador.
 cli.pieQueHacer = Escribe: lemon pie run <archivo>
+
+# ── qué es cada cosa en el panel de detalles ────────────────────────────────
+#
+# Antes todo lo que no era aplicación ni carpeta salía como «Archivo», y eso
+# dejó de ser verdad hace tres fases: una macro salía como archivo, con peso
+# cero y un «Abrir con» debajo.
+detalle.macro = Macro
+detalle.peticion = Petición
+detalle.consulta = Consulta
+detalle.flujo = Flujo
+detalle.tabla = Tabla
+detalle.cuenta = Cuenta
+detalle.web = Búsqueda en la web
+detalle.herramienta = Se puede instalar
+detalle.copiado = Copiado

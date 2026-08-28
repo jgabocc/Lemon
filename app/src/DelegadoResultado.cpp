@@ -253,16 +253,19 @@ void DelegadoResultado::pintarResultado(QPainter* p, const QStyleOptionViewItem&
     // a cualquier otra foto del disco. Lo demas del portapapeles es texto.
     // Y un destino de fábrica tampoco: no hay ningún programa detrás del
     // Explorador ni del navegador, se dibujan aquí.
+    // Una macro, una peticion y una consulta no tienen archivo detras. Pedirle
+    // a Windows el icono de una ruta vacia devuelve el del papel en blanco, y
+    // con el puesto no llegaba a pintarse el suyo: se veian los tres igual que
+    // un archivo cualquiera.
+    //
+    // La lista estaba aqui y otra parecida en el panel de detalles. Ahora la
+    // dice `Resultado`, que es quien lo sabe: una regla que hay que acordarse de
+    // copiar es una regla que un dia no se copia.
+    const bool sinArchivo = !r.hayUnArchivoDetras();
+    // Y este sigue haciendo falta aparte: no es «tiene archivo» sino «cual de
+    // los dos iconos se dibuja», que es otra pregunta.
     const bool destinoDeFabrica =
         r.esDestino() && r.destino.clase != ClaseDestino::Aplicacion;
-    // Una macro, una peticion y una consulta tampoco tienen archivo detras.
-    // Pedirle a Windows el icono de una ruta vacia devuelve el del papel en
-    // blanco, y con el puesto no llegaba a pintarse el suyo: se veian los tres
-    // igual que un archivo cualquiera.
-    const bool sinArchivo = r.esCuenta() || r.esActividad() || r.esHerramienta()
-                            || destinoDeFabrica || r.esMacro() || r.esApi()
-                            || r.esConsultaSql() || r.esTabla() || r.esFlujo()
-                            || (r.esCopiado() && !r.copiado.esCaptura());
     if (m_iconos && r.esCopiado() && r.copiado.esCaptura()) {
         icono = m_iconos->paraFoto(r.copiado.captura, kLadoIcono, densidad);
     } else if (m_iconos && r.esDestino()) {
