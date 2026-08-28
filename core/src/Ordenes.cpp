@@ -161,6 +161,32 @@ QList<DefinicionOrden> construirCatalogo() {
                QStringLiteral("lemon flow show alta-cliente"),
                QStringLiteral("lemon flow run alta-cliente --yes")}});
 
+    // ── Lemon Pie ──────────────────────────────────────────
+    //
+    // Un caso de prueba web, con su informe. Vive en la consola **antes que en
+    // ninguna otra parte**: lo que se lanza desde el planificador de tareas o
+    // desde un agente de integración continua es esto, y ahí no hay escritorio.
+    //
+    // Por eso no levanta la ventana ni la necesita. La atiende la propia
+    // consola, que arranca `lemon-web` y le pasa el archivo.
+    //
+    // Y el código de salida es la mitad del valor: cero si todos los casos
+    // pasaron, uno si alguno falló, **dos si ni siquiera se pudo correr** —que
+    // es distinto, y quien lo recibe tiene que poder distinguirlo—.
+    c.append({QStringLiteral("pie"), T(Txt::ayuda_pie),
+              QStringLiteral("lemon pie run <file>"), 1, 2,
+              {conValor(QStringLiteral("report"), T(Txt::ayuda_pieInforme),
+                        QStringLiteral("file")),
+               conValor(QStringLiteral("project"), T(Txt::ayuda_pieProyecto),
+                        QStringLiteral("name")),
+               conValor(QStringLiteral("env"), T(Txt::ayuda_pieEntorno),
+                        QStringLiteral("name")),
+               sinValor(QStringLiteral("headless"), T(Txt::ayuda_pieSinVentana)),
+               enJson()},
+              {QStringLiteral("lemon pie run casos\\login.lua"),
+               QStringLiteral("lemon pie run casos\\login.lua --report informe.html"),
+               QStringLiteral("lemon pie run casos\\login.lua --headless --json")}});
+
     // ── probar la interfaz ─────────────────────────────────
     //
     // Un caso es un archivo de texto con pasos. `ui` mueve la ventana un paso

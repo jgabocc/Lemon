@@ -67,6 +67,10 @@ void PruebaOrdenes::estanTodasLasDeLaEspecificacion() {
         // por la noche desde el planificador de tareas de la empresa, que es
         // quien programa. Lemon obedece; no es un cron.
         QStringLiteral("flow"),
+        // Lemon Pie: un caso web y su informe. En la consola **antes que en
+        // ninguna otra parte**, porque lo que se lanza desde un agente de
+        // integracion continua es esto, y ahi no hay escritorio.
+        QStringLiteral("pie"),
     };
     for (const QString& e : esperadas)
         QVERIFY2(buscarOrden(e) != nullptr,

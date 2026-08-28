@@ -256,6 +256,95 @@ bool preguntarALemon(const Peticion& orden, Respuesta* fuera) {
 
 }  // namespace
 
+
+// ── Lemon Pie desde la consola ──────────────────────────────────────────────
+//
+// Arranca `lemon-web`, le pasa el archivo, y devuelve **su** codigo de salida.
+//
+// ── por que el codigo se traduce y no se reenvia ────────────────────────────
+//
+// `lemon-web` usa cero, uno y dos: paso todo, fallo algo, no se pudo correr.
+// Pero **en la consola el dos ya significa otra cosa** —«no se entendio lo que
+// se pidio»— y en todas las demas ordenes. Reenviarlo tal cual haria que el
+// mismo numero dijera dos cosas segun la orden, que es la forma mas segura de
+// que un script acabe leyendolo mal.
+//
+// Asi que se traduce a los codigos que la consola ya tiene, **sin inventar uno
+// nuevo** y sin perder la distincion que importa: un caso que falla y una
+// maquina que no pudo correrlo son cosas distintas para quien lo recibe. Quien
+// recibe lo segundo tiene que ir a mirar la maquina, no el caso.
+//
+// ── y por que no hay tope de tiempo aqui ────────────────────────────────────
+//
+// `waitForFinished(-1)` espera lo que haga falta, y esta bien: por debajo hay
+// dos topes que si existen —el de la macro, treinta minutos, y el centinela que
+// tumba el navegador tras cinco sin que nadie le hable—. Poner un tercero aqui
+// solo anadiria una forma mas de cortar una corrida legitima por la mitad.
+int correrUnCasoDePie(const Peticion& orden, bool enJson) {
+    if (orden.argumentos.value(0) != QLatin1String("run")
+        || orden.argumentos.value(1).isEmpty()) {
+        salidaDeErrores() << T(Txt::cli_pieQueHacer) << QLatin1Char('\n');
+        salidaDeErrores().flush();
+        return salida::malEscrito;
+    }
+
+    // `lemon-web` esta junto al programa, y la consola instalada vive un piso
+    // mas abajo, en `cli\`. Se miran los dos sitios: dar por sentado uno de los
+    // dos rompe justo en la mitad de los casos.
+    const QDir aqui(QCoreApplication::applicationDirPath());
+    QString elProceso = aqui.filePath(QStringLiteral("lemon-web.exe"));
+    if (!QFileInfo::exists(elProceso))
+        elProceso = aqui.filePath(QStringLiteral("../lemon-web.exe"));
+    if (!QFileInfo::exists(elProceso)) {
+        salidaDeErrores() << T(Txt::cli_pieSinProceso) << QLatin1Char('\n');
+        salidaDeErrores().flush();
+        return salida::sinLemon;
+    }
+
+    QStringList args{QStringLiteral("--pie"), orden.argumentos.value(1)};
+    const QString informe = orden.valor(QStringLiteral("report"));
+    if (!informe.isEmpty()) args << QStringLiteral("--informe") << informe;
+    const QString proyecto = orden.valor(QStringLiteral("project"));
+    if (!proyecto.isEmpty()) args << QStringLiteral("--proyecto") << proyecto;
+    const QString entorno = orden.valor(QStringLiteral("env"));
+    if (!entorno.isEmpty()) args << QStringLiteral("--entorno") << entorno;
+    if (orden.tiene(QStringLiteral("headless"))) args << QStringLiteral("--sin-ventana");
+
+    QProcess web;
+    web.setProgram(QDir::cleanPath(elProceso));
+    web.setArguments(args);
+    // Lo que diga sale por donde salen las cosas de la consola. Recogerlo para
+    // volver a escribirlo solo serviria para perder el orden entre lo normal y
+    // lo de errores.
+    web.setProcessChannelMode(enJson ? QProcess::MergedChannels
+                                     : QProcess::ForwardedChannels);
+    web.start();
+    if (!web.waitForStarted(10000)) {
+        salidaDeErrores() << T(Txt::cli_pieSinProceso) << QLatin1Char('\n');
+        salidaDeErrores().flush();
+        return salida::sinLemon;
+    }
+    web.waitForFinished(-1);
+
+    if (enJson) {
+        QJsonObject o;
+        o.insert(QStringLiteral("ok"), web.exitCode() == 0);
+        o.insert(QStringLiteral("exit"), web.exitCode());
+        if (!informe.isEmpty()) o.insert(QStringLiteral("report"), informe);
+        o.insert(QStringLiteral("said"),
+                 QString::fromLocal8Bit(web.readAll()).trimmed());
+        salidaNormal() << QString::fromUtf8(
+                              QJsonDocument(o).toJson(QJsonDocument::Compact))
+                       << QLatin1Char('\n');
+        salidaNormal().flush();
+    }
+    switch (web.exitCode()) {
+        case 0: return salida::bien;      // todos los casos pasaron
+        case 1: return salida::fallo;     // corrio, y algun caso fallo
+        default: return salida::sinLemon; // ni siquiera se pudo correr
+    }
+}
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("lemon"));
@@ -336,6 +425,18 @@ int main(int argc, char** argv) {
     }
 
     const bool enJson = orden.tiene(QStringLiteral("json"));
+
+    // ── lemon pie ───────────────────────────────────────────────────────────
+    //
+    // Aqui arriba, antes de nada, y por una razon de fondo: **es lo unico que
+    // no tiene sentido que levante la ventana**. Lo que se lanza desde el
+    // planificador de tareas de la empresa o desde un agente de integracion
+    // continua es esto, y ahi no hay escritorio al que levantar nada.
+    //
+    // La consola arranca `lemon-web` y le pasa el archivo. No hay tuberia, no
+    // hay ventana, y el codigo de salida es el del caso.
+    if (orden.nombre == QLatin1String("pie"))
+        return correrUnCasoDePie(orden, enJson);
 
     // Hay Ã³rdenes que no tiene sentido que levanten a Lemon: cerrarlo o
     // esconderlo cuando no estÃ¡ abierto ya estÃ¡ hecho.
