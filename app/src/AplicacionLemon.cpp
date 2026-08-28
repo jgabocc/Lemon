@@ -1994,9 +1994,22 @@ void AplicacionLemon::alAbrirUnaMacro(const MacroEnLaLista& cual) {
     //
     // Y lo que falla, tambien como mensaje: enterarse de por que no funciono es
     // mas importante todavia que enterarse de que si.
+    // ── y lo que la macro ya dijo **no se pisa** ─────────────────────────
+    //
+    // Una macro que llama a `lemon.message` esta hablandole a alguien a
+    // proposito, y ese mensaje se queda hasta que lo cierren. Si el valor
+    // devuelto se pusiera encima, lo que la macro quiso decir aparece un
+    // instante y desaparece — y lo que queda en pantalla es un dato interno
+    // tapando la frase que alguien escribio para que se leyera.
+    //
+    // Con un mensaje suyo puesto, el valor va al pie. `ask` no cuenta: su
+    // mensaje se va al contestarlo, asi que cuando la macro acaba no hay nada
+    // en pantalla que tapar.
     const QJsonObject dijo = res.datos.toObject();
     const bool devolvioAlgo = dijo.contains(QStringLiteral("value"));
-    if (m_ventana && (!res.bien() || devolvioAlgo))
+    const bool laMacroYaDijoAlgo =
+        m_ventana && m_ventana->modo() == VentanaLemon::Modo::Aviso;
+    if (m_ventana && (!res.bien() || devolvioAlgo) && !laMacroYaDijoAlgo)
         m_ventana->avisarYDesaparecer(res.texto, 0);
     else
         decirEnLaVentana(res.texto);

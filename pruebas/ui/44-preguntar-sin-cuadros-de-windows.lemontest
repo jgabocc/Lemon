@@ -26,7 +26,15 @@ steps:
   - key: Enter --later 1100
   - key: Enter
   # Y la macro contesta con lo que se eligio, no con nil.
-  - wait: footer contains "elegiste uno" --timeout 9000
+  #
+  # En el **mensaje**, no en el pie. Lo que una macro devuelve dejo de ir a la
+  # linea pequena de la derecha: ahi cabe un acuse, no un resultado, y una macro
+  # que devolvia una frase entera la dejaba recortada en un rincon. Lo que se
+  # veia era una macro que no hacia nada.
+  - wait: message contains "elegiste uno" --timeout 9000
+  # Y el mensaje se cierra antes de seguir: con uno delante, el clic de la
+  # segunda mitad no llegaria a la lista.
+  - key: Escape
 
   # Y el canario del elegido de entrada: **sin mover la flecha, sale el otro**.
   # El que no hace dano va el ultimo y es el que responde a Enter, asi que quien
@@ -35,4 +43,4 @@ steps:
   - click: list/row[name="Preguntar"]
   - key: Enter --later 700
   - key: Enter
-  - wait: footer contains "elegiste otro" --timeout 9000
+  - wait: message contains "elegiste otro" --timeout 9000

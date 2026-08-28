@@ -17,4 +17,5 @@ steps:
   - key: Left --later 700
   - key: Escape --later 1100
   - key: Enter
-  - wait: footer contains "elegiste nil" --timeout 9000
+  # En el mensaje, como todo lo que una macro devuelve.
+  - wait: message contains "elegiste nil" --timeout 9000
