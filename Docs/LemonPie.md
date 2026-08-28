@@ -9,6 +9,10 @@ navegador de verdad y sale su informe:
 
     lemon-web --pie caso.lua --informe salida.html --proyecto Peajes
 
+**Y está documentado**, en la wiki y en los dos idiomas: `PIE.md` y `PIE.en.md`,
+que salen como `pie.html`. Es lo que abre quien viene a automatizar una web y a
+llevarse un informe — no a aprender cómo está hecho.
+
 **Y va en el paquete.** El navegador está embutido: Chromium 154, revisión
 1687425, con su procedencia y su suma comprobada contra la que publica el
 origen (`third_party/chromium/PROCEDENCIA.md`). El instalador pasa de 67 MB a

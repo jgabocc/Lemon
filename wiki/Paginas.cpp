@@ -40,6 +40,11 @@ const DeDonde kPaginas[] = {
     {"code", "", "", "Code reference", "Referencia del código"},
     {"cli", "", "", "The command line", "La línea de órdenes"},
     {"macros", "MACROS.en.md", "MACROS.md", "Macros", "Macros"},
+    // Lemon Pie va **detrás de las macros y no dentro**: se escribe con el mismo
+    // intérprete, pero quien lo abre viene a automatizar una web y a llevarse un
+    // informe, no a aprender qué es una macro. Meterlo dentro de la de macros lo
+    // dejaría en el sótano de un documento que ya es largo.
+    {"pie", "PIE.en.md", "PIE.md", "Lemon Pie", "Lemon Pie"},
     {"history", "PROGRESS.en.md", "PROGRESS.md", "History", "Historia"},
     {"by-hand", "VERIFY-WINDOWS.en.md", "VERIFY-WINDOWS.md", "Checks by hand",
      "Comprobaciones a mano"},
