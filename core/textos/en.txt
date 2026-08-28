@@ -1220,3 +1220,12 @@ detalle.cuenta = Sum
 detalle.web = Web search
 detalle.herramienta = Can be installed
 detalle.copiado = Copied
+
+# ── the list tabs ───────────────────────────────────────────────────────────
+#
+# These were written by hand in Spanish inside the code, so an English Lemon
+# showed them in Spanish. It was visible in the help screenshots.
+pestana.todo = All
+pestana.apps = Apps
+pestana.archivos = Files
+pestana.favoritos = Favourites

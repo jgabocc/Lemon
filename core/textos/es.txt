@@ -1208,3 +1208,12 @@ detalle.cuenta = Cuenta
 detalle.web = Búsqueda en la web
 detalle.herramienta = Se puede instalar
 detalle.copiado = Copiado
+
+# ── las pestañas de la lista ────────────────────────────────────────────────
+#
+# Estaban escritas a mano en español dentro del código, así que un Lemon en
+# inglés las enseñaba en español. Se veía en las capturas de la ayuda.
+pestana.todo = Todo
+pestana.apps = Apps
+pestana.archivos = Archivos
+pestana.favoritos = Favoritos

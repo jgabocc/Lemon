@@ -7,6 +7,7 @@
 
 #include "Fuentes.h"
 #include "ModeloResultados.h"
+#include "lemon/Textos.h"
 
 namespace lemon {
 
@@ -16,7 +17,19 @@ constexpr int kAltoPestana = 22;
 constexpr int kRellenoPestana = 9;
 constexpr int kHueco = 2;
 
-const char* const kNombres[4] = {"Todo", "Apps", "Archivos", "Favoritos"};
+// Los nombres de las pestanas, del catalogo como todo lo que se lee.
+//
+// ── por que estaban escritos a mano, y por que nadie se entero ──────────────
+//
+// Estaban aqui, en espanol, desde siempre: un Lemon en ingles ensenaba «Todo,
+// Apps, Archivos, Favoritos» con el resto de la ventana en ingles. Se veia en
+// las capturas de la ayuda y nadie lo miro.
+//
+// Y `PruebaSueltas` no lo cazo porque busca **caracteres que solo existen en
+// espanol** —acentos, ene— y estas cuatro palabras no llevan ninguno. La
+// tripa funcionaba y el agujero estaba en la forma de la trampa.
+const Txt kNombres[4] = {Txt::pestana_todo, Txt::pestana_apps,
+                         Txt::pestana_archivos, Txt::pestana_favoritos};
 }  // namespace
 
 BarraPestanas::BarraPestanas(QWidget* padre) : QWidget(padre) {
@@ -54,7 +67,7 @@ QList<BarraPestanas::Trozo> BarraPestanas::repartir() const {
     int x = kMargen;
     for (int i = 0; i < 4; ++i) {
         Trozo t;
-        t.texto = QString::fromLatin1(kNombres[i]);
+        t.texto = T(kNombres[i]);
         t.contador = m_contadores[i] > 0 ? comoNumero(m_contadores[i]) : QString();
 
         int ancho = fm.horizontalAdvance(t.texto) + 2 * kRellenoPestana;

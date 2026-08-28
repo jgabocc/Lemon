@@ -140,7 +140,19 @@ Write-Host "OK -> $build"
 # `-Capturas` sin `-Wiki` tambien vale: rehacer las imagenes y mirarlas antes de
 # publicar nada es exactamente lo que hay que poder hacer.
 if ($Capturas) {
-  $lemon = Join-Path $build 'bin\lemon.exe'
+  # ── el de consola, y no el de la ventana ──────────────────────────────
+  #
+  # Esto apuntaba a `bin\lemon.exe`, que es el ejecutable de la ventana. Y ese
+  # **no entiende `test run`**: no mira los argumentos que no son opciones, asi
+  # que abria un Lemon normal y se quedaba ahi.
+  #
+  # Y peor que quedarse: un Lemon normal no esta en modo de prueba, asi que
+  # escaneaba el disco de verdad -que sin permisos de administrador falla- y
+  # sacaba el recorrido de bienvenida por delante, esperando a que una persona
+  # pulsara «Siguiente». Cinco minutos parado sin que nada dijera por que.
+  #
+  # `lemon test run` es una orden de consola. La corre la consola.
+  $lemon = Join-Path $build 'bin\cli\lemon.exe'
   if (-not (Test-Path $lemon)) { throw "Falta $lemon" }
 
   $caso = Join-Path $root 'pruebas\capturas'
