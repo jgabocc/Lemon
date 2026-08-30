@@ -2446,6 +2446,12 @@ void AplicacionLemon::alCambiarAjuste(const QString& clave, const QVariant& valo
         // pieza, y media pantalla en cada idioma sería peor que no cambiarlo.
         Textos::establecerIdioma(valor.toString());
         m_ventana->rehacerLaConfiguracion();
+
+        // Y la entrada del clic derecho, que vive en el registro de Windows y
+        // no se entera de nada por su cuenta: se escribió una vez con el texto
+        // de entonces y ahí se queda. Si está puesta, se vuelve a escribir.
+        if (integracion::hayEntradaEnElMenu())
+            integracion::establecerEntradaEnElMenu(true);
         decirEnLaVentana(T(Txt::config_idioma_hecho));
     } else if (clave == QLatin1String("ps.prefix")) {
         m_ventana->establecerPistaDeComandos(valor.toString());

@@ -40,6 +40,11 @@ Bienvenida::Bienvenida(QWidget* padre) : QWidget(padre) {
     // Primero el atajo, siempre. Es el único dato sin el cual todo lo demás da
     // igual: si no se sabe abrir Lemon, no se llega a ver la barra ni la lista.
     // Lo último son los trucos, que se disfrutan pero no hacen falta.
+    //
+    // Y detrás de los trucos, lo que Lemon hace además de buscar: las macros,
+    // las APIs y las bases de datos, y Lemon Pie. Sin esto la bienvenida
+    // enseñaba un buscador y se callaba la mitad del producto — quien la
+    // termina cree que ya lo ha visto todo, y no vuelve a mirar.
     m_pasos = {
         {int(VentanaLemon::Pieza::Todo), T(Txt::bienvenida_atajo),
          T(Txt::bienvenida_atajo_texto)},
@@ -51,6 +56,12 @@ Bienvenida::Bienvenida(QWidget* padre) : QWidget(padre) {
          T(Txt::bienvenida_lista_texto)},
         {int(VentanaLemon::Pieza::Barra), T(Txt::bienvenida_trucos),
          T(Txt::bienvenida_trucos_texto)},
+        {int(VentanaLemon::Pieza::Barra), T(Txt::bienvenida_automatiza),
+         T(Txt::bienvenida_automatiza_texto)},
+        {int(VentanaLemon::Pieza::Barra), T(Txt::bienvenida_datos),
+         T(Txt::bienvenida_datos_texto)},
+        {int(VentanaLemon::Pieza::Todo), T(Txt::bienvenida_pie),
+         T(Txt::bienvenida_pie_texto)},
         {int(VentanaLemon::Pieza::Engranaje), T(Txt::bienvenida_ajustes),
          T(Txt::bienvenida_ajustes_texto)},
     };

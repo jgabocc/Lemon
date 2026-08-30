@@ -12,6 +12,7 @@
 #include "lemon/EjecutorDeFlujo.h"
 #include "lemon/FlujosGuardados.h"
 #include "lemon/Textos.h"
+#include "lemon/Theme.h"
 
 namespace lemon {
 namespace {
@@ -60,7 +61,8 @@ EditorDeFlujo::EditorDeFlujo(QWidget* padre) : QWidget(padre) {
 
 void EditorDeFlujo::construir() {
     auto* v = new QVBoxLayout(this);
-    v->setContentsMargins(0, 0, 0, 0);
+    // El margen lateral de la columna, igual que en el editor de peticiones.
+    v->setContentsMargins(medida::configLateral, 0, medida::configLateral, 0);
     v->setSpacing(kHueco);
 
     m_nombre = new QLineEdit(this);

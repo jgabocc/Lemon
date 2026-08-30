@@ -14,6 +14,7 @@
 #include "Fuentes.h"
 #include "ParesEditables.h"
 #include "lemon/Textos.h"
+#include "lemon/Theme.h"
 
 namespace lemon {
 namespace {
@@ -54,7 +55,13 @@ EditorDePeticion::EditorDePeticion(QWidget* padre) : QWidget(padre) {
 
 void EditorDePeticion::construir() {
     auto* v = new QVBoxLayout(this);
-    v->setContentsMargins(0, 0, 0, 0);
+    // El mismo margen lateral que las filas de al lado.
+    //
+    // La columna de la configuracion no lleva margen: cada fila se pinta el
+    // suyo. Un bloque que se anade a esa columna y no se lo pone llega hasta
+    // el borde, y ahi se veia -- el editor de peticiones pegado al cristal
+    // mientras la fila de encima respiraba.
+    v->setContentsMargins(medida::configLateral, 0, medida::configLateral, 0);
     v->setSpacing(kHueco);
 
     // ── el nombre ───────────────────────────────────────────────────────

@@ -1,5 +1,7 @@
 #include "lemon/plataforma/IntegracionWindows.h"
 
+#include "lemon/Textos.h"
+
 #include <QCoreApplication>
 #include <QDebug>
 #include <QProcess>
@@ -291,9 +293,22 @@ namespace {
 
 bool escribirEntrada(const char* clave, const QString& exe) {
     QSettings k(QString::fromLatin1(clave), QSettings::NativeFormat);
-    // El texto que se lee en el menú, y el icono del propio Lemon.
-    k.setValue(QStringLiteral("."), QString::fromUtf8("Nueva carpeta con Lemon"));
-    k.setValue(QStringLiteral("Icon"), entreComillas(exe) + QStringLiteral(",0"));
+    // El texto que se lee en el menú, en el idioma de Lemon.
+    //
+    // Estaba escrito a mano aquí, en español, y se quedaba en español aunque
+    // Windows y Lemon estuvieran los dos en inglés. No lo cazaba nadie: la
+    // prueba que busca frases sueltas mira las letras que solo existen en
+    // español, y «Nueva carpeta con Lemon» no lleva ninguna.
+    //
+    // Como la entrada se escribe una vez y se queda, al cambiar de idioma hay
+    // que volver a escribirla; de eso se encarga quien atiende el ajuste.
+    k.setValue(QStringLiteral("."), T(Txt::menu_nuevaCarpeta));
+
+    // El icono, **sin comillas**: esto no es una línea de órdenes sino una
+    // ubicación de icono, y Windows la parte por la última coma y abre el
+    // resto tal cual. Con las comillas puestas no encontraba el archivo y la
+    // entrada salía pelada.
+    k.setValue(QStringLiteral("Icon"), exe + QStringLiteral(",0"));
     // %V es la carpeta donde se hizo clic derecho.
     k.setValue(QStringLiteral("command/."),
                entreComillas(exe) + QStringLiteral(" --nueva-carpeta \"%V\""));

@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <QLayout>
 #include <QScrollArea>
 
 #include "PiezasConfig.h"
@@ -17,6 +18,7 @@
 #include "VistaConfiguracion.h"
 #include "lemon/Ajustes.h"
 #include "lemon/Indice.h"
+#include "lemon/Textos.h"
 #include "lemon/plataforma/IntegracionWindows.h"
 #include "prueba.h"
 
@@ -41,6 +43,7 @@ private slots:
     void laEntradaDelMenuSePoneYSeQuita();
     void arrancarConWindowsSePoneYSeQuita();
     void elNavegadorPredeterminadoSiempreEstaEnLaLista();
+    void ningunBloqueLlegaAlBorde();
     void seDibujaEntera();
 
 private:
@@ -422,8 +425,32 @@ void PruebaConfiguracion::laEntradaDelMenuSePoneYSeQuita() {
     QSettings k(QStringLiteral("HKEY_CURRENT_USER\\Software\\Classes\\Directory"
                                "\\Background\\shell\\Lemon.NuevaCarpeta"),
                 QSettings::NativeFormat);
-    QCOMPARE(k.value(QStringLiteral(".")).toString(),
-             QString::fromUtf8("Nueva carpeta con Lemon"));
+    // **El texto sale del catálogo, no de una frase escrita a mano.**
+    //
+    // Estaba puesto a mano en español, y en un Windows en inglés con Lemon en
+    // inglés la entrada seguía leyéndose en español. La prueba que caza frases
+    // sueltas mira los acentos y las eñes, y esta no lleva ninguno: por eso
+    // hace falta comprobarlo aquí, donde se escribe.
+    QCOMPARE(k.value(QStringLiteral(".")).toString(), T(Txt::menu_nuevaCarpeta));
+
+    // Y cambia con el idioma. La entrada se escribe una vez y se queda en el
+    // registro, asi que lo que se comprueba es que volver a escribirla la
+    // traduce.
+    const QString enEspanol = k.value(QStringLiteral(".")).toString();
+    Textos::establecerIdioma(QStringLiteral("en"));
+    QVERIFY(integracion::establecerEntradaEnElMenu(
+        true, QStringLiteral(R"(D:\Lemon\lemon.exe)")));
+    k.sync();  // lo escrito está en el registro, no en lo que se leyó antes
+    const QString enIngles = k.value(QStringLiteral(".")).toString();
+    Textos::establecerIdioma(QStringLiteral("es"));
+    QVERIFY2(enIngles != enEspanol,
+             qPrintable(QStringLiteral("en los dos idiomas se lee igual: %1").arg(enIngles)));
+
+    // El icono va **sin comillas**: no es una orden, es una ubicación de icono,
+    // y Windows abre lo que hay delante de la última coma tal cual.
+    const QString icono = k.value(QStringLiteral("Icon")).toString();
+    QVERIFY2(!icono.contains(QLatin1Char('"')), qPrintable(icono));
+    QVERIFY2(icono.endsWith(QStringLiteral(",0")), qPrintable(icono));
     const QString comando = k.value(QStringLiteral("command/.")).toString();
     QVERIFY(comando.contains(QStringLiteral("--nueva-carpeta")));
     QVERIFY(comando.contains(QStringLiteral("%V")));
@@ -494,6 +521,73 @@ void PruebaConfiguracion::elNavegadorPredeterminadoSiempreEstaEnLaLista() {
 
 // Deja una imagen de la pantalla entera —los siete grupos, desplegados— para
 // poder compararla con la maqueta sin depender de abrir la ventana de verdad.
+// **Ningún bloque de la configuración llega al borde.**
+//
+// La columna no lleva margen lateral: cada fila se pinta el suyo, con
+// `medida::configLateral`. Un bloque que se añade a esa columna y no se lo
+// pone queda pegado al cristal, y eso fue exactamente lo que pasó con el
+// editor de peticiones: el nombre, la dirección y el cuerpo tocando el borde
+// mientras la fila de encima respiraba.
+//
+// Se mide donde se ve —dónde acaban los hijos— y no qué margen se pidió: el
+// margen es el arreglo, y el borde es el fallo.
+void PruebaConfiguracion::ningunBloqueLlegaAlBorde() {
+    Ajustes ajustes;
+    Indice indice;
+    QVERIFY(indice.abrir(
+        QDir(Ajustes::carpetaDatos()).filePath(QStringLiteral("bordes.db"))));
+
+    VistaConfiguracion vista(ajustes, &indice, nullptr);
+    vista.aplicarTema(Tema::oscuro());
+    vista.resize(medida::panelAncho - 2, medida::panelAlto - 2);
+    vista.entrar();
+    QVERIFY(QTest::qWaitFor([&] { return vista.estaDentro(); }, 2000));
+
+    QWidget* cuerpo = vista.findChild<QScrollArea*>()->widget();
+    QVERIFY(cuerpo);
+    cuerpo->setFixedWidth(medida::panelAncho - 2 - medida::configBarraAncho);
+
+    for (const QString& cual :
+         {QStringLiteral("api-editor"), QStringLiteral("flow-editor")}) {
+        QWidget* bloque = vista.findChild<QWidget*>(cual);
+        QVERIFY2(bloque, qPrintable(cual));
+
+        // Los editores viven escondidos hasta que se abre uno.
+        bloque->setVisible(true);
+        cuerpo->adjustSize();
+        if (cuerpo->layout()) cuerpo->layout()->activate();
+        if (bloque->layout()) bloque->layout()->activate();
+        qApp->processEvents();
+
+        QVERIFY2(bloque->width() > 2 * medida::configLateral, qPrintable(cual));
+
+        const auto hijos =
+            bloque->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly);
+        int mirados = 0;
+        for (QWidget* hijo : hijos) {
+            if (hijo->isHidden() || hijo->width() <= 0) continue;
+            ++mirados;
+            const QString quien =
+                hijo->objectName().isEmpty()
+                    ? QString::fromLatin1(hijo->metaObject()->className())
+                    : hijo->objectName();
+            QVERIFY2(hijo->x() >= medida::configLateral,
+                     qPrintable(QStringLiteral("%1: %2 empieza en x=%3 y el margen es %4")
+                                    .arg(cual, quien)
+                                    .arg(hijo->x())
+                                    .arg(medida::configLateral)));
+            QVERIFY2(hijo->geometry().right()
+                         <= bloque->width() - medida::configLateral,
+                     qPrintable(QStringLiteral("%1: %2 acaba en x=%3 y el bloque mide %4")
+                                    .arg(cual, quien)
+                                    .arg(hijo->geometry().right())
+                                    .arg(bloque->width())));
+        }
+        QVERIFY2(mirados > 0, qPrintable(QStringLiteral("%1 no tiene nada dentro").arg(cual)));
+        bloque->setVisible(false);
+    }
+}
+
 void PruebaConfiguracion::seDibujaEntera() {
     Ajustes ajustes;
 
