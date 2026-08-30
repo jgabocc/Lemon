@@ -5,6 +5,7 @@
 #include <QPainter>
 #include <QPixmap>
 
+#include "Rodaja.h"
 #include "lemon/Theme.h"
 #include "lemon/Textos.h"
 
@@ -69,30 +70,14 @@ void IconoBandeja::aplicarTema(const Tema&) {
 // La versión simplificada de la rodaja que se ve a 16 px: aro, albedo, pulpa y
 // cuatro gajos. Es la misma que usa la maqueta en la bandeja.
 QIcon IconoBandeja::dibujarRodaja(int lado) const {
-    QPixmap px(lado, lado);
-    px.fill(Qt::transparent);
-
-    QPainter p(&px);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    const qreal k = lado / 100.0;
-    const QPointF centro(50 * k, 50 * k);
-
-    auto disco = [&](qreal radio, const QColor& color) {
-        p.setPen(Qt::NoPen);
-        p.setBrush(color);
-        p.drawEllipse(centro, radio * k, radio * k);
-    };
-    disco(48, QColor::fromRgba(fruta::broteClaro));
-    disco(41, QColor(0xE9, 0xF3, 0xD0));
-    disco(37, QColor::fromRgba(fruta::pulpa));
-
-    p.setPen(QPen(QColor(0xF4, 0xFA, 0xE4), 3.4 * k));
-    p.drawLine(centro, QPointF(50 * k, 13 * k));
-    p.drawLine(centro, QPointF(87 * k, 50 * k));
-    p.drawLine(centro, QPointF(50 * k, 87 * k));
-    p.drawLine(centro, QPointF(13 * k, 50 * k));
-
-    return QIcon(px);
+    // **El mismo dibujo que el buscador, no una copia a mano.**
+    //
+    // Esto redibujaba el limón aquí mismo —tres discos y cuatro rayas— mientras
+    // la ventana pintaba `rodaja.svg`, que lleva corteza en degradado, ocho
+    // gajos, venas, dos semillas y el brillo. Era la tercera copia del logo, y
+    // la que más se ve de las tres: la bandeja está a la vista todo el rato,
+    // justo al lado del reloj.
+    return QIcon(Rodaja::pixmap(lado, 1.0));
 }
 
 }  // namespace lemon

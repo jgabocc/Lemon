@@ -31,7 +31,11 @@ param(
   [string]$WikiOut = '',
   # Las capturas de la ayuda, hechas por el arnes de casos. Van antes que la
   # wiki y por eso estan aqui: el orden es lo que hay que no tener que recordar.
-  [switch]$Capturas
+  [switch]$Capturas,
+  # El icono de Windows y el arte del instalador, sacados del SVG del buscador.
+  # Solo hace falta cuando cambia el dibujo: lo que sale se guarda en el
+  # repositorio porque el .rc lo necesita para compilar.
+  [switch]$Iconos
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -122,6 +126,25 @@ if (-not $SinPuente) {
 }
 
 Write-Host "OK -> $build"
+
+# ---------------------------------------------------------------------------
+# El icono
+# ---------------------------------------------------------------------------
+#
+# Habia dos limones: el del buscador, en `rodaja.svg`, y el que veia Windows,
+# que redibujaba a mano un script aparte. El dibujo bueno cambio y la copia se
+# quedo donde estaba, asi que la ventana ensenaba una marca y la barra de
+# tareas, el instalador y el menu del clic derecho otra.
+#
+# Ahora sale todo del SVG. Esto se lanza cuando cambia el dibujo; el resto del
+# tiempo lo vigila la prueba, que compara lo guardado con lo que sale hoy.
+if ($Iconos) {
+  $dibujante = Join-Path $build 'bin\lemon-iconos.exe'
+  if (-not (Test-Path $dibujante)) { throw "Falta $dibujante" }
+  & $dibujante --from $root
+  if ($LASTEXITCODE -ne 0) { throw 'Fallo el dibujo de los iconos' }
+  Write-Host 'OK  iconos -> vuelve a compilar para que el .rc los recoja'
+}
 
 # ---------------------------------------------------------------------------
 # La wiki

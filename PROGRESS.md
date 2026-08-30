@@ -646,10 +646,16 @@ fila saltando las cabeceras y el pie cambia a "Enter abre la carpeta".
 - **Instalador MSI** hecho con WiX 5. Programas en `%ProgramFiles%\Lemon`, datos
   en `%ProgramData%\Lemon`, `lemon` en el PATH del equipo, arranque automático,
   acceso en el menú de inicio y desinstalación limpia.
-- **El icono**, dibujado por `tools/iconos.ps1` con los mismos colores y las
-  mismas medidas que la rodaja de la bandeja. Siete tamaños; los de hasta 128
-  en el formato clásico y solo el de 256 en PNG, porque hay programas que no
-  saben leer PNG dentro de un icono.
+- **El icono**, sacado de `rodaja.svg` —el mismo archivo que dibuja el
+  buscador— por `lemon-iconos`, que también rehace el arte del instalador.
+  Siete tamaños; los de hasta 128 en el formato clásico y solo el de 256 en
+  PNG, porque hay programas que no saben leer PNG dentro de un icono.
+
+  Antes lo redibujaba a mano un script aparte, y el dibujo bueno cambió
+  mientras la copia se quedaba donde estaba: la ventana enseñaba una marca y
+  la barra de tareas, el instalador, la bandeja y el menú del clic derecho
+  otra. Se rehace con `.uild.ps1 -Iconos` y lo vigila `tst_logo.cpp`, que
+  compara lo guardado con lo que sale del SVG hoy.
 - **Manifiesto** con permisos de administrador, compatibilidad con Windows 10 y
   11, y consciencia de la densidad por monitor.
 - **La bienvenida de la primera vez**: seis pasos sobre la ventana de verdad,

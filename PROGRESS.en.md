@@ -640,10 +640,16 @@ the headings and the footer changes to "Enter opens the folder".
 - **An MSI installer** made with WiX 5. Programs in `%ProgramFiles%\Lemon`, data
   in `%ProgramData%\Lemon`, `lemon` on the machine's PATH, automatic start, an
   entry in the start menu and a clean uninstall.
-- **The icon**, drawn by `tools/iconos.ps1` with the same colours and the same
-  measurements as the tray slice. Seven sizes; the ones up to 128 in the classic
-  format and only the 256 one in PNG, because there are programs that cannot read
-  PNG inside an icon.
+- **The icon**, taken from `rodaja.svg` —the very file the searcher draws— by
+  `lemon-iconos`, which also redoes the installer artwork. Seven sizes; the
+  ones up to 128 in the classic format and only the 256 one in PNG, because
+  there are programs that cannot read PNG inside an icon.
+
+  It used to be redrawn by hand in a separate script, and the real drawing
+  changed while the copy stayed put: the window showed one brand and the
+  taskbar, the installer, the tray and the right-click menu another. It is
+  redone with `.uild.ps1 -Iconos` and watched by `tst_logo.cpp`, which
+  compares what is stored against what the SVG gives today.
 - **A manifest** with administrator rights, compatibility with Windows 10 and 11,
   and per-monitor density awareness.
 - **The first-time welcome**: six steps over the real window, a dark veil with a

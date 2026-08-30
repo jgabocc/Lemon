@@ -76,8 +76,10 @@ if(WIN32)
     message(STATUS "Lemon se compila SIN elevación: solo para desarrollo")
   endif()
 
-  # El icono se guarda ya dibujado en el repositorio: lo genera
-  # `tools/iconos.ps1` y solo hace falta volver a lanzarlo si cambia el dibujo.
+  # El icono se guarda ya dibujado en el repositorio -el .rc lo necesita para
+  # compilar, asi que no puede generarse en la misma vuelta-. Lo saca del mismo
+  # SVG que dibuja el buscador `.\build.ps1 -Iconos`, y que lo guardado siga
+  # siendo eso lo vigila `tst_logo.cpp`.
   set(LEMON_ICONO "${CMAKE_CURRENT_SOURCE_DIR}/resources/lemon.ico")
   string(REPLACE "/" "\\\\" LEMON_ICONO "${LEMON_ICONO}")
 
