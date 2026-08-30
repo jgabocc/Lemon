@@ -261,7 +261,7 @@ void PruebaBienvenida::seDibujaEntera() {
     qApp->processEvents();
 
     int paso = 1;
-    while (b.isVisible() && paso <= 8) {
+    while (b.isVisible() && paso <= 12) {
         const QPixmap foto = b.grab();
         QVERIFY(!foto.isNull());
         const QString donde =
