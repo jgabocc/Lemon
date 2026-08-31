@@ -8,7 +8,11 @@ out of the way when you click elsewhere.
 
 *[Léeme en español](README.es.md)*
 
-![Lemon searching](wiki/capturas/buscando.png)
+![Searching for Firefox and starring it](wiki/capturas/buscar-y-marcar.gif)
+
+<sub>Typing narrows the list, the details open beside the result, and the star
+sticks. Recorded by the same harness that tests the window — like every image
+here, so none of them can quietly go stale.</sub>
 
 ---
 

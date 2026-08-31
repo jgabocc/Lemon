@@ -8,7 +8,12 @@ escribiendo, y se aparta en cuanto haces clic fuera.
 
 *[Read me in English](README.md)*
 
-![Lemon buscando](wiki/capturas/buscando.png)
+![Buscar Firefox y marcarlo como favorito](wiki/capturas/buscar-y-marcar.gif)
+
+<sub>La lista se estrecha al escribir, los detalles se abren al lado del
+resultado, y la estrella se queda. Grabado por el mismo arnés que prueba la
+ventana —como todas las imágenes de aquí— así que ninguna puede quedarse vieja
+en silencio.</sub>
 
 ---
 
