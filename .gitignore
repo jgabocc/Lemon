@@ -8,6 +8,12 @@ psbridge/obj/
 aqtinstall.log
 *.log
 
+# Los prompts y los documentos de arquitectura: son como se construyo Lemon, no
+# Lemon. La documentacion de producto -AYUDA, MACROS, PIE, Lemon.md, ESTADO,
+# PROGRESS y VERIFY-WINDOWS- si esta: de ella sale la ayuda que va dentro del
+# programa, y sin ella `build.ps1 -Wiki` no puede armarla.
+Docs/
+
 # Lo que sale del instalador: se construye, no se guarda.
 installer/*.msi
 installer/*.wixpdb
