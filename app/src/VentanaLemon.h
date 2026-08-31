@@ -69,6 +69,16 @@ public:
     // Oculta y descarta la sesión: la próxima vez abre limpia.
     void ocultar();
 
+    // Si perder la activación la esconde. Se apaga mientras hay algo nuestro
+    // puesto delante que se activa solo, como el velo de la bienvenida.
+    void establecerSeEscondeAlPerderElFoco(bool si);
+
+    // Si perder la activación tiene que esconderla. La decisión va aparte del
+    // suceso para poder comprobarla: el instante que hacía daño dura
+    // milisegundos y no se puede dejar quieto en una prueba.
+    static bool hayQueEsconderseAlPerderElFoco(bool seEsconde, bool llegoATenerElFoco,
+                                               bool algoNuestroDelante);
+
     // Lemon está esperando a algo que se le pidió: una consulta, una petición o
     // una macro. La ruedita del pie gira y el texto dice a qué.
     //
@@ -404,6 +414,7 @@ private:
     bool m_cerrando = false;
     bool m_transparencia = true;
     bool m_llegoATenerElFoco = false;
+    bool m_seEscondeAlPerderElFoco = true;
     QString m_monitor = QStringLiteral("cursor");
 
     QWidget* m_cajaBarra = nullptr;

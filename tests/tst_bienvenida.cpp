@@ -27,6 +27,7 @@ private slots:
     void seAvanzaConCualquierTeclaYSeSaleConEscape();
     void seDibujaEntera();
     void seAcabaUnaSolaVezAunqueLleguenMasEventos();
+    void conElVeloDelanteLaVentanaNoSeEsconde();
 
     void mientrasPreparaTapaElPanelEntero();
     void loQueDiceElPanelVaConLaFase();
@@ -323,6 +324,56 @@ void PruebaBienvenida::seAcabaUnaSolaVezAunqueLleguenMasEventos() {
     QKeyEvent salir(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
     qApp->sendEvent(&b, &salir);
     QCOMPARE(fin.count(), 2);
+}
+
+// **Con el velo delante, la ventana no se esconde.**
+//
+// Perder la activación es la señal de cerrar, y para un clic fuera está bien.
+// Pero el velo de la bienvenida es una ventana aparte que se pone delante y se
+// activa ella sola: la ventana veía que le quitaban el foco, miraba si el foco
+// era de algo nuestro y en ese instante no era de nadie —Windows ya se lo había
+// quitado a una y aún no se lo había dado a la otra—, así que se escondía.
+//
+// Lo que se veía era el recorrido apareciendo a los 700 ms y Lemon
+// desapareciendo debajo: el velo solo, señalando huecos de una ventana que ya
+// no estaba. La primera pantalla de Lemon en un equipo nuevo, rota.
+void PruebaBienvenida::conElVeloDelanteLaVentanaNoSeEsconde() {
+    // La tabla entera, que son tres entradas.
+    //
+    // **El caso que rompía la primera pantalla de Lemon es el tercero**: la
+    // ventana ya había tenido el foco, acababa de perderlo, y en ese instante no
+    // lo tenía nadie nuestro porque el velo todavía no se lo había quedado. Con
+    // eso se escondía, y el recorrido se quedaba solo señalando huecos de una
+    // ventana que ya no estaba.
+    struct Caso {
+        bool seEsconde;
+        bool llegoATenerElFoco;
+        bool algoNuestroDelante;
+        bool seEsperaQueSeEsconda;
+        const char* que;
+    };
+    const Caso casos[] = {
+        {true, true, false, true, "sin nada nuestro delante, un clic fuera la cierra"},
+        {true, true, true, false, "con un menu nuestro abierto, no"},
+        {false, true, false, false, "con la bienvenida en marcha, tampoco"},
+        {false, true, true, false, "y menos con las dos cosas"},
+        {true, false, false, false, "y si nunca llego a tener el foco, nunca"},
+        {false, false, false, false, "ni asi"},
+    };
+
+    for (const Caso& c : casos) {
+        const bool hubo = VentanaLemon::hayQueEsconderseAlPerderElFoco(
+            c.seEsconde, c.llegoATenerElFoco, c.algoNuestroDelante);
+        QVERIFY2(hubo == c.seEsperaQueSeEsconda, c.que);
+    }
+
+    // Y de fábrica se esconde: apagarlo para la bienvenida no puede dejar la
+    // ventana pegada a la pantalla para siempre.
+    VentanaLemon ventana;
+    colocar(&ventana);
+    ventana.establecerSeEscondeAlPerderElFoco(false);
+    ventana.establecerSeEscondeAlPerderElFoco(true);
+    QVERIFY(ventana.isVisible());
 }
 
 LEMON_PRUEBA(PruebaBienvenida);

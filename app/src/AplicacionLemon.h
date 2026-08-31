@@ -198,6 +198,7 @@ private:
     // porque el usuario haya escrito.
     void volverABuscar(bool sinPerderLoElegido = false);
     void decirEnLaVentana(const QString& texto);
+    bool hayQueDarLaBienvenida() const;
     void quizaDarLaBienvenida();
 
     // ── el portapapeles ─────────────────────────────────────────────────
@@ -411,8 +412,8 @@ private:
     // La bienvenida de la primera vez. Nula despues de verse.
     QPointer<Bienvenida> m_bienvenida;
 
-    // Para no rehacer la copia en memoria mientras alguien escribe.
-    QElapsedTimer m_desdeLaUltimaTecla;
+    // Cada cuanto se rehace la copia en memoria mientras se indexa. Ya no hay
+    // reloj de teclas: con la ventana delante no se rehace, se escriba o no.
     QElapsedTimer m_desdeLaUltimaRecogida;
 
     QTimer* m_relojDeRecarga = nullptr;  // rehacer la copia en memoria sin molestar

@@ -405,9 +405,25 @@ void AplicacionLemon::abrirElIndice() {
 
     // Si todavía no hay nada, se mira el disco. Si ya lo hay, Lemon está listo
     // desde el primer segundo y la revisión puede esperar a que la pidan.
-    if (m_indice.estado().elementos() == 0)
-        lanzarElEscaneo(/*desdeCero=*/true);
-    else {
+    if (m_indice.estado().elementos() == 0) {
+        // **Pero una cosa detrás de otra: primero la bienvenida.**
+        //
+        // Recién instalado pasaban las dos a la vez: el recorrido por delante y
+        // el primer escaneo del disco por detrás, que son cientos de miles de
+        // archivos y varios minutos de máquina al límite. El recorrido se movía
+        // a tirones, y cada vez que la ventana tenía que hacer algo con lo
+        // recién encontrado se quedaba parada tanto rato que Windows la daba
+        // por colgada y la cerraba: `AppHangB1`, «stopped interacting with
+        // Windows and was closed». Lo primero que hacía Lemon en un equipo
+        // nuevo era desaparecer.
+        //
+        // No hacía falta repartir ese trabajo mejor: hacía falta no hacer las
+        // dos cosas a la vez. El recorrido dura lo que dura —quien lo salta con
+        // Escape tarda un segundo— y con él fuera el escaneo tiene la máquina
+        // entera y la ventana no compite con nada. Lo lanza el propio final de
+        // la bienvenida.
+        if (!hayQueDarLaBienvenida()) lanzarElEscaneo(/*desdeCero=*/true);
+    } else {
         arrancarElVigilante();
         arrancarElLectorDeContenido();
     }
@@ -493,6 +509,31 @@ void AplicacionLemon::lanzarElEscaneo(bool desdeCero) {
     connect(m_hiloEscaneo, &QThread::started, m_escaner, [this, desdeCero] {
         if (desdeCero) m_indice.vaciarTodo();
         m_escaner->escanearTodo();
+
+        // **Y la primera copia en memoria se arma aquí, en este hilo.**
+        //
+        // Aquí ya están todos los nombres, que es justo cuando se puede empezar
+        // a buscar. Rehacer la copia con lo que se acaba de encontrar es el
+        // trabajo más caro de todo el arranque —recorrer el índice entero y
+        // rehacer los cajones— y se hacía en el hilo de la ventana, dentro de
+        // `alAvanzarElEscaneo`, en cuanto llegaba la fase de detalles.
+        //
+        // Con un equipo recién instalado eso son cientos de miles de archivos
+        // de golpe. La ventana se quedaba sin atender mensajes varios segundos
+        // y Windows la cerraba —`AppHangB1`, «stopped interacting with Windows
+        // and was closed»—: quien acababa de instalar Lemon veía la bienvenida
+        // congelarse y desaparecer sola.
+        //
+        // Hacerlo aquí no solo lo saca de la ventana: lo saca **de la
+        // competencia**. Este hilo es el que escribe, así que mientras lee para
+        // rehacer la copia no está escribiendo, y no hay dos hilos peleándose
+        // por la misma conexión.
+        //
+        // Y es seguro tocar el buscador desde aquí porque hasta que la ventana
+        // no reciba la fase de detalles sigue en `m_primeraVez`, y con eso
+        // puesto no busca: lo dice `volverABuscar` en su primera línea.
+        if (m_primeraVez && m_buscador && !m_escaner->cancelado()) m_buscador->recargar();
+
         // Y después, en el mismo hilo, el peso y las fechas.
         for (const QString& letra : m_escaner->volumenesQueSirven()) {
             if (m_escaner->cancelado()) break;
@@ -539,8 +580,9 @@ void AplicacionLemon::alAvanzarElEscaneo(ProgresoEscaneo estado) {
         m_primeraVez = false;
         m_ventana->establecerPreparando(false, estado);
         if (m_buscador) {
+            // La copia ya está hecha: la armó el hilo del escaneo antes de
+            // avisar de esta fase. Aquí solo se descubre la lista.
             m_desdeLaUltimaRecogida.restart();
-            m_buscador->recargar();
             if (m_ventana->isVisible()) volverABuscar();
         }
     }
@@ -556,14 +598,24 @@ void AplicacionLemon::alAvanzarElEscaneo(ProgresoEscaneo estado) {
     // millon de cosas, asi que no se hace mientras alguien escribe: se espera a
     // que pare. Con la ventana cerrada no molesta a nadie y se hace igual.
     constexpr qint64 kCadaCuanto = 20000;   // ms entre recogidas
-    constexpr qint64 kSinTeclear = 2500;    // ms de calma antes de recoger
     if (!m_buscador) return;
     if (m_desdeLaUltimaRecogida.isValid()
         && m_desdeLaUltimaRecogida.elapsed() < kCadaCuanto)
         return;
-    const bool molesta = m_ventana->isVisible() && m_desdeLaUltimaTecla.isValid()
-                         && m_desdeLaUltimaTecla.elapsed() < kSinTeclear;
-    if (molesta) return;
+
+    // **Con la ventana delante, no.**
+    //
+    // Rehacer la copia cuesta segundos con un índice grande, y son segundos en
+    // este hilo, que es el que atiende la ventana. Antes solo se esperaba a que
+    // dejaran de teclear, y eso deja fuera el caso que más duele: Lemon abierto
+    // sin que nadie toque nada. La bienvenida, sin ir más lejos, que está
+    // delante minutos enteros mientras se indexa por primera vez —y se llevaba
+    // el parón cada veinte segundos hasta que Windows dio la ventana por
+    // colgada y la cerró.
+    //
+    // Escondido no molesta a nadie y se hace igual, que es justo cuando toca:
+    // lo recogido estará puesto la próxima vez que se abra.
+    if (m_ventana->isVisible()) return;
 
     m_desdeLaUltimaRecogida.restart();
     m_buscador->recargar();
@@ -939,7 +991,6 @@ void AplicacionLemon::alEscribir(const QString& texto) {
     }
 
     m_ventana->establecerModo(VentanaLemon::Modo::Buscando);
-    m_desdeLaUltimaTecla.restart();
     volverABuscar();
 }
 
@@ -1178,16 +1229,25 @@ void AplicacionLemon::alPedirComandoAnterior(int haciaAtras) {
 // abre con Alt + Espacio, y un buscador que nadie sabe abrir no sirve de nada.
 // Que ya se vio se apunta en el indice, no en la configuracion: no es algo que
 // nadie vaya a querer cambiar, es algo que paso.
-void AplicacionLemon::quizaDarLaBienvenida() {
-    if (!m_ventana) return;
-
+// Si toca enseñar el recorrido de la primera vez.
+//
+// Lo pregunta también `abrirElIndice`, que tiene que decidir si lanza ya el
+// escaneo o lo deja para cuando la bienvenida acabe. Estaba escrito una sola
+// vez, aquí dentro, y hacen falta los dos sitios: dos copias de esta regla se
+// separan en cuanto alguien toque una.
+bool AplicacionLemon::hayQueDarLaBienvenida() const {
     // En modo de prueba, nunca.
     //
     // Una prueba arranca siempre con la carpeta de datos vacia, asi que para
     // Lemon **siempre** es la primera vez: sin esto, cada caso empezaria con el
     // velo de la bienvenida por delante esperando clics que nadie va a dar.
-    if (!qEnvironmentVariableIsEmpty("LEMON_DATA_DIR")) return;
-    if (!m_indice.meta(QStringLiteral("bienvenida")).isEmpty()) return;
+    if (!qEnvironmentVariableIsEmpty("LEMON_DATA_DIR")) return false;
+    return m_indice.meta(QStringLiteral("bienvenida")).isEmpty();
+}
+
+void AplicacionLemon::quizaDarLaBienvenida() {
+    if (!m_ventana) return;
+    if (!hayQueDarLaBienvenida()) return;
 
     m_bienvenida = new Bienvenida;
     m_bienvenida->aplicarTema(m_tema);
@@ -1200,9 +1260,35 @@ void AplicacionLemon::quizaDarLaBienvenida() {
             m_bienvenida = nullptr;
             velo->deleteLater();
         }
-        // Y se queda esperando, que es donde vive.
-        if (m_ventana) m_ventana->ocultar();
+        // Y vuelve a esconderse al perder el foco, que es como se porta siempre.
+        if (m_ventana) m_ventana->establecerSeEscondeAlPerderElFoco(true);
+
+        // **Y ahora sí, el disco.**
+        //
+        // Aquí es donde arranca el primer escaneo, no en el arranque: con el
+        // recorrido fuera tiene la máquina para él solo. Y el orden es el que
+        // se lee: primero se aprende qué es Lemon, y después Lemon dice que
+        // está preparando tus archivos y por dónde va.
+        //
+        // La ventana se queda puesta enseñando eso, que es la mitad que
+        // faltaba. Escondiéndola aquí, lo que veía quien acababa de instalar
+        // era el recorrido y luego nada, con el equipo a tope y sin explicación
+        // ninguna.
+        if (m_indice.estado().elementos() == 0) {
+            lanzarElEscaneo(/*desdeCero=*/true);
+        } else if (m_ventana) {
+            // Sin nada que preparar, se queda esperando, que es donde vive.
+            m_ventana->ocultar();
+        }
     });
+
+    // Y mientras dure el recorrido, la ventana no se esconde.
+    //
+    // El velo es una ventana aparte que se pone delante y se activa ella. Sin
+    // esto, la ventana veía que le quitaban el foco y se escondía —es su señal
+    // de cerrar— dejando el recorrido solo, señalando huecos de una ventana que
+    // ya no estaba. Lo primero que veía quien acababa de instalar Lemon era eso.
+    m_ventana->establecerSeEscondeAlPerderElFoco(false);
 
     m_ventana->mostrar();
     // Despues de la animacion de abrir: el velo se dibuja sobre las piezas ya

@@ -6,6 +6,7 @@ add_executable(lemon-tests
   tst_atajo.cpp
   tst_rodaja.cpp
   tst_apertura.cpp
+  tst_arranque.cpp
   tst_bienvenida.cpp
   tst_indice.cpp
   tst_lotuyo.cpp

@@ -1682,12 +1682,45 @@ static bool algoNuestroTieneElFoco() {
            || QApplication::activeWindow() != nullptr;
 }
 
+// **Mientras haya algo nuestro puesto encima, la ventana se queda.**
+//
+// Perder la activación es la señal de cerrar, y eso está bien para un clic
+// fuera. Pero el velo de la bienvenida es una ventana aparte que se pone
+// delante y **se activa ella**: la ventana veía que le quitaban el foco, miraba
+// si el foco era de algo nuestro, y en ese instante no era de nadie —Windows ya
+// se lo había quitado a una y todavía no se lo había dado a la otra— así que se
+// escondía.
+//
+// Lo que se veía era exactamente eso: a los 700 ms aparecía el recorrido y
+// Lemon desaparecía debajo. El velo se quedaba solo, señalando huecos de una
+// ventana que ya no estaba, y quien acababa de instalar Lemon lo primero que
+// veía era su primera pantalla rota.
+void VentanaLemon::establecerSeEscondeAlPerderElFoco(bool si) {
+    m_seEscondeAlPerderElFoco = si;
+}
+
+// La decisión, aparte del suceso que la trae.
+//
+// Está fuera del `changeEvent` para poder probarla: el instante que hacía daño
+// —la ventana sin activación y nadie nuestro con ella— dura milisegundos y
+// depende de cómo reparta Windows el primer plano, así que no hay forma de
+// dejarlo quieto en una prueba. Como función es una tabla de tres entradas que
+// se comprueba entera.
+bool VentanaLemon::hayQueEsconderseAlPerderElFoco(bool seEsconde, bool llegoATenerElFoco,
+                                                 bool algoNuestroDelante) {
+    if (!seEsconde) return false;
+    if (!llegoATenerElFoco) return false;
+    return !algoNuestroDelante;
+}
+
 void VentanaLemon::changeEvent(QEvent* e) {
     if (e->type() == QEvent::ActivationChange && isVisible()) {
         if (isActiveWindow()) {
             // Ya la tuvo alguna vez: a partir de ahora, perderla sí cierra.
             m_llegoATenerElFoco = true;
-        } else if (m_llegoATenerElFoco && !algoNuestroTieneElFoco()) {
+        } else if (hayQueEsconderseAlPerderElFoco(m_seEscondeAlPerderElFoco,
+                                                  m_llegoATenerElFoco,
+                                                  algoNuestroTieneElFoco())) {
             // Un clic fuera le quita la activación: es la señal de cerrar.
             ocultar();
         }
