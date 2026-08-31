@@ -49,6 +49,7 @@ add_executable(lemon-tests
   tst_ejemplos.cpp
   tst_permisos_indice.cpp
   tst_remoto.cpp
+  tst_instalador.cpp
   tst_politica.cpp
   tst_registro.cpp
   tst_portapapeles_auditoria.cpp

@@ -301,26 +301,18 @@ ecurso\Trabajo"
     </Feature>
 
     <!-- ── cómo se ve ──────────────────────────────────────────── -->
-    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <!-- Las pantallas son nuestras y viven en `Interfaz.wxs`. El juego que
+         trae WiX se traduce al compilar, y con eso el instalador salia en
+         espanol para todo el mundo, tambien para quien lo abria en un
+         Windows en ingles. -->
+    <UIRef Id="LemonUI" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.Arte)\banner.bmp" />
     <WixVariable Id="WixUIDialogBmp" Value="$(var.Arte)\lateral.bmp" />
 
-    <UI>
-      <!-- Sin pantalla de licencia.
-           Lemon no trae ninguna, y enseñar un texto inventado bajo el rótulo
-           de "contrato" sería decir algo que nadie ha decidido. De la
-           bienvenida se pasa directo a elegir la carpeta. -->
-      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg"
-               Order="2" Condition="NOT Installed" />
-      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg"
-               Order="2" />
 
-      <!-- Y al terminar, se abre. -->
-      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="AbrirLemon"
-               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
-    </UI>
-
-    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Abrir Lemon ahora" />
+    <!-- El texto de la pantalla final vive en `Interfaz.wxs` con el resto,
+         para que cambie con el idioma elegido. -->
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <!-- Abrir Lemon al terminar.
 

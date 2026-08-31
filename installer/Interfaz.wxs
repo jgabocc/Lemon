@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Las pantallas del instalador de Lemon, escritas aqui y no heredadas de WiX.
+
+  ─── por que ───────────────────────────────────────────────────────────────
+
+  El juego de pantallas que trae WiX se traduce **al compilar**: se elige una
+  cultura y el texto queda fijo dentro del paquete. Con eso, el instalador salia
+  en espanol para todo el mundo, y quien lo abria en un Windows en ingles se
+  encontraba un instalador en un idioma que no habia pedido. Es el mismo fallo
+  que tenia la entrada del menu del clic derecho, que tambien estaba escrita a
+  mano en espanol.
+
+  Lo primero que se pregunta, entonces, es el idioma. Y para que la respuesta
+  valga para algo, el texto de las pantallas siguientes tiene que poder cambiar
+  **despues** de compilar: por eso los controles no llevan texto, llevan
+  propiedades. Cada pantalla dice [L_LO_QUE_SEA] y la primera las rellena todas
+  de una vez.
+
+  El ingles es lo de fabrica, y lo es de verdad: los valores por defecto de las
+  propiedades ya estan en ingles, asi que aunque nadie toque nada —o el paquete
+  se instale en silencio, sin pantallas— lo que sale es ingles.
+
+  ─── lo que sigue viniendo de WiX ───────────────────────────────────────────
+
+  Las pantallas de paso: el arbol para elegir carpeta, cancelar, los errores, el
+  progreso y la de despedida. Son de WixUI_Common y su texto sale de la cultura
+  con la que se compila. Se reutilizan a proposito: son las que casi no se leen
+  —o son practicamente cuadros del sistema, como el arbol de carpetas— y
+  reescribirlas seria copiar codigo de WiX para cambiar cuatro palabras.
+
+  La de despedida es la excepcion util: su parte propia sale de dos propiedades
+  suyas, WIXUI_EXITDIALOGOPTIONALTEXT y ...CHECKBOXTEXT, asi que esas si cambian
+  con el idioma como todo lo demas.
+
+  ─── y el idioma de Lemon no se toca aqui ───────────────────────────────────
+
+  Tentador, pero no: Lemon arranca con `ui.language` en «auto», o sea siguiendo
+  a Windows, y quien quiera otro lo cambia en su configuracion. Lo unico que el
+  instalador podria escribir es la **politica** de idioma, y una politica no es
+  un valor de partida: `Ajustes::establecer` se niega a cambiar lo que la
+  politica fija. Elegir aqui espanol dejaria a Lemon en espanol para siempre,
+  sin forma de cambiarlo desde la ventana.
+
+  Asi que esta pantalla elige el idioma **del instalador**, y ya esta.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <Fragment>
+    <!-- El texto, en propiedades. De fabrica en ingles; elegir espanol las
+         reescribe todas de una vez desde la primera pantalla. -->
+    <Property Id="LEMON_IDIOMA" Value="en" />
+
+    <Property Id="L_IDIOMA_TITULO" Value="Choose your language" />
+    <Property Id="L_IDIOMA_TEXTO" Value="Lemon will be installed in the language you pick here, and so will the rest of these screens." />
+    <Property Id="L_BIENVENIDA_TITULO" Value="Welcome" />
+    <Property Id="L_BIENVENIDA_TEXTO" Value="Lemon finds what is on your computer —files, folders and applications— as you type. This installs it and leaves it a keystroke away." />
+    <Property Id="L_CARPETA_TITULO" Value="Where it goes" />
+    <Property Id="L_CARPETA_TEXTO" Value="Lemon will be installed here. Your files are not touched: what Lemon learns about them lives apart, and goes with it when you uninstall." />
+    <Property Id="L_CARPETA_ETIQUETA" Value="Folder:" />
+    <Property Id="L_LISTO_TITULO" Value="Ready to install" />
+    <Property Id="L_LISTO_TEXTO" Value="Nothing has been changed yet. Install writes the files, puts Lemon on the PATH and leaves it waiting by the clock." />
+    <Property Id="L_ATRAS" Value="&amp;Back" />
+    <Property Id="L_SIGUIENTE" Value="&amp;Next" />
+    <Property Id="L_INSTALAR" Value="&amp;Install" />
+    <Property Id="L_CANCELAR" Value="Cancel" />
+    <Property Id="L_EXAMINAR" Value="B&amp;rowse..." />
+    <Property Id="L_VENTANA" Value="Lemon Setup" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Lemon opens with Alt + Space, wherever you are. The first time it runs it spends a while getting to know your disk." />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open Lemon now" />
+  </Fragment>
+
+  <Fragment>
+    <UI Id="LemonUI">
+      <!-- Las piezas comunes: el marco, las fuentes, el cuadro de examinar y
+           las pantallas de cancelar, de error, de progreso y de salida. -->
+      <UIRef Id="WixUI_Common" />
+
+      <TextStyle Id="LemonTitulo" FaceName="Segoe UI" Size="13" Bold="yes" />
+      <TextStyle Id="LemonTexto" FaceName="Segoe UI" Size="9" />
+      <Property Id="DefaultUIFont" Value="LemonTexto" />
+
+      <!-- 1. el idioma -->
+      <Dialog Id="IdiomaDlg" Width="370" Height="270" Title="[L_VENTANA]">
+        <Control Id="Fondo" Type="Bitmap" X="0" Y="0" Width="370" Height="234"
+                 TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="Titulo" Type="Text" X="135" Y="20" Width="220" Height="30"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="{\LemonTitulo}[L_IDIOMA_TITULO]" />
+        <Control Id="Explicacion" Type="Text" X="135" Y="56" Width="220" Height="50"
+                 Transparent="yes" NoPrefix="yes" Text="[L_IDIOMA_TEXTO]" />
+        <Control Id="Cuales" Type="RadioButtonGroup" X="135" Y="118" Width="220"
+                 Height="45" Property="LEMON_IDIOMA" />
+
+        <Control Id="LineaAbajo" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Siguiente" Type="PushButton" X="236" Y="243" Width="56" Height="17"
+                 Default="yes" Text="[L_SIGUIENTE]">
+          <Publish Property="L_IDIOMA_TITULO" Value="Elige tu idioma" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_IDIOMA_TEXTO" Value="Lemon se instalará en el idioma que elijas aquí, y el resto de estas pantallas también." Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_BIENVENIDA_TITULO" Value="Bienvenido" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_BIENVENIDA_TEXTO" Value="Lemon encuentra lo que hay en tu equipo —archivos, carpetas y aplicaciones— según lo vas escribiendo. Esto lo instala y lo deja a una tecla de distancia." Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_CARPETA_TITULO" Value="Dónde va" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_CARPETA_TEXTO" Value="Lemon se instalará aquí. Tus archivos no se tocan: lo que Lemon aprende de ellos vive aparte, y se va con él al desinstalar." Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_CARPETA_ETIQUETA" Value="Carpeta:" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_LISTO_TITULO" Value="Listo para instalar" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_LISTO_TEXTO" Value="Todavía no se ha cambiado nada. Instalar escribe los archivos, pone Lemon en el PATH y lo deja esperando junto al reloj." Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_ATRAS" Value="&amp;Atrás" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_SIGUIENTE" Value="&amp;Siguiente" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_INSTALAR" Value="&amp;Instalar" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_CANCELAR" Value="Cancelar" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_EXAMINAR" Value="E&amp;xaminar…" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_VENTANA" Value="Instalar Lemon" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Lemon se abre con Alt + Espacio, estés donde estés. La primera vez se toma un rato para conocer tu disco." Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Abrir Lemon ahora" Condition="LEMON_IDIOMA = &quot;es&quot;" />
+          <Publish Property="L_IDIOMA_TITULO" Value="Choose your language" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_IDIOMA_TEXTO" Value="Lemon will be installed in the language you pick here, and so will the rest of these screens." Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_BIENVENIDA_TITULO" Value="Welcome" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_BIENVENIDA_TEXTO" Value="Lemon finds what is on your computer —files, folders and applications— as you type. This installs it and leaves it a keystroke away." Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_CARPETA_TITULO" Value="Where it goes" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_CARPETA_TEXTO" Value="Lemon will be installed here. Your files are not touched: what Lemon learns about them lives apart, and goes with it when you uninstall." Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_CARPETA_ETIQUETA" Value="Folder:" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_LISTO_TITULO" Value="Ready to install" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_LISTO_TEXTO" Value="Nothing has been changed yet. Install writes the files, puts Lemon on the PATH and leaves it waiting by the clock." Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_ATRAS" Value="&amp;Back" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_SIGUIENTE" Value="&amp;Next" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_INSTALAR" Value="&amp;Install" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_CANCELAR" Value="Cancel" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_EXAMINAR" Value="B&amp;rowse..." Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="L_VENTANA" Value="Lemon Setup" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Lemon opens with Alt + Space, wherever you are. The first time it runs it spends a while getting to know your disk." Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Property="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open Lemon now" Condition="LEMON_IDIOMA = &quot;en&quot;" />
+          <Publish Event="NewDialog" Value="BienvenidaDlg" Order="99" />
+        </Control>
+        <Control Id="Cancelar" Type="PushButton" X="304" Y="243" Width="56" Height="17"
+                 Cancel="yes" Text="[L_CANCELAR]">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <RadioButtonGroup Property="LEMON_IDIOMA">
+        <RadioButton Value="en" X="0" Y="0" Width="210" Height="17" Text="English" />
+        <RadioButton Value="es" X="0" Y="22" Width="210" Height="17" Text="Español" />
+      </RadioButtonGroup>
+
+      <!-- 2. la bienvenida -->
+      <Dialog Id="BienvenidaDlg" Width="370" Height="270" Title="[L_VENTANA]">
+        <Control Id="Fondo" Type="Bitmap" X="0" Y="0" Width="370" Height="234"
+                 TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="Titulo" Type="Text" X="135" Y="20" Width="220" Height="30"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="{\LemonTitulo}[L_BIENVENIDA_TITULO]" />
+        <Control Id="Explicacion" Type="Text" X="135" Y="56" Width="220" Height="110"
+                 Transparent="yes" NoPrefix="yes" Text="[L_BIENVENIDA_TEXTO]" />
+
+        <Control Id="LineaAbajo" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Atras" Type="PushButton" X="180" Y="243" Width="56" Height="17"
+                 Text="[L_ATRAS]">
+          <Publish Event="NewDialog" Value="IdiomaDlg" />
+        </Control>
+        <Control Id="Siguiente" Type="PushButton" X="236" Y="243" Width="56" Height="17"
+                 Default="yes" Text="[L_SIGUIENTE]">
+          <Publish Event="NewDialog" Value="CarpetaDlg" />
+        </Control>
+        <Control Id="Cancelar" Type="PushButton" X="304" Y="243" Width="56" Height="17"
+                 Cancel="yes" Text="[L_CANCELAR]">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 3. donde va -->
+      <Dialog Id="CarpetaDlg" Width="370" Height="270" Title="[L_VENTANA]">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44"
+                 TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="LineaArriba" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Titulo" Type="Text" X="15" Y="15" Width="300" Height="15"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="{\LemonTitulo}[L_CARPETA_TITULO]" />
+        <Control Id="Explicacion" Type="Text" X="25" Y="60" Width="320" Height="40"
+                 Text="[L_CARPETA_TEXTO]" />
+
+        <Control Id="Etiqueta" Type="Text" X="25" Y="112" Width="320" Height="12"
+                 NoPrefix="yes" Text="[L_CARPETA_ETIQUETA]" />
+        <Control Id="Carpeta" Type="PathEdit" X="25" Y="126" Width="250" Height="18"
+                 Property="WIXUI_INSTALLDIR" Indirect="yes" />
+        <Control Id="Examinar" Type="PushButton" X="285" Y="125" Width="60" Height="17"
+                 Text="[L_EXAMINAR]">
+          <Publish Event="SelectionBrowse" Value="BrowseDlg" />
+        </Control>
+
+        <Control Id="LineaAbajo" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Atras" Type="PushButton" X="180" Y="243" Width="56" Height="17"
+                 Text="[L_ATRAS]">
+          <Publish Event="NewDialog" Value="BienvenidaDlg" />
+        </Control>
+        <Control Id="Siguiente" Type="PushButton" X="236" Y="243" Width="56" Height="17"
+                 Default="yes" Text="[L_SIGUIENTE]">
+          <Publish Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+          <Publish Event="NewDialog" Value="ListoDlg" Order="2" />
+        </Control>
+        <Control Id="Cancelar" Type="PushButton" X="304" Y="243" Width="56" Height="17"
+                 Cancel="yes" Text="[L_CANCELAR]">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- 4. confirmar -->
+      <Dialog Id="ListoDlg" Width="370" Height="270" Title="[L_VENTANA]"
+              TrackDiskSpace="yes">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44"
+                 TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="LineaArriba" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Titulo" Type="Text" X="15" Y="15" Width="300" Height="15"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="{\LemonTitulo}[L_LISTO_TITULO]" />
+        <Control Id="Explicacion" Type="Text" X="25" Y="60" Width="320" Height="60"
+                 Text="[L_LISTO_TEXTO]" />
+
+        <Control Id="LineaAbajo" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Atras" Type="PushButton" X="180" Y="243" Width="56" Height="17"
+                 Text="[L_ATRAS]">
+          <Publish Event="NewDialog" Value="CarpetaDlg" />
+        </Control>
+        <Control Id="Instalar" Type="PushButton" ElevationShield="yes" X="212" Y="243"
+                 Width="80" Height="17" Default="yes" Text="[L_INSTALAR]">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancelar" Type="PushButton" X="304" Y="243" Width="56" Height="17"
+                 Cancel="yes" Text="[L_CANCELAR]">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- El orden en que salen. Es el que arma WiX, con la pantalla del idioma
+           delante de la bienvenida: lo unico que cambia es por donde se entra. -->
+      <InstallUISequence>
+        <Show Dialog="IdiomaDlg" Before="ProgressDlg" Condition="NOT Installed OR PATCH" />
+      </InstallUISequence>
+    </UI>
+  </Fragment>
+</Wix>

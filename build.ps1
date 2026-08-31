@@ -25,7 +25,10 @@ param(
   [switch]$Desktop,
   [string]$MsiOut = '',
   # El idioma de las pantallas del instalador.
-  [string]$Culture = 'es-ES',
+  # El idioma de las pantallas que siguen viniendo de WiX -el arbol de
+  # carpetas, el progreso, los errores-. Las nuestras las elige quien
+  # instala en la primera pantalla, y de fabrica estan en ingles.
+  [string]$Culture = 'en-US',
   # La wiki, generada del repositorio. Nadie edita HTML a mano.
   [switch]$Wiki,
   [string]$WikiOut = '',
@@ -307,6 +310,7 @@ Para sacar el paquete a proposito sin navegador: -SinNavegador
   # apunta a la carpeta de los programas viejos.
   & wix build `
     (Join-Path $instalador 'Lemon.wxs') `
+    (Join-Path $instalador 'Interfaz.wxs') `
     -arch x64 `
     -ext WixToolset.Util.wixext `
     -ext WixToolset.UI.wixext `
