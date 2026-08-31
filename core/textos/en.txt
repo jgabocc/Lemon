@@ -1236,3 +1236,14 @@ pestana.todo = All
 pestana.apps = Apps
 pestana.archivos = Files
 pestana.favoritos = Favourites
+
+# ── the new folder from the right click menu ──────────────────────────────────
+carpeta.titulo = New folder
+carpeta.donde = Inside {donde}
+carpeta.crear = Create
+carpeta.sinNombre = Give it a name.
+carpeta.caracterProhibido = Windows does not allow {cuales} in a name.
+carpeta.acabaMal = A name cannot end with a dot.
+carpeta.nombreReservado = "{cual}" is a name Windows keeps for itself.
+carpeta.yaExiste = There is already a folder called "{cual}".
+carpeta.noSePudo = The folder could not be created in {donde}.

@@ -524,23 +524,68 @@ bool Acciones::buscarEnLaWeb(const QString& texto, const QString& navegador) {
     return integracion::abrirEnNavegador(url.toString(QUrl::FullyEncoded), navegador);
 }
 
-QString Acciones::crearCarpetaNueva(const QString& dentroDe) {
-    QDir carpeta(dentroDe);
-    if (dentroDe.isEmpty() || !carpeta.exists()) return {};
-
-    // El mismo criterio que el Explorador: "Nueva carpeta", y si ya está,
-    // "Nueva carpeta (2)", "(3)"… hasta encontrar un hueco.
+QString Acciones::nombreLibreParaCarpeta(const QString& dentroDe) {
     // Del catalogo: en un Windows en ingles la carpeta se llamaba «Nueva
     // carpeta», que no es lo que espera nadie alli.
     const QString base = T(Txt::accion_carpetaNueva);
+    QDir carpeta(dentroDe);
+    if (dentroDe.isEmpty() || !carpeta.exists()) return base;
+
     QString nombre = base;
     for (int n = 2; carpeta.exists(nombre) && n < 1000; ++n)
         nombre = QStringLiteral("%1 (%2)").arg(base).arg(n);
-    if (carpeta.exists(nombre)) return {};
-    if (!carpeta.mkdir(nombre)) return {};
+    return nombre;
+}
 
-    const QString creada = QDir::toNativeSeparators(carpeta.filePath(nombre));
-    // Y se deja a la vista, seleccionada, para poder ponerle nombre en seguida.
+QString Acciones::porQueNoValeEseNombre(const QString& nombre, const QString& dentroDe) {
+    const QString limpio = nombre.trimmed();
+    if (limpio.isEmpty()) return T(Txt::carpeta_sinNombre);
+
+    // Los que Windows no deja usar nunca.
+    static const QString prohibidos = QStringLiteral("\\/:*?\"<>|");
+    for (const QChar c : limpio)
+        if (prohibidos.contains(c))
+            return F(Txt::carpeta_caracterProhibido)
+                .con(QStringLiteral("cuales"), prohibidos);
+
+    // El punto del final Windows se lo come sin avisar, y entonces la carpeta
+    // no se llama como se escribió. Eso sí se dice.
+    //
+    // Los espacios de los lados, en cambio, se recortan y ya está: quien
+    // escribe « Enero » quiere «Enero», y rechazárselo sería quisquilloso por
+    // un espacio que ni se ve.
+    if (limpio.endsWith(QLatin1Char('.'))) return T(Txt::carpeta_acabaMal);
+
+    // Los nombres reservados desde los tiempos del DOS. Cuentan con extensión y
+    // sin ella: `NUL` y `NUL.txt` fallan los dos.
+    static const QStringList reservados = {
+        QStringLiteral("CON"),  QStringLiteral("PRN"),  QStringLiteral("AUX"),
+        QStringLiteral("NUL"),  QStringLiteral("COM1"), QStringLiteral("COM2"),
+        QStringLiteral("COM3"), QStringLiteral("COM4"), QStringLiteral("COM5"),
+        QStringLiteral("COM6"), QStringLiteral("COM7"), QStringLiteral("COM8"),
+        QStringLiteral("COM9"), QStringLiteral("LPT1"), QStringLiteral("LPT2"),
+        QStringLiteral("LPT3"), QStringLiteral("LPT4"), QStringLiteral("LPT5"),
+        QStringLiteral("LPT6"), QStringLiteral("LPT7"), QStringLiteral("LPT8"),
+        QStringLiteral("LPT9"),
+    };
+    const QString sinExtension = limpio.section(QLatin1Char('.'), 0, 0).toUpper();
+    if (reservados.contains(sinExtension))
+        return F(Txt::carpeta_nombreReservado).con(QStringLiteral("cual"), limpio);
+
+    if (!dentroDe.isEmpty() && QDir(dentroDe).exists(limpio))
+        return F(Txt::carpeta_yaExiste).con(QStringLiteral("cual"), limpio);
+
+    return {};
+}
+
+QString Acciones::crearCarpetaNueva(const QString& dentroDe, const QString& nombre) {
+    QDir carpeta(dentroDe);
+    if (dentroDe.isEmpty() || !carpeta.exists()) return {};
+    if (!porQueNoValeEseNombre(nombre, dentroDe).isEmpty()) return {};
+    if (!carpeta.mkdir(nombre.trimmed())) return {};
+
+    const QString creada = QDir::toNativeSeparators(carpeta.filePath(nombre.trimmed()));
+    // Y se deja a la vista, seleccionada.
     verLaCarpetaQueLoContiene(creada);
     return creada;
 }

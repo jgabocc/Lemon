@@ -1224,3 +1224,14 @@ pestana.todo = Todo
 pestana.apps = Apps
 pestana.archivos = Archivos
 pestana.favoritos = Favoritos
+
+# ── la carpeta nueva del menu del clic derecho ────────────────────────────────
+carpeta.titulo = Nueva carpeta
+carpeta.donde = Dentro de {donde}
+carpeta.crear = Crear
+carpeta.sinNombre = Ponle un nombre.
+carpeta.caracterProhibido = Windows no deja usar {cuales} en un nombre.
+carpeta.acabaMal = Un nombre no puede acabar en punto.
+carpeta.nombreReservado = «{cual}» es un nombre que Windows se reserva.
+carpeta.yaExiste = Ya hay una carpeta que se llama «{cual}».
+carpeta.noSePudo = No se pudo crear la carpeta en {donde}.

@@ -20,6 +20,7 @@ add_executable(lemon-tests
   tst_latencia.cpp
   tst_lista.cpp
   tst_acciones.cpp
+  tst_carpeta_nueva.cpp
   tst_vigilante.cpp
   tst_configuracion.cpp
   tst_contenido.cpp

@@ -115,10 +115,30 @@ public:
     // está instalado, se cae al del sistema en vez de no hacer nada.
     static bool buscarEnLaWeb(const QString& texto, const QString& navegador = QString());
 
-    // Crea una carpeta nueva dentro de otra, buscándole un nombre libre, y
-    // deja al Explorador enseñándola. Es lo que hace la entrada del menú del
-    // clic derecho. Devuelve la ruta creada, o vacío si no se pudo.
-    static QString crearCarpetaNueva(const QString& dentroDe);
+    // El nombre que se propone de entrada: «Nueva carpeta», y si ya está,
+    // «Nueva carpeta (2)», «(3)»… hasta encontrar un hueco. El mismo criterio
+    // que el Explorador.
+    static QString nombreLibreParaCarpeta(const QString& dentroDe);
+
+    // Por qué no vale ese nombre de carpeta, en una frase para leer; vacío si
+    // vale.
+    //
+    // ── por qué es una función aparte ───────────────────────────────────────
+    //
+    // Windows no acepta cualquier cosa: `\ / : * ? " < > |` están prohibidos,
+    // un nombre no puede acabar en punto ni en espacio, y hay una lista de
+    // nombres reservados —`CON`, `PRN`, `NUL`, `COM1`…— que vienen de los
+    // tiempos del DOS y que siguen sin poder usarse. Nada de eso se adivina
+    // mirando, así que si no se dice, quien lo escriba solo ve que no pasa
+    // nada.
+    //
+    // Está fuera de la ventana para poder comprobarla entera sin abrir nada.
+    static QString porQueNoValeEseNombre(const QString& nombre,
+                                         const QString& dentroDe = QString());
+
+    // Crea una carpeta con ese nombre dentro de otra y deja al Explorador
+    // enseñándola. Devuelve la ruta creada, o vacío si no se pudo.
+    static QString crearCarpetaNueva(const QString& dentroDe, const QString& nombre);
 };
 
 }  // namespace lemon

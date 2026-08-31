@@ -15,9 +15,12 @@
 #include "Acciones.h"
 #include "AplicacionLemon.h"
 #include "Fuentes.h"
+#include "PedirNombre.h"
 #include "ServidorOrdenes.h"
 #include "VentanaLemon.h"
 #include "lemon/Textos.h"
+#include "lemon/Theme.h"
+#include "lemon/plataforma/TemaSistema.h"
 
 int main(int argc, char** argv) {
     QApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
@@ -71,18 +74,44 @@ int main(int argc, char** argv) {
     opciones.addVersionOption();
     opciones.process(app);
 
-    // Crear la carpeta no necesita índice, ni bandeja, ni ventana: se hace y
-    // se sale, que es lo que espera quien acaba de usar el menú del Explorador.
+    // Crear la carpeta no necesita índice, ni bandeja, ni atajo: se pide el
+    // nombre, se crea y se sale. Arrancar Lemon entero para esto serían
+    // segundos de espera y un escaneo por detrás, justo cuando alguien solo
+    // quería una carpeta.
+    //
+    // **Y se pide el nombre**, que antes no se pedía: se creaba «Nueva carpeta»
+    // y se dejaba al Explorador enseñándola con el nombre seleccionado para que
+    // lo terminara allí. Es un paso de más y no se entiende: se le pide una
+    // carpeta a Lemon y Lemon te devuelve al Explorador a medio hacer.
     if (opciones.isSet(nuevaCarpeta)) {
         const QString donde = opciones.value(nuevaCarpeta);
-        if (lemon::Acciones::crearCarpetaNueva(donde).isEmpty()) {
+        if (donde.isEmpty() || !QDir(donde).exists()) {
             QMessageBox::warning(
                 nullptr, QStringLiteral("Lemon"),
-                QString(lemon::F(lemon::Txt::bandeja_noSeCreaCarpeta)
+                QString(lemon::F(lemon::Txt::carpeta_noSePudo)
                             .con(QStringLiteral("donde"), donde)));
             return 1;
         }
-        return 0;
+
+        // Con las fuentes de Lemon y el tema que tenga Windows puesto: es una
+        // ventana de Lemon aunque sea chica, y salir en el tema contrario al
+        // del escritorio se ve como un error.
+        lemon::Fuentes::registrar();
+        const auto delSistema = lemon::crearTemaSistema();
+        lemon::PedirNombre pedir(donde);
+        pedir.aplicarTema(lemon::Tema::resolver(
+            lemon::ModoTema::Automatico, delSistema && delSistema->enClaro()));
+        int comoAcabo = 1;
+        QObject::connect(&pedir, &lemon::PedirNombre::creada,
+                         [&comoAcabo] { comoAcabo = 0; qApp->quit(); });
+        QObject::connect(&pedir, &lemon::PedirNombre::cancelada, [&comoAcabo] {
+            // Irse sin crear nada no es un fallo: es lo que hace Escape.
+            comoAcabo = 0;
+            qApp->quit();
+        });
+        pedir.abrir();
+        app.exec();
+        return comoAcabo;
     }
 
     // ── un solo Lemon ───────────────────────────────────────────────────
