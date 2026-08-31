@@ -481,6 +481,30 @@ bool Buscador::recargar() {
     return ok;
 }
 
+void Buscador::adoptarLaCopiaDe(Buscador& otro) {
+    // Todo lo que arma `recargar`, y nada más. La referencia al índice se
+    // queda como está —cada buscador tiene la suya— y lo aprendido sobre
+    // permisos tampoco viaja: es caché caliente del que está en uso.
+    m_usos = std::move(otro.m_usos);
+    m_nombres = std::move(otro.m_nombres);
+    m_carpetas = std::move(otro.m_carpetas);
+    std::copy(std::begin(otro.m_frecNombres), std::end(otro.m_frecNombres),
+              std::begin(m_frecNombres));
+    std::copy(std::begin(otro.m_frecCarpetas), std::end(otro.m_frecCarpetas),
+              std::begin(m_frecCarpetas));
+    m_porCarpeta = std::move(otro.m_porCarpeta);
+    m_porId = std::move(otro.m_porId);
+    m_tramosCarpeta = std::move(otro.m_tramosCarpeta);
+    m_filas = std::move(otro.m_filas);
+    m_cajones = std::move(otro.m_cajones);
+    m_cajonesCarpeta = std::move(otro.m_cajonesCarpeta);
+    m_cargado = otro.m_cargado;
+
+    // Y la copia recién puesta está limpia por definición: lo sucio de antes se
+    // quedó en la copia vieja, que ya no está.
+    m_sucio = false;
+}
+
 // Apuntar un nombre en cada uno de sus cajones.
 //
 // Un nombre entra **una vez** en cada cajon suyo aunque lleve el trozo dos

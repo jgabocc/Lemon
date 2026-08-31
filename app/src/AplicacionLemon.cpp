@@ -79,6 +79,9 @@ AplicacionLemon::~AplicacionLemon() {
         m_hiloEscaneo->quit();
         m_hiloEscaneo->wait(5000);
     }
+    // Y la copia que se estuviera armando por detrás: usa un buscador y una
+    // conexión que están a punto de irse, así que hay que esperarla.
+    if (m_vigiaDeLaCopia) m_vigiaDeLaCopia->waitForFinished();
 }
 
 bool AplicacionLemon::arrancar() {
@@ -200,8 +203,10 @@ bool AplicacionLemon::arrancar() {
     connect(m_ventana.get(), &VentanaLemon::algoDesaparecio, this,
             [this](const QString&) {
                 // Lo que se borra deja de estar: se quita del índice y de la
-                // lista sin tener que revisar el disco entero.
-                if (m_buscador) m_buscador->recargar();
+                // lista sin tener que revisar el disco entero. La copia se
+                // rehace por detrás, que si no borrar un archivo dejaba la
+                // ventana parada dos segundos.
+                rehacerLaCopiaEnOtroHilo();
                 volverABuscar();
             });
     connect(m_ventana.get(), &VentanaLemon::avisoPedido, this,
@@ -603,23 +608,10 @@ void AplicacionLemon::alAvanzarElEscaneo(ProgresoEscaneo estado) {
         && m_desdeLaUltimaRecogida.elapsed() < kCadaCuanto)
         return;
 
-    // **Con la ventana delante, no.**
-    //
-    // Rehacer la copia cuesta segundos con un índice grande, y son segundos en
-    // este hilo, que es el que atiende la ventana. Antes solo se esperaba a que
-    // dejaran de teclear, y eso deja fuera el caso que más duele: Lemon abierto
-    // sin que nadie toque nada. La bienvenida, sin ir más lejos, que está
-    // delante minutos enteros mientras se indexa por primera vez —y se llevaba
-    // el parón cada veinte segundos hasta que Windows dio la ventana por
-    // colgada y la cerró.
-    //
-    // Escondido no molesta a nadie y se hace igual, que es justo cuando toca:
-    // lo recogido estará puesto la próxima vez que se abra.
-    if (m_ventana->isVisible()) return;
-
+    // Por detrás, y por eso ya no hace falta mirar si la ventana está delante
+    // ni si alguien está escribiendo: rehacerla no le cuesta nada a este hilo.
     m_desdeLaUltimaRecogida.restart();
-    m_buscador->recargar();
-    if (m_ventana->isVisible()) volverABuscar(/*sinPerderLoElegido=*/true);
+    rehacerLaCopiaEnOtroHilo();
 }
 
 // El lector de contenido vive en su propio proceso.
@@ -823,13 +815,11 @@ void AplicacionLemon::arrancarElVigilante() {
         m_relojDeRecarga->setInterval(2000);
         connect(m_relojDeRecarga, &QTimer::timeout, this, [this] {
             if (!m_buscador || !m_buscador->estaSucio()) return;
-            // Rehacerla entera cuesta un par de segundos; si la ventana está
-            // abierta, se espera a que se cierre en vez de congelarla.
-            if (m_ventana && m_ventana->isVisible()) {
-                m_relojDeRecarga->start();
-                return;
-            }
-            m_buscador->recargar();
+            // Se rehace por detrás. Antes se esperaba a que la ventana se
+            // cerrara para no congelarla, y entonces el parón caía justo entre
+            // que se cierra y se vuelve a abrir: recién instalado, con el
+            // vigilante poniéndose al día, pulsar el atajo no abría nada.
+            rehacerLaCopiaEnOtroHilo();
         });
     }
 }
@@ -899,6 +889,74 @@ void AplicacionLemon::alHacerFaltaRehacer(const QString& volumen) {
     lanzarElEscaneo(/*desdeCero=*/false);
 }
 
+// Rehacer la copia en memoria **sin parar la ventana**.
+//
+// ── por qué ─────────────────────────────────────────────────────────────────
+//
+// Volcar el índice cuesta 1,9 s con setecientos mil archivos (medido en
+// `tst_latencia`), y se rehace a menudo: al acabar el escaneo, cada vez que el
+// vigilante ve un cambio grande, al cambiar un ajuste que afecta a lo que se
+// busca. Hecho aquí mismo son casi dos segundos de ventana muerta cada vez.
+//
+// Recién instalado eso pasa varias veces seguidas —el vigilante está poniéndose
+// al día con todo lo que acaba de moverse— y el resultado era el que se veía:
+// pulsar el atajo justo dentro de una de esas recargas y que Lemon no
+// apareciera. Un rato de retrasos y después bien, que es lo peor que puede
+// hacer un buscador la primera vez que alguien lo prueba.
+//
+// ── cómo ────────────────────────────────────────────────────────────────────
+//
+// El volcado lo hace otro buscador en otro hilo, con **su propia conexión** al
+// índice —lo mismo que hace el vigilante, y por lo mismo: compartirla es
+// compartir el cerrojo de SQLite—. Cuando acaba, la ventana solo mueve trece
+// campos, que no cuesta nada.
+void AplicacionLemon::rehacerLaCopiaEnOtroHilo() {
+    if (!m_buscador) return;
+
+    // Una cada vez. Si llega otra petición mientras esta va, se apunta y se
+    // hace al terminar: encadenar volcados de dos segundos no adelanta nada.
+    if (m_rehaciendoLaCopia) {
+        m_hayQueRehacerlaOtraVez = true;
+        return;
+    }
+    m_rehaciendoLaCopia = true;
+
+    if (!m_vigiaDeLaCopia) {
+        m_vigiaDeLaCopia = new QFutureWatcher<void>(this);
+        connect(m_vigiaDeLaCopia, &QFutureWatcherBase::finished, this, [this] {
+            m_rehaciendoLaCopia = false;
+            if (m_copiaReciente && m_copiaReciente->cargado() && m_buscador) {
+                m_buscador->adoptarLaCopiaDe(*m_copiaReciente);
+                if (m_ventana && m_ventana->isVisible())
+                    volverABuscar(/*sinPerderLoElegido=*/true);
+            }
+            m_copiaReciente.reset();
+            m_indiceDeLaCopia.reset();
+
+            if (m_hayQueRehacerlaOtraVez) {
+                m_hayQueRehacerlaOtraVez = false;
+                rehacerLaCopiaEnOtroHilo();
+            }
+        });
+    }
+
+    m_indiceDeLaCopia = std::make_unique<Indice>();
+    if (!m_indiceDeLaCopia->abrir(Indice::rutaPredeterminada())) {
+        // Sin conexión propia no hay volcado aparte. Se hace aquí, que es lo
+        // que se hacía siempre: mejor un tirón que una lista vieja.
+        m_indiceDeLaCopia.reset();
+        m_rehaciendoLaCopia = false;
+        m_buscador->recargar();
+        return;
+    }
+    m_copiaReciente = std::make_unique<Buscador>(*m_indiceDeLaCopia);
+    m_copiaReciente->establecerFiltrarPorPermisos(
+        m_ajustes.activo(QStringLiteral("search.permissions")));
+
+    Buscador* cual = m_copiaReciente.get();
+    m_vigiaDeLaCopia->setFuture(QtConcurrent::run([cual] { cual->recargar(); }));
+}
+
 void AplicacionLemon::alTerminarElEscaneo() {
     m_escaneando = false;
     if (m_hiloEscaneo) {
@@ -910,7 +968,9 @@ void AplicacionLemon::alTerminarElEscaneo() {
     }
 
     if (m_ventana) m_ventana->establecerMirandoElDisco(false);
-    if (m_buscador) m_buscador->recargar();
+    // Por detrás: es el volcado más grande de todos —el índice entero, recién
+    // hecho— y caía justo al acabar de instalar.
+    rehacerLaCopiaEnOtroHilo();
     arrancarElVigilante();
     arrancarElLectorDeContenido();
     volverABuscar();

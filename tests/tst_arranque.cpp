@@ -82,6 +82,8 @@ private slots:
     void cleanup();
 
     void rehacerLaCopiaConElEscaneoEncima();
+    void laCopiaAdoptadaBuscaIgualQueLaRecargada();
+    void armarLaCopiaEnOtroHiloNoParaEsteHilo();
 
 private:
     QTemporaryDir m_dir;
@@ -147,6 +149,110 @@ void PruebaArranque::rehacerLaCopiaConElEscaneoEncima() {
     // no sea en el hilo de la ventana— sino sobre lo que llegue a hacerse ahí.
     QVERIFY2(conRuido < 5000,
              qPrintable(QStringLiteral("rehacer la copia tardó %1 ms").arg(conRuido)));
+}
+
+
+// **La copia adoptada busca exactamente igual que la recargada.**
+//
+// Rehacer el volcado en otro hilo y colocarlo de una vez solo vale si lo que se
+// coloca es lo mismo. Mover trece campos a mano es justo la clase de cosa que
+// se queda a medias sin que nada se queje: el buscador seguiría contestando, y
+// contestando de menos.
+void PruebaArranque::laCopiaAdoptadaBuscaIgualQueLaRecargada() {
+    Indice indice;
+    QVERIFY(indice.abrir(QDir(m_dir.path()).filePath(QStringLiteral("adoptar.db"))));
+    llenar(indice, 20000);
+
+    Buscador comoSiempre(indice);
+    QVERIFY(comoSiempre.recargar());
+
+    // El que se arma aparte, como lo haría el hilo de detrás.
+    Buscador aparte(indice);
+    QVERIFY(aparte.recargar());
+
+    Buscador adoptante(indice);
+    adoptante.adoptarLaCopiaDe(aparte);
+
+    QCOMPARE(adoptante.enMemoria(), comoSiempre.enMemoria());
+    QVERIFY(adoptante.cargado());
+    QVERIFY2(!adoptante.estaSucio(), "una copia recién puesta no puede nacer sucia");
+
+    // Y contesta lo mismo a lo que de verdad se escribe: un trozo de nombre,
+    // una carpeta, un comodín y algo que no está.
+    const QStringList queSeEscribe = {
+        QStringLiteral("documento"), QStringLiteral("documento-1234"),
+        QStringLiteral("carpeta-7"), QStringLiteral("*.txt"),
+        QStringLiteral("zzzznoexiste"),
+    };
+    for (const QString& texto : queSeEscribe) {
+        Consulta c;
+        c.texto = texto;
+        const Resultados vieja = comoSiempre.buscar(c);
+        const Resultados nueva = adoptante.buscar(c);
+        QVERIFY2(vieja.totalArchivos == nueva.totalArchivos,
+                 qPrintable(QStringLiteral("«%1»: la recargada trae %2 y la adoptada %3")
+                                .arg(texto)
+                                .arg(vieja.totalArchivos)
+                                .arg(nueva.totalArchivos)));
+    }
+
+    // Y el que dio la copia se queda vacío: no quedan dos dueños de lo mismo.
+    QCOMPARE(aparte.enMemoria(), 0);
+}
+
+// Y armarla en otro hilo no le cuesta nada a este.
+//
+// Es el fallo que se veía al pulsar el atajo justo después de instalar: la
+// copia se estaba rehaciendo —dos segundos con setecientos mil archivos— y la
+// ventana no aparecía hasta que acabara.
+void PruebaArranque::armarLaCopiaEnOtroHiloNoParaEsteHilo() {
+    Indice indice;
+    QVERIFY(indice.abrir(QDir(m_dir.path()).filePath(QStringLiteral("otrohilo.db"))));
+    llenar(indice, kFilas);
+
+    // Su propia conexión, como en la aplicación: compartirla es compartir el
+    // cerrojo de SQLite, y entonces esperar aquí volvería por otro camino.
+    Indice suyo;
+    QVERIFY(suyo.abrir(QDir(m_dir.path()).filePath(QStringLiteral("otrohilo.db"))));
+    Buscador aparte(suyo);
+
+    std::atomic<bool> acabo{false};
+    QThread* hilo = QThread::create([&] {
+        aparte.recargar();
+        acabo.store(true);
+    });
+
+    Buscador vivo(indice);
+    QVERIFY(vivo.recargar());
+
+    QElapsedTimer reloj;
+    reloj.start();
+    hilo->start();
+
+    // Mientras se arma, este hilo sigue contestando. Se mide lo peor que tarda
+    // una búsqueda, que es lo que nota quien tiene la ventana delante.
+    qint64 laPeor = 0;
+    int cuantas = 0;
+    while (!acabo.load() && reloj.elapsed() < 60000) {
+        Consulta c;
+        c.texto = QStringLiteral("documento-4242");
+        QElapsedTimer una;
+        una.start();
+        vivo.buscar(c);
+        laPeor = qMax(laPeor, una.elapsed());
+        ++cuantas;
+        QThread::msleep(5);
+    }
+    QVERIFY(hilo->wait(60000));
+    hilo->deleteLater();
+
+    qInfo("mientras se armaba la copia (%lld ms), %d busquedas y la peor de %lld ms",
+          reloj.elapsed(), cuantas, laPeor);
+    QVERIFY2(cuantas > 5, "no dio tiempo a medir nada");
+    QVERIFY2(laPeor < 250,
+             qPrintable(QStringLiteral("una búsqueda tardó %1 ms mientras se armaba "
+                                       "la copia en otro hilo")
+                            .arg(laPeor)));
 }
 
 LEMON_PRUEBA(PruebaArranque);

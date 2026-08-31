@@ -199,6 +199,7 @@ private:
     void volverABuscar(bool sinPerderLoElegido = false);
     void decirEnLaVentana(const QString& texto);
     bool hayQueDarLaBienvenida() const;
+    void rehacerLaCopiaEnOtroHilo();
     void quizaDarLaBienvenida();
 
     // ── el portapapeles ─────────────────────────────────────────────────
@@ -244,6 +245,17 @@ private:
     // lo que salió, y solo se usa si sigue valiendo para lo que hay escrito.
     std::unique_ptr<Indice> m_indiceContenido;
     QFutureWatcher<QStringList>* m_vigiaDelContenido = nullptr;
+
+    // Rehacer la copia en memoria del buscador, en otro hilo.
+    //
+    // Cuesta segundos con un índice grande y se rehace a menudo; hacerlo en
+    // este hilo era lo que dejaba a Lemon sin aparecer al pulsar el atajo justo
+    // después de instalarlo.
+    QFutureWatcher<void>* m_vigiaDeLaCopia = nullptr;
+    std::unique_ptr<Indice> m_indiceDeLaCopia;   // su propia conexión
+    std::unique_ptr<Buscador> m_copiaReciente;
+    bool m_rehaciendoLaCopia = false;
+    bool m_hayQueRehacerlaOtraVez = false;
     QString m_textoDelContenido;
     QStringList m_rutasDelContenido;
     QString m_contenidoEnMarcha;

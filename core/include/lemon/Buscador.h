@@ -305,7 +305,31 @@ public:
 
     // Vuelca el índice a memoria. Hay que llamarlo al arrancar y cada vez que
     // el índice cambie de arriba abajo.
+    //
+    // **Cuesta segundos con un índice grande**: 1,9 s con setecientos mil
+    // archivos, medido en `tst_latencia`. No es trabajo que pueda hacerse en el
+    // hilo de una ventana, y por eso existe lo de aquí abajo.
     bool recargar();
+
+    // Se queda con la copia que otro buscador acaba de hacer.
+    //
+    // ── por qué existe ──────────────────────────────────────────────────────
+    //
+    // Volcar el índice cuesta un par de segundos y se rehace a menudo: al
+    // acabar el escaneo, cuando el vigilante ve un cambio grande, al cambiar un
+    // ajuste. Hecho en el hilo de la ventana son un par de segundos de ventana
+    // muerta cada vez, y recién instalado eso pasa varias veces seguidas: quien
+    // acaba de instalar Lemon pulsa el atajo y no aparece nada.
+    //
+    // Así que el volcado se hace en otro hilo, sobre otro buscador con su
+    // propia conexión al índice —igual que el vigilante—, y cuando está listo
+    // se coloca de una vez. Mover trece campos es instantáneo, y así el hilo de
+    // la ventana no paga nada.
+    //
+    // Lo que **no** se trae es lo aprendido sobre permisos: eso es una caché
+    // caliente del buscador que está en uso y tirarla sería pagar otra vez unas
+    // consultas que ya están hechas.
+    void adoptarLaCopiaDe(Buscador& otro);
     // Cuántas entradas hay cargadas.
     int enMemoria() const;
     bool cargado() const { return m_cargado; }
