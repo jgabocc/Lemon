@@ -38,7 +38,10 @@ param(
   # El icono de Windows y el arte del instalador, sacados del SVG del buscador.
   # Solo hace falta cuando cambia el dibujo: lo que sale se guarda en el
   # repositorio porque el .rc lo necesita para compilar.
-  [switch]$Iconos
+  [switch]$Iconos,
+  # El GIF del README: los fotogramas los saca el arnes y los monta
+  # tools\gif.py. Como las capturas, no se graba a mano.
+  [switch]$Gif
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -147,6 +150,30 @@ if ($Iconos) {
   & $dibujante --from $root
   if ($LASTEXITCODE -ne 0) { throw 'Fallo el dibujo de los iconos' }
   Write-Host 'OK  iconos -> vuelve a compilar para que el .rc los recoja'
+}
+
+# ---------------------------------------------------------------------------
+# El GIF del README
+# ---------------------------------------------------------------------------
+#
+# Un GIF grabado a mano se pudre igual que una captura a mano, y encima nadie
+# sabe rehacerlo. Este lo saca el mismo arnes que prueba la ventana: el caso
+# esta en `pruebas\gif` y lo que se ve se decide alli, no aqui.
+if ($Gif) {
+  $lemon = Join-Path $build 'bin\cli\lemon.exe'
+  if (-not (Test-Path $lemon)) { throw "Falta $lemon" }
+  $fotogramas = Join-Path $root 'build\gif'
+  New-Item -ItemType Directory -Force $fotogramas | Out-Null
+  Get-ChildItem (Join-Path $fotogramas '*.png') -ErrorAction SilentlyContinue |
+    Remove-Item -Force
+  # En la pantalla que diga LEMON_MONITOR, para no aparecer encima de lo que
+  # alguien este haciendo.
+  if (-not $env:LEMON_MONITOR) { $env:LEMON_MONITOR = '1' }
+  $corrida = Start-Process -FilePath $lemon `
+    -ArgumentList 'test','run',(Join-Path $root 'pruebas\gif') -PassThru -Wait
+  if ($corrida.ExitCode -ne 0) { throw 'Fallaron los fotogramas del GIF' }
+  & python (Join-Path $root 'tools\gif.py') $root
+  if ($LASTEXITCODE -ne 0) { throw 'Fallo el montaje del GIF' }
 }
 
 # ---------------------------------------------------------------------------

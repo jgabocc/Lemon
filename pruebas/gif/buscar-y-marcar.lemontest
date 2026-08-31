@@ -1,0 +1,64 @@
+# Los fotogramas del GIF del README: buscar algo y marcarlo como favorito.
+#
+# Es el mismo arnés que hace las capturas de la ayuda, por la misma razón: un GIF
+# grabado a mano se pudre igual que una captura a mano, y encima nadie sabe
+# rehacerlo. Este se rehace con `.\build.ps1 -Gif`.
+#
+# Los fotogramas salen a `build\gif\`, que no se guarda en el repositorio: lo que
+# se guarda es el GIF ya montado.
+name: Los fotogramas del GIF
+steps:
+  - assert: window visible
+  - pause: 700
+  - screenshot: build/gif/f00.png
+
+  # Antes de grabar nada, se le pide una vez lo que se va a buscar.
+  #
+  # Los iconos los da Windows y llegan por otro hilo -que es justo lo que hace
+  # que escribir no de tirones-, y aqui la cache nace vacia en cada vuelta. Sin
+  # esto, Firefox salia con el cuadro de su inicial en el fotograma que mas se
+  # mira. No es esperar a que salga bien: es no ponerse a grabar antes de que
+  # este todo.
+  - type: "firefox"
+  - wait: list
+  - pause: 3500
+
+  # Y ahora si, letra a letra, que es lo que hace que se vea buscar.
+  - type: "f"
+  - pause: 260
+  - screenshot: build/gif/f01.png
+  - type: "fi"
+  - pause: 260
+  - screenshot: build/gif/f02.png
+  - type: "fir"
+  - pause: 260
+  - screenshot: build/gif/f03.png
+  - type: "fire"
+  - pause: 260
+  - screenshot: build/gif/f04.png
+  - type: "firef"
+  - pause: 260
+  - screenshot: build/gif/f05.png
+  - type: "firefox"
+  - wait: list
+  - pause: 800
+  - screenshot: build/gif/f06.png
+
+  # Se elige el primero y se marca.
+  - key: Down
+  - pause: 500
+  - screenshot: build/gif/f07.png
+  - menu: favorite
+  - pause: 700
+  - screenshot: build/gif/f08.png
+
+  # Y se sostiene un momento con la estrella puesta, que es donde acaba la
+  # historia: se buscó, se eligió y quedó marcado. La pestaña de favoritos pasa
+  # a contar 1.
+  #
+  # Aquí acaba a propósito. Enseñar después la lista de favoritos pedía pinchar
+  # esa pestaña, y las pestañas no tienen nombre por el que el arnés pueda
+  # agarrarlas. Antes que ponerle un nombre a una pieza solo para un GIF, el GIF
+  # se queda donde ya se entiende.
+  - pause: 900
+  - screenshot: build/gif/f09.png
